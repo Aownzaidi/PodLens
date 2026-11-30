@@ -63,15 +63,20 @@ def test_comments_returns_404_for_unknown_analysis(client):
 
 def test_analyze_without_youtube_key_returns_503(client, monkeypatch):
     from app import config
+    from app.api import routes
 
-    config.get_settings.cache_clear()
+    original_get_settings = config.get_settings
+    original_get_settings.cache_clear()
     monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
+    isolated_settings = config.Settings(_env_file=None)
+    monkeypatch.setattr(config, "get_settings", lambda: isolated_settings)
+    monkeypatch.setattr(routes, "get_settings", lambda: isolated_settings)
 
     response = client.post(
         "/api/analyze", json={"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
     )
     assert response.status_code == 503
-    config.get_settings.cache_clear()
+    original_get_settings.cache_clear()
 
 
 def test_comments_filter_query_validation(client):

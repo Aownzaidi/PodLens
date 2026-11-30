@@ -36,7 +36,7 @@ model_artifacts/spam_bert_tiny/*
 !model_artifacts/spam_bert_tiny/README.md
 
 # External/local fine-tuned models
-Models/
+/Models/
 
 .DS_Store
 Thumbs.db

@@ -53,3 +53,7 @@ class AnalysisNotFoundError(PodLensError):
 
 class NotAPodcastError(PodLensError):
     """Raised when the submitted video is classified as non-podcast content."""
+
+
+class InvalidTranscriptSelectionError(PodLensError, ValueError):
+    """Raised when a manual transcript selection is missing, invalid, or unavailable."""
