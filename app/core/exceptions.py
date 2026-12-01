@@ -57,3 +57,27 @@ class NotAPodcastError(PodLensError):
 
 class InvalidTranscriptSelectionError(PodLensError, ValueError):
     """Raised when a manual transcript selection is missing, invalid, or unavailable."""
+
+
+class TranscriptUnavailableError(PodLensError):
+    """Raised when no transcript is available for a requested video or operation."""
+
+
+class TranscriptAuthorizationError(PodLensError):
+    """Raised when caption retrieval lacks required YouTube OAuth authorization."""
+
+
+class InvalidTranscriptFormatError(PodLensError, ValueError):
+    """Raised when an uploaded TXT, SRT, or VTT transcript fails validation or parsing."""
+
+
+class InvalidAudioFileError(PodLensError, ValueError):
+    """Raised when an uploaded audio file is empty, unsupported, oversized, or corrupted."""
+
+
+class WhisperNotConfiguredError(PodLensError):
+    """Raised when Groq Whisper transcription is requested without a configured API key."""
+
+
+class WhisperTranscriptionError(PodLensError):
+    """Raised when Groq Whisper transcription fails (rate limit, timeout, API error)."""

@@ -5,12 +5,14 @@ import json
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
+    CaptionAcquireRequest,
+    CaptionAcquireResponse,
     CommentOut,
     CommentsPage,
     DashboardResponse,
@@ -20,17 +22,42 @@ from app.api.schemas import (
     ReportResponse,
     SentimentStats,
     StatusResponse,
+    TranscriptAvailabilityResponse,
+    TranscriptDetailOut,
+    TranscriptSegmentOut,
+    TranscriptSelectionResponse,
+    TranscriptSelectRequest,
+    TranscriptSummaryOut,
+    TranscriptVersionsResponse,
     VideoInfo,
 )
 from app.config import get_settings
-from app.core.exceptions import AnalysisNotFoundError, InvalidYouTubeUrlError, PodLensError
+from app.core.exceptions import (
+    AnalysisNotFoundError,
+    InvalidAudioFileError,
+    InvalidTranscriptFormatError,
+    InvalidTranscriptSelectionError,
+    InvalidYouTubeUrlError,
+    PodLensError,
+    WhisperNotConfiguredError,
+    WhisperTranscriptionError,
+)
 from app.database.connection import get_db, session_scope
 from app.database import repository
 from app.services import report_service
 from app.services.analysis_service import AnalysisPipeline
+from app.services.caption_service import YouTubeCaptionService
 from app.services.llm_service import LLMService
 from app.services.sentiment_service import SentimentService
 from app.services.spam_service import SpamService
+from app.services.transcript_service import (
+    COMMENT_ONLY_CONFIRMATION_PROMPT,
+    inspect_transcript_availability,
+    record_whisper_failure,
+    save_whisper_transcript,
+    upload_and_save_transcript,
+)
+from app.services.whisper_service import GroqWhisperService
 from app.services.youtube_service import YouTubeService
 from app.utils.youtube_url import extract_video_id
 
@@ -87,27 +114,16 @@ def _run_pipeline_background(analysis_id: int, url: str) -> None:
         pipeline.run(db, analysis_id, url)
 
 
-@router.post("/analyze", response_model=AnalyzeResponse, status_code=202)
-def start_analysis(
-    payload: AnalyzeRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)
-):
-    try:
-        video_id = extract_video_id(payload.url)
-    except InvalidYouTubeUrlError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    settings = get_settings()
+def _validate_podcast_video(settings, video_id: str) -> None:
+    """Enforce YouTube podcast validation before accepting analysis or transcript ingestion."""
     if not settings.youtube_configured:
         raise HTTPException(
             status_code=503,
             detail="YouTube API is not configured on the server (missing YOUTUBE_API_KEY).",
         )
-
-    # --- Podcast content validation -----------------------------------------
-    # Fetch video metadata and classify BEFORE creating any DB records or
-    # starting the background analysis task. This avoids wasted ML compute.
     try:
         from app.services.podcast_classifier import PodcastClassifierLLM, classify_podcast
+
         youtube_service = YouTubeService(api_key=settings.youtube_api_key)
         metadata = youtube_service.fetch_video_metadata(video_id)
         classifier_llm = PodcastClassifierLLM(
@@ -129,13 +145,47 @@ def start_analysis(
                     "Please provide a YouTube podcast, interview, or discussion video URL."
                 ),
             )
-        # classification.label == "PODCAST" → proceed normally
+        # classification.label == "PODCAST" -> proceed normally
     except HTTPException:
         raise
     except Exception as exc:
-        # If metadata fetch fails (private video, quota, network), surface it cleanly
         logger.warning("Podcast validation failed for %s: %s", video_id, exc)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/analyze", response_model=AnalyzeResponse, status_code=202)
+def start_analysis(
+    payload: AnalyzeRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)
+):
+    try:
+        video_id = extract_video_id(payload.url)
+    except InvalidYouTubeUrlError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    settings = get_settings()
+    # Fetch video metadata and classify BEFORE creating any DB records or
+    # starting the background analysis task.
+    _validate_podcast_video(settings, video_id)
+
+    # --- Optional transcript check & comment-only confirmation ----------------
+    if payload.confirm_comment_only is False:
+        avail = inspect_transcript_availability(db, video_id)
+        if avail.selection_error:
+            raise HTTPException(status_code=409, detail=avail.selection_error)
+        if not avail.has_transcript:
+            raise HTTPException(
+                status_code=400,
+                detail="Analysis cancelled: no transcript was provided and comment-only analysis was declined.",
+            )
+    elif payload.require_transcript_check and payload.confirm_comment_only is None:
+        avail = inspect_transcript_availability(db, video_id)
+        if avail.selection_error:
+            raise HTTPException(status_code=409, detail=avail.selection_error)
+        if not avail.has_transcript:
+            raise HTTPException(
+                status_code=409,
+                detail=COMMENT_ONLY_CONFIRMATION_PROMPT,
+            )
 
     # Create a placeholder video row if needed so we have something to attach
     # the analysis to immediately; youtube_service.collect() will refresh it.
@@ -347,4 +397,432 @@ def delete_video_history(video_id: str, db: Session = Depends(get_db)):
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Video '{video_id}' not found.")
     return DeleteResponse(success=True, message=f"Video '{video_id}' and all its data deleted successfully.")
+
+
+# ---------------------------------------------------------------------------
+# Module A — Phase 2: Transcript Acquisition, Upload & Selection Endpoints
+# ---------------------------------------------------------------------------
+
+_AVAILABLE_UPLOAD_OPTIONS = ["upload_audio_whisper", "upload_transcript_file"]
+
+
+def _build_caption_service() -> YouTubeCaptionService:
+    settings = get_settings()
+    return YouTubeCaptionService(
+        oauth_token_file=settings.youtube_oauth_token_file,
+        enable_transcript_api=settings.enable_youtube_transcript_api,
+        transcript_api_languages=settings.youtube_transcript_languages,
+        transcript_api_timeout=settings.youtube_transcript_timeout_seconds,
+        max_segment_seconds=settings.transcript_segment_max_seconds,
+        max_segment_chars=settings.transcript_segment_max_chars,
+    )
+
+
+def _build_whisper_service() -> GroqWhisperService:
+    settings = get_settings()
+    return GroqWhisperService(
+        api_key=settings.resolved_whisper_api_key(),
+        model=settings.whisper_model,
+        api_base=settings.whisper_api_base,
+        max_single_request_bytes=settings.whisper_max_file_bytes,
+        max_upload_bytes=settings.max_audio_upload_bytes,
+        audio_chunk_seconds=settings.whisper_audio_chunk_seconds,
+        chunk_overlap_seconds=settings.whisper_chunk_overlap_seconds,
+        timeout_seconds=settings.whisper_timeout_seconds,
+        max_retries=settings.whisper_max_retries,
+        max_segment_seconds=settings.transcript_segment_max_seconds,
+        max_segment_chars=settings.transcript_segment_max_chars,
+        ffmpeg_binary=settings.ffmpeg_binary,
+        ffprobe_binary=settings.ffprobe_binary,
+    )
+
+
+_MULTIPART_HEADER_OVERHEAD_BYTES = 256 * 1024
+
+
+def _enforce_content_length(request: Request, max_bytes: int, label: str) -> None:
+    """Fast-fail HTTP 413 when declared Content-Length clearly exceeds the upload limit."""
+    raw_len = request.headers.get("content-length")
+    if not raw_len:
+        return
+    try:
+        declared = int(raw_len)
+    except ValueError:
+        return
+    if declared > max_bytes + _MULTIPART_HEADER_OVERHEAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"{label} exceeds maximum allowed size ({max_bytes} bytes).",
+        )
+
+
+def _check_transcript_upload_size(request: Request) -> None:
+    settings = get_settings()
+    _enforce_content_length(request, settings.max_transcript_file_bytes, "Transcript file")
+
+
+def _check_audio_upload_size(request: Request) -> None:
+    settings = get_settings()
+    _enforce_content_length(request, settings.max_audio_upload_bytes, "Audio file")
+
+
+async def _read_upload_with_limit(
+    upload: UploadFile, max_bytes: int, label: str
+) -> bytes:
+    """Read an uploaded file in chunks, aborting early with HTTP 413 if oversized."""
+    chunks: list[bytes] = []
+    total = 0
+    chunk_size = 1024 * 1024
+    while True:
+        part = await upload.read(chunk_size)
+        if not part:
+            break
+        total += len(part)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"{label} exceeds maximum allowed size ({max_bytes} bytes).",
+            )
+        chunks.append(part)
+    return b"".join(chunks)
+
+
+def _safe_upload_filename(filename: str | None, fallback: str) -> str:
+    from pathlib import Path as _Path
+
+    name = _Path(filename or "").name
+    if not name or name in (".", ".."):
+        return fallback
+    return name
+
+
+def _validate_youtube_video_id_param(video_id: str) -> str:
+    import re as _re
+
+    if not _re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id or ""):
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid YouTube video ID. Expected an 11-character video ID.",
+        )
+    return video_id
+
+
+def _transcript_summary_out(
+    db: Session, transcript, *, selected_id: int | None
+) -> TranscriptSummaryOut:
+    segments = repository.get_transcript_segments(db, transcript.id)
+    return TranscriptSummaryOut(
+        id=transcript.id,
+        version_number=transcript.version_number,
+        source_type=transcript.source_type.value,
+        language=transcript.language,
+        timestamp_available=transcript.timestamp_available,
+        status=transcript.status.value,
+        error_message=transcript.error_message,
+        segment_count=len(segments),
+        is_selected=(selected_id is not None and transcript.id == selected_id),
+        created_at=transcript.created_at,
+    )
+
+
+def _transcript_detail_out(
+    db: Session, video_id: str, transcript, *, selection_mode: str
+) -> TranscriptDetailOut:
+    segments = repository.get_transcript_segments(db, transcript.id)
+    summary = TranscriptSummaryOut(
+        id=transcript.id,
+        version_number=transcript.version_number,
+        source_type=transcript.source_type.value,
+        language=transcript.language,
+        timestamp_available=transcript.timestamp_available,
+        status=transcript.status.value,
+        error_message=transcript.error_message,
+        segment_count=len(segments),
+        is_selected=True,
+        created_at=transcript.created_at,
+    )
+    seg_outs = [
+        TranscriptSegmentOut(
+            id=s.id,
+            segment_index=s.segment_index,
+            start_seconds=s.start_seconds,
+            end_seconds=s.end_seconds,
+            text=s.text,
+        )
+        for s in segments
+    ]
+    return TranscriptDetailOut(
+        video_id=video_id,
+        selection_mode=selection_mode,
+        transcript=summary,
+        segments=seg_outs,
+    )
+
+
+@router.get("/videos/{video_id}/transcript/status", response_model=TranscriptAvailabilityResponse)
+def get_transcript_status(video_id: str, db: Session = Depends(get_db)):
+    """Check transcript availability, active selection state, and available upload options."""
+    _validate_youtube_video_id_param(video_id)
+    settings = get_settings()
+    caption_svc = _build_caption_service()
+    whisper_svc = _build_whisper_service()
+
+    state = inspect_transcript_availability(db, video_id)
+    selected_id = state.selected_transcript.id if state.selected_transcript else None
+
+    selected_out = (
+        _transcript_summary_out(db, state.selected_transcript, selected_id=selected_id)
+        if state.selected_transcript
+        else None
+    )
+    latest_out = (
+        _transcript_summary_out(db, state.latest_transcript, selected_id=selected_id)
+        if state.latest_transcript
+        else None
+    )
+
+    return TranscriptAvailabilityResponse(
+        video_id=video_id,
+        has_transcript=state.has_transcript,
+        selection_mode=state.selection_mode,
+        selected_transcript=selected_out,
+        latest_transcript=latest_out,
+        versions_count=state.versions_count,
+        caption_authorization_configured=caption_svc.is_authorized(),
+        youtube_transcript_api_enabled=caption_svc.is_transcript_api_enabled(),
+        whisper_configured=whisper_svc.is_configured(),
+        ffmpeg_available=whisper_svc.ffmpeg_available(),
+        available_upload_options=list(_AVAILABLE_UPLOAD_OPTIONS),
+        confirmation_prompt=(
+            None
+            if (state.has_transcript or state.selection_error)
+            else COMMENT_ONLY_CONFIRMATION_PROMPT
+        ),
+        selection_error=state.selection_error,
+    )
+
+
+@router.post("/videos/{video_id}/transcript/acquire-captions", response_model=CaptionAcquireResponse)
+def acquire_youtube_captions(
+    video_id: str,
+    payload: CaptionAcquireRequest | None = None,
+    db: Session = Depends(get_db),
+):
+    """Acquire YouTube captions (DB reuse -> official OAuth API -> optional youtube-transcript-api)."""
+    _validate_youtube_video_id_param(video_id)
+    settings = get_settings()
+    _validate_podcast_video(settings, video_id)
+    caption_svc = _build_caption_service()
+    lang = payload.language if payload else None
+    force_refresh = payload.force_refresh if payload else False
+    try:
+        outcome = caption_svc.acquire_captions(
+            db, video_id, preferred_language=lang, force_refresh=force_refresh
+        )
+    except InvalidTranscriptSelectionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    detail_out = None
+    if outcome.transcript is not None:
+        state = inspect_transcript_availability(db, video_id)
+        detail_out = _transcript_detail_out(
+            db, video_id, outcome.transcript, selection_mode=state.selection_mode
+        )
+
+    return CaptionAcquireResponse(
+        video_id=video_id,
+        outcome_status=outcome.outcome_status,
+        message=outcome.message,
+        provider_used=outcome.provider_used,
+        caption_kind=outcome.caption_kind,
+        captions_exist=outcome.captions_exist,
+        transcript=detail_out,
+        available_upload_options=list(_AVAILABLE_UPLOAD_OPTIONS),
+        confirmation_prompt=outcome.confirmation_prompt,
+    )
+
+
+@router.post("/videos/{video_id}/transcript/upload", response_model=TranscriptDetailOut, status_code=201)
+async def upload_transcript_file(
+    video_id: str,
+    _: None = Depends(_check_transcript_upload_size),
+    file: UploadFile = File(...),
+    language: str | None = Form(default=None),
+    db: Session = Depends(get_db),
+):
+    """Upload a manual TXT, SRT, or VTT transcript as a new version."""
+    try:
+        _validate_youtube_video_id_param(video_id)
+        settings = get_settings()
+        _validate_podcast_video(settings, video_id)
+        raw_bytes = await _read_upload_with_limit(
+            file, settings.max_transcript_file_bytes, "Transcript file"
+        )
+        safe_filename = _safe_upload_filename(file.filename, "transcript.txt")
+
+        try:
+            transcript = upload_and_save_transcript(
+                db,
+                video_id,
+                filename=safe_filename,
+                raw_bytes=raw_bytes,
+                language=language,
+                max_bytes=settings.max_transcript_file_bytes,
+                max_segment_seconds=settings.transcript_segment_max_seconds,
+                max_segment_chars=settings.transcript_segment_max_chars,
+            )
+        except InvalidTranscriptFormatError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        state = inspect_transcript_availability(db, video_id)
+        return _transcript_detail_out(
+            db, video_id, transcript, selection_mode=state.selection_mode
+        )
+    finally:
+        await file.close()
+
+
+@router.post("/videos/{video_id}/transcript/audio", response_model=TranscriptDetailOut, status_code=201)
+async def upload_audio_for_whisper(
+    video_id: str,
+    _: None = Depends(_check_audio_upload_size),
+    file: UploadFile = File(...),
+    language: str | None = Form(default=None),
+    db: Session = Depends(get_db),
+):
+    """Upload an authorized audio file for Groq Whisper transcription."""
+    try:
+        _validate_youtube_video_id_param(video_id)
+        settings = get_settings()
+        _validate_podcast_video(settings, video_id)
+        whisper_svc = _build_whisper_service()
+        if not whisper_svc.is_configured():
+            raise HTTPException(
+                status_code=503,
+                detail="Groq Whisper transcription is not configured on the server.",
+            )
+
+        raw_bytes = await _read_upload_with_limit(
+            file, settings.max_audio_upload_bytes, "Audio file"
+        )
+        safe_filename = _safe_upload_filename(file.filename, "audio.wav")
+
+        try:
+            result = whisper_svc.transcribe_audio_bytes(
+                raw_bytes,
+                safe_filename,
+                language=language,
+            )
+        except InvalidAudioFileError as exc:
+            record_whisper_failure(db, video_id, error_message=str(exc), language=language)
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except WhisperNotConfiguredError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except WhisperTranscriptionError as exc:
+            record_whisper_failure(db, video_id, error_message=str(exc), language=language)
+            msg = str(exc)
+            status = 429 if "rate limit" in msg.lower() else (504 if "timed out" in msg.lower() else 502)
+            raise HTTPException(status_code=status, detail=msg) from exc
+
+        transcript = save_whisper_transcript(
+            db,
+            video_id,
+            raw_content=result.raw_text,
+            segments=result.segments,
+            language=result.language,
+            timestamp_available=result.timestamp_available,
+        )
+        state = inspect_transcript_availability(db, video_id)
+        return _transcript_detail_out(
+            db, video_id, transcript, selection_mode=state.selection_mode
+        )
+    finally:
+        await file.close()
+
+
+@router.get("/videos/{video_id}/transcripts", response_model=TranscriptVersionsResponse)
+def list_video_transcript_versions(video_id: str, db: Session = Depends(get_db)):
+    """List all transcript versions and current Option C selection preference for a video."""
+    _validate_youtube_video_id_param(video_id)
+    video = repository.get_video_by_video_id(db, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail=f"Video '{video_id}' was not found.")
+
+    state = inspect_transcript_availability(db, video_id)
+    selected_id = state.selected_transcript.id if state.selected_transcript else None
+    pref = repository.get_transcript_preference(db, video.id)
+    pref_selected_id = pref.selected_transcript_id if pref else None
+
+    versions = repository.list_transcripts_for_video(db, video.id)
+    return TranscriptVersionsResponse(
+        video_id=video_id,
+        selection_mode=state.selection_mode,
+        selected_transcript_id=pref_selected_id,
+        versions=[
+            _transcript_summary_out(db, t, selected_id=selected_id) for t in versions
+        ],
+    )
+
+
+@router.get("/videos/{video_id}/transcript", response_model=TranscriptDetailOut)
+def get_selected_video_transcript(video_id: str, db: Session = Depends(get_db)):
+    """Retrieve the currently resolved transcript details and ordered segments."""
+    _validate_youtube_video_id_param(video_id)
+    video = repository.get_video_by_video_id(db, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail=f"Video '{video_id}' was not found.")
+
+    pref = repository.get_transcript_preference(db, video.id)
+    mode = pref.selection_mode.value if pref else "automatic"
+    try:
+        selected = repository.resolve_selected_transcript(db, video.id)
+    except InvalidTranscriptSelectionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    if selected is None:
+        raise HTTPException(
+            status_code=404, detail=f"No available transcript found for video '{video_id}'."
+        )
+
+    return _transcript_detail_out(db, video_id, selected, selection_mode=mode)
+
+
+@router.post("/videos/{video_id}/transcript/select", response_model=TranscriptSelectionResponse)
+def select_video_transcript_version(
+    video_id: str,
+    payload: TranscriptSelectRequest,
+    db: Session = Depends(get_db),
+):
+    """Switch Option C transcript selection between automatic (latest) and manual (pinned version)."""
+    _validate_youtube_video_id_param(video_id)
+    video = repository.get_video_by_video_id(db, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail=f"Video '{video_id}' was not found.")
+
+    if payload.mode == "automatic":
+        pref = repository.set_transcript_preference_automatic(db, video.id)
+        db.commit()
+    else:
+        assert payload.transcript_id is not None
+        try:
+            pref = repository.set_transcript_preference_manual(
+                db, video.id, payload.transcript_id
+            )
+            db.commit()
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    resolved = repository.resolve_selected_transcript(db, video.id)
+    resolved_id = resolved.id if resolved else None
+    resolved_out = (
+        _transcript_summary_out(db, resolved, selected_id=resolved_id)
+        if resolved
+        else None
+    )
+    return TranscriptSelectionResponse(
+        video_id=video_id,
+        selection_mode=pref.selection_mode.value,
+        selected_transcript_id=pref.selected_transcript_id,
+        resolved_transcript=resolved_out,
+    )
 

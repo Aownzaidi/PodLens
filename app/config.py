@@ -14,7 +14,11 @@ class Settings(BaseSettings):
 
     # YouTube
     youtube_api_key: Optional[str] = None
+    youtube_oauth_token_file: Optional[str] = None
     max_comments_per_video: int = 200
+    enable_youtube_transcript_api: bool = False
+    youtube_transcript_languages: list[str] = ["en", "en-US", "en-GB"]
+    youtube_transcript_timeout_seconds: float = 15.0
 
     # LLM — audience summary + future topic suggestions
     llm_provider: str = "openai"
@@ -26,6 +30,23 @@ class Settings(BaseSettings):
     classifier_api_key: Optional[str] = None
     classifier_model: str = "openai/gpt-oss-120b"
     classifier_api_base: Optional[str] = "https://api.groq.com/openai/v1"
+
+    # Module A — Transcript acquisition, upload, FFmpeg & Groq Whisper
+    groq_api_key: Optional[str] = None
+    whisper_api_key: Optional[str] = None
+    whisper_model: str = "whisper-large-v3-turbo"
+    whisper_api_base: str = "https://api.groq.com/openai/v1"
+    whisper_max_file_bytes: int = 25 * 1024 * 1024  # 25 MB Groq free-tier limit
+    max_audio_upload_bytes: int = 100 * 1024 * 1024  # 100 MB raw upload limit
+    whisper_audio_chunk_seconds: int = 600  # 10-minute target chunks for long audio
+    whisper_chunk_overlap_seconds: float = 2.0
+    whisper_timeout_seconds: float = 120.0
+    whisper_max_retries: int = 2
+    ffmpeg_binary: str = "ffmpeg"
+    ffprobe_binary: str = "ffprobe"
+    max_transcript_file_bytes: int = 10 * 1024 * 1024  # 10 MB for TXT/SRT/VTT
+    transcript_segment_max_seconds: float = 45.0
+    transcript_segment_max_chars: int = 500
 
     # Database
     database_url: str = "sqlite:///./podlens.db"
@@ -72,6 +93,25 @@ class Settings(BaseSettings):
     @property
     def classifier_configured(self) -> bool:
         return bool(self.classifier_api_key and self.classifier_api_key.strip())
+
+    def resolved_whisper_api_key(self) -> Optional[str]:
+        if self.whisper_api_key and self.whisper_api_key.strip():
+            return self.whisper_api_key.strip()
+        if self.groq_api_key and self.groq_api_key.strip():
+            return self.groq_api_key.strip()
+        if self.llm_api_key and self.llm_api_key.strip() and self.llm_api_base and "groq.com" in self.llm_api_base.lower():
+            return self.llm_api_key.strip()
+        if self.classifier_api_key and self.classifier_api_key.strip() and self.classifier_api_base and "groq.com" in self.classifier_api_base.lower():
+            return self.classifier_api_key.strip()
+        return None
+
+    @property
+    def whisper_configured(self) -> bool:
+        return self.resolved_whisper_api_key() is not None
+
+    @property
+    def youtube_oauth_configured(self) -> bool:
+        return bool(self.youtube_oauth_token_file and self.youtube_oauth_token_file.strip())
 
 
 @lru_cache
