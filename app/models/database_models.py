@@ -21,6 +21,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -310,6 +311,23 @@ class Transcript(Base):
         "ModuleARun",
         back_populates="transcript",
     )
+    segment_embeddings: Mapped[list["TranscriptSegmentEmbedding"]] = relationship(
+        "TranscriptSegmentEmbedding",
+        back_populates="transcript",
+        cascade="all, delete-orphan",
+    )
+    summaries: Mapped[list["TranscriptSummary"]] = relationship(
+        "TranscriptSummary",
+        back_populates="transcript",
+        cascade="all, delete-orphan",
+        order_by="TranscriptSummary.summary_version.asc()",
+    )
+    processing_runs: Mapped[list["TranscriptProcessingRun"]] = relationship(
+        "TranscriptProcessingRun",
+        back_populates="transcript",
+        cascade="all, delete-orphan",
+        order_by="TranscriptProcessingRun.id.asc()",
+    )
 
 
 class VideoTranscriptPreference(Base):
@@ -422,6 +440,11 @@ class TranscriptSegment(Base):
     )
     comment_matches: Mapped[list["CommentTranscriptMatch"]] = relationship(
         "CommentTranscriptMatch",
+        back_populates="segment",
+        cascade="all, delete-orphan",
+    )
+    embeddings: Mapped[list["TranscriptSegmentEmbedding"]] = relationship(
+        "TranscriptSegmentEmbedding",
         back_populates="segment",
         cascade="all, delete-orphan",
     )
@@ -539,4 +562,160 @@ class ModuleARun(Base):
     )
     transcript: Mapped["Transcript | None"] = relationship(
         "Transcript", back_populates="module_a_runs"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Module A — Phase 3 Additive Tables (Embeddings, Summaries & Processing Runs)
+# ---------------------------------------------------------------------------
+
+class TranscriptSummaryStatus(str, enum.Enum):
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    UNAVAILABLE = "unavailable"
+
+
+class TranscriptProcessingStatus(str, enum.Enum):
+    PENDING = "pending"
+    EMBEDDING = "embedding"
+    CLUSTERING = "clustering"
+    SUMMARIZING = "summarizing"
+    COMPLETED = "completed"
+    PARTIAL = "partial"
+    FAILED = "failed"
+
+
+class TranscriptSegmentEmbedding(Base):
+    """Compact float32 dense embedding cache per transcript segment, model & revision."""
+
+    __tablename__ = "transcript_segment_embeddings"
+    __table_args__ = (
+        UniqueConstraint(
+            "segment_id",
+            "model_name",
+            "model_revision",
+            name="uq_seg_emb_segment_model_rev",
+        ),
+        CheckConstraint("embedding_dim > 0", name="ck_seg_emb_dim_positive"),
+        Index(
+            "ix_seg_emb_transcript_model_rev",
+            "transcript_id",
+            "model_name",
+            "model_revision",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    transcript_id: Mapped[int] = mapped_column(
+        ForeignKey("transcripts.id"), nullable=False, index=True
+    )
+    segment_id: Mapped[int] = mapped_column(
+        ForeignKey("transcript_segments.id"), nullable=False, index=True
+    )
+    model_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    model_revision: Mapped[str] = mapped_column(String(128), nullable=False)
+    text_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    embedding_dim: Mapped[int] = mapped_column(Integer, nullable=False)
+    vector_blob: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, nullable=False)
+
+    transcript: Mapped["Transcript"] = relationship(
+        "Transcript", back_populates="segment_embeddings"
+    )
+    segment: Mapped["TranscriptSegment"] = relationship(
+        "TranscriptSegment", back_populates="embeddings"
+    )
+
+
+class TranscriptSummary(Base):
+    """Versioned transcript episode summaries with persistent chunk checkpoints."""
+
+    __tablename__ = "transcript_summaries"
+    __table_args__ = (
+        UniqueConstraint(
+            "transcript_id",
+            "summary_version",
+            name="uq_summary_transcript_version",
+        ),
+        CheckConstraint("summary_version >= 1", name="ck_summary_version_positive"),
+        Index(
+            "ix_summaries_lookup",
+            "transcript_id",
+            "content_hash",
+            "model_name",
+            "prompt_version",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    transcript_id: Mapped[int] = mapped_column(
+        ForeignKey("transcripts.id"), nullable=False, index=True
+    )
+    summary_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    model_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[TranscriptSummaryStatus] = mapped_column(
+        Enum(
+            TranscriptSummaryStatus,
+            values_callable=_enum_values,
+            native_enum=False,
+            create_constraint=False,
+            length=32,
+        ),
+        nullable=False,
+    )
+    summary_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    key_points_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    chunk_summaries_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    token_usage_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_force_reprocessed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+    transcript: Mapped["Transcript"] = relationship("Transcript", back_populates="summaries")
+
+
+class TranscriptProcessingRun(Base):
+    """Execution audit log for Phase 3 transcript processing (independent of analysis_results)."""
+
+    __tablename__ = "transcript_processing_runs"
+    __table_args__ = (
+        CheckConstraint("topic_count >= 0", name="ck_proc_run_topic_count_non_negative"),
+        Index("ix_proc_runs_transcript_status", "transcript_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    transcript_id: Mapped[int] = mapped_column(
+        ForeignKey("transcripts.id"), nullable=False, index=True
+    )
+    status: Mapped[TranscriptProcessingStatus] = mapped_column(
+        Enum(
+            TranscriptProcessingStatus,
+            values_callable=_enum_values,
+            native_enum=False,
+            create_constraint=False,
+            length=32,
+        ),
+        default=TranscriptProcessingStatus.PENDING,
+        nullable=False,
+    )
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    algorithm_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    config_snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)
+    topic_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    topics_status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
+    summary_status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
+    warnings_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    force_reprocess: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    transcript: Mapped["Transcript"] = relationship(
+        "Transcript", back_populates="processing_runs"
     )

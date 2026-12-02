@@ -251,3 +251,250 @@ class TranscriptSelectionResponse(BaseModel):
     selection_mode: str
     selected_transcript_id: Optional[int] = None
     resolved_transcript: Optional[TranscriptSummaryOut] = None
+
+
+# ---------------------------------------------------------------------------
+# Module A — Phase 3 Stage 7: Transcript Intelligence API Schemas
+# ---------------------------------------------------------------------------
+
+
+class TranscriptIntelligenceProcessRequest(BaseModel):
+    """Safe, validated request payload for initiating transcript intelligence processing."""
+
+    model_config = {"extra": "forbid"}
+
+    transcript_id: Optional[int] = Field(
+        default=None,
+        ge=1,
+        description="Optional explicit transcript version ID belonging to this video.",
+    )
+    force_reprocess: bool = Field(
+        default=False,
+        description="Recompute topics and summaries cleanly without overwriting historical summary versions.",
+    )
+    include_topics: bool = Field(
+        default=True,
+        description="Include extracted topics as context during summarization.",
+    )
+    continue_on_topic_failure: bool = Field(
+        default=True,
+        description="Continue to summarization when topic extraction fails (producing a partial outcome).",
+    )
+
+
+class DiscussionSpanOut(BaseModel):
+    start_seconds: Optional[float] = None
+    end_seconds: Optional[float] = None
+    segment_indices: list[int] = Field(default_factory=list)
+
+
+class SummaryKeyPointOut(BaseModel):
+    point: str
+    supporting_segment_indices: list[int] = Field(default_factory=list)
+    citation_verified: bool = Field(
+        default=False,
+        description=(
+            "Structural segment-reference validation flag only. Indicates cited indices were valid ints "
+            "within the validated chunk/batch/transcript scope; does NOT prove semantic entailment or factual accuracy."
+        ),
+    )
+    start_seconds: Optional[float] = None
+    end_seconds: Optional[float] = None
+    discussion_spans: list[DiscussionSpanOut] = Field(default_factory=list)
+
+
+class TranscriptTopicOut(BaseModel):
+    topic_id: int
+    topic_index: int
+    label: str
+    keywords: list[str] = Field(default_factory=list)
+    representative_excerpt: Optional[str] = None
+    start_seconds: Optional[float] = None
+    end_seconds: Optional[float] = None
+    segment_count: int = 0
+    segment_indices: list[int] = Field(default_factory=list)
+    discussion_spans: list[DiscussionSpanOut] = Field(default_factory=list)
+
+
+class TranscriptSummaryVersionOut(BaseModel):
+    summary_id: int
+    summary_version: int
+    status: str
+    model_name: str
+    prompt_version: str
+    is_force_reprocessed: bool = False
+    is_compatible_with_current_config: bool = False
+    created_at: datetime
+    updated_at: datetime
+
+
+class TranscriptSummaryArtifactOut(BaseModel):
+    summary_id: int
+    summary_version: int
+    status: str
+    summary_text: Optional[str] = None
+    key_points: list[SummaryKeyPointOut] = Field(default_factory=list)
+    model_name: str
+    prompt_version: str
+    content_hash: str
+    is_force_reprocessed: bool = False
+    is_compatible_with_current_config: bool = False
+    is_historical: bool = False
+    chunks_total: Optional[int] = None
+    chunks_completed: Optional[int] = None
+    token_usage: dict = Field(default_factory=dict)
+    error_message: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class EmbeddingMetadataOut(BaseModel):
+    model_name: str
+    model_revision: Optional[str] = None
+    embedding_dim: int
+    total_segments: int = 0
+    usable_segments: int = 0
+    cached_segments: int = 0
+    cache_complete: bool = False
+
+
+class TranscriptProcessingRunOut(BaseModel):
+    run_id: int
+    transcript_id: int
+    transcript_version: int
+    status: str
+    content_hash: str
+    algorithm_version: str
+    topic_count: int = 0
+    topics_status: str
+    summary_status: str
+    force_reprocess: bool = False
+    warnings: list[str] = Field(default_factory=list)
+    error_message: Optional[str] = None
+    started_at: datetime
+    completed_at: Optional[datetime] = None
+
+
+class TranscriptIntelligenceProcessResponse(BaseModel):
+    job_id: Optional[str] = None
+    video_id: str
+    transcript_id: int
+    transcript_version: int
+    selection_mode: str
+    processing_run_id: Optional[int] = None
+    status: str
+    persisted_status: Optional[str] = None
+    active: bool = False
+    reused_cached: bool = False
+    duplicate_request: bool = False
+    accepted_at: Optional[datetime] = None
+    message: str
+
+
+class TranscriptIntelligenceStatusResponse(BaseModel):
+    video_id: str
+    transcript_id: int
+    transcript_version: int
+    selection_mode: str
+    processing_run_id: Optional[int] = None
+    job_id: Optional[str] = None
+    status: str
+    persisted_status: Optional[str] = None
+    current_stage: str
+    failure_stage: Optional[str] = None
+    topics_status: str
+    summary_status: str
+    topic_count: int = 0
+    chunks_total: Optional[int] = None
+    chunks_completed: Optional[int] = None
+    active: bool = False
+    is_stale: bool = False
+    stale_reason: Optional[str] = None
+    reused_cached: bool = False
+    warnings: list[str] = Field(default_factory=list)
+    error_message: Optional[str] = None
+    accepted_at: Optional[datetime] = None
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+
+
+class TranscriptIntelligenceResultResponse(BaseModel):
+    video_id: str
+    transcript_id: int
+    transcript_version: int
+    selection_mode: str
+    timestamp_available: bool
+    processing_run_id: Optional[int] = None
+    status: str
+    persisted_status: Optional[str] = None
+    current_stage: str
+    failure_stage: Optional[str] = None
+    results_available: bool = False
+    is_partial: bool = False
+    active: bool = False
+    is_stale: bool = False
+    stale_reason: Optional[str] = None
+    embedding: Optional[EmbeddingMetadataOut] = None
+    topics_status: str
+    topics: list[TranscriptTopicOut] = Field(default_factory=list)
+    outlier_segment_indices: list[int] = Field(default_factory=list)
+    summary_status: str
+    summary: Optional[TranscriptSummaryArtifactOut] = None
+    historical_summaries: list[TranscriptSummaryVersionOut] = Field(default_factory=list)
+    processing_run: Optional[TranscriptProcessingRunOut] = None
+    warnings: list[str] = Field(default_factory=list)
+    error_message: Optional[str] = None
+    citation_verification_note: str = Field(
+        default=(
+            "citation_verified indicates structural segment-reference validation only; "
+            "it does not prove semantic entailment or factual accuracy."
+        )
+    )
+
+
+class TranscriptTopicsResponse(BaseModel):
+    video_id: str
+    transcript_id: int
+    transcript_version: int
+    selection_mode: str
+    timestamp_available: bool
+    processing_run_id: Optional[int] = None
+    status: str
+    topics_status: str
+    clustering_method: Optional[str] = None
+    topic_count: int = 0
+    topics: list[TranscriptTopicOut] = Field(default_factory=list)
+    outlier_segment_indices: list[int] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    error_message: Optional[str] = None
+
+
+class TranscriptSummaryResponse(BaseModel):
+    video_id: str
+    transcript_id: int
+    transcript_version: int
+    selection_mode: str
+    timestamp_available: bool
+    processing_run_id: Optional[int] = None
+    status: str
+    summary_status: str
+    summary: Optional[TranscriptSummaryArtifactOut] = None
+    available_versions: list[TranscriptSummaryVersionOut] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    error_message: Optional[str] = None
+    citation_verification_note: str = Field(
+        default=(
+            "citation_verified indicates structural segment-reference validation only; "
+            "it does not prove semantic entailment or factual accuracy."
+        )
+    )
+
+
+class TranscriptProcessingRunsResponse(BaseModel):
+    video_id: str
+    selected_transcript_id: Optional[int] = None
+    filtered_transcript_id: Optional[int] = None
+    total: int = 0
+    limit: int
+    offset: int
+    runs: list[TranscriptProcessingRunOut] = Field(default_factory=list)

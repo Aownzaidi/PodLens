@@ -11,6 +11,10 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router as api_router
+from app.api.transcript_intelligence import (
+    shutdown_transcript_intelligence_jobs,
+    startup_transcript_intelligence_jobs,
+)
 from app.config import get_settings
 from app.core.exceptions import PodLensError
 from app.core.logging_config import configure_logging
@@ -24,13 +28,17 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    startup_transcript_intelligence_jobs()
     logger.info("PodLens started. YouTube configured: %s. LLM configured: %s.",
                 settings.youtube_configured, settings.llm_configured)
     if not settings.youtube_configured:
         logger.warning("YOUTUBE_API_KEY not set - video/comment collection is disabled.")
     if not settings.llm_configured:
         logger.warning("LLM_API_KEY not set - audience insight generation is disabled.")
-    yield
+    try:
+        yield
+    finally:
+        await shutdown_transcript_intelligence_jobs(timeout=5.0)
 
 
 app = FastAPI(

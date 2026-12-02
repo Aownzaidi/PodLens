@@ -48,6 +48,37 @@ class Settings(BaseSettings):
     transcript_segment_max_seconds: float = 45.0
     transcript_segment_max_chars: int = 500
 
+    # Module A — Embeddings, Topic Clustering & Summarization (Phase 3)
+    embedding_model_name: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_model_revision: str = "main"
+    embedding_dimensions: int = 384
+    embedding_max_seq_length: int = 256
+    embedding_batch_size: int = 32
+    embedding_local_files_only: bool = False
+
+    topic_bertopic_min_segments: int = 15
+    topic_clustering_algorithm_version: str = "v1.0"
+    topic_random_state: int = 42
+    topic_min_cluster_size: int = 3
+    topic_multi_assign_min_similarity: float = 0.48
+    topic_multi_assign_ratio_threshold: float = 0.85
+    topic_multi_assign_max_per_segment: int = 2
+    topic_outlier_recovery_min_similarity: float = 0.45
+    topic_span_merge_gap_seconds: float = 90.0
+    topic_max_keywords: int = 8
+    topic_llm_refine_labels: bool = True
+
+    summary_model: Optional[str] = None
+    summary_prompt_version: str = "v2"
+    summary_short_transcript_max_tokens: int = 3200
+    summary_chunk_max_input_tokens: int = 3000
+    summary_chunk_max_output_tokens: int = 900
+    summary_reduce_max_output_tokens: int = 1400
+    summary_reasoning_effort: Optional[str] = "low"
+    summary_tpm_budget: int = 6800
+    summary_timeout_seconds: float = 45.0
+    summary_max_retries: int = 3
+
     # Database
     database_url: str = "sqlite:///./podlens.db"
 
@@ -75,6 +106,18 @@ class Settings(BaseSettings):
         except json.JSONDecodeError as exc:
             raise ValueError(f"label map must be valid JSON: {exc}") from exc
         return v
+
+    @field_validator("summary_reasoning_effort")
+    @classmethod
+    def _validate_summary_reasoning_effort(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or v.strip() == "":
+            return None
+        cleaned = v.strip().lower()
+        if cleaned not in {"low", "medium", "high"}:
+            raise ValueError(
+                f"summary_reasoning_effort must be one of 'low', 'medium', 'high', or empty; got {v!r}."
+            )
+        return cleaned
 
     def parsed_spam_label_map(self) -> Optional[dict]:
         return json.loads(self.spam_label_map) if self.spam_label_map else None
@@ -112,6 +155,12 @@ class Settings(BaseSettings):
     @property
     def youtube_oauth_configured(self) -> bool:
         return bool(self.youtube_oauth_token_file and self.youtube_oauth_token_file.strip())
+
+    def resolved_summary_model(self) -> str:
+        """Return the model used for transcript summarization (defaults to llm_model)."""
+        if self.summary_model and self.summary_model.strip():
+            return self.summary_model.strip()
+        return (self.llm_model or "").strip()
 
 
 @lru_cache

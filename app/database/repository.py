@@ -7,6 +7,8 @@ the pipeline orchestration code.
 from __future__ import annotations
 
 import json
+import math
+import struct
 from datetime import datetime, timezone
 
 from sqlalchemy import delete, func, select, update
@@ -27,10 +29,15 @@ from app.models.database_models import (
     SentimentLabel,
     TopicSegmentLink,
     Transcript,
+    TranscriptProcessingRun,
+    TranscriptProcessingStatus,
     TranscriptSegment,
+    TranscriptSegmentEmbedding,
     TranscriptSelectionMode,
     TranscriptSourceType,
     TranscriptStatus,
+    TranscriptSummary,
+    TranscriptSummaryStatus,
     Video,
     VideoTranscriptPreference,
 )
@@ -377,6 +384,22 @@ def delete_video_by_video_id(db: Session, video_id: str) -> bool:
                 delete(TopicSegmentLink).where(
                     TopicSegmentLink.topic_id.in_(topic_ids_subq)
                     | TopicSegmentLink.segment_id.in_(segment_ids_subq)
+                )
+            )
+            db.execute(
+                delete(TranscriptSegmentEmbedding).where(
+                    TranscriptSegmentEmbedding.transcript_id.in_(transcript_ids)
+                    | TranscriptSegmentEmbedding.segment_id.in_(segment_ids_subq)
+                )
+            )
+            db.execute(
+                delete(TranscriptSummary).where(
+                    TranscriptSummary.transcript_id.in_(transcript_ids)
+                )
+            )
+            db.execute(
+                delete(TranscriptProcessingRun).where(
+                    TranscriptProcessingRun.transcript_id.in_(transcript_ids)
                 )
             )
             db.execute(
@@ -1138,4 +1161,503 @@ def finalize_module_a_run(
     run.warnings_json = json.dumps(warnings)
     run.completed_at = datetime.now(timezone.utc)
     db.flush()
+
+
+# ---------------------------------------------------------------------------
+# Module A — Phase 3: Embeddings, Summaries & Processing Run Helpers
+# ---------------------------------------------------------------------------
+
+def serialize_embedding_vector(vector) -> bytes:
+    """Serialize a dense 1D float vector into compact little-endian IEEE-754 float32 bytes."""
+    floats = [float(x) for x in vector]
+    if not floats:
+        raise ValueError("Embedding vector must not be empty.")
+    if not all(math.isfinite(x) for x in floats):
+        raise ValueError("Embedding vector contains non-finite values (NaN/Inf).")
+    return struct.pack(f"<{len(floats)}f", *floats)
+
+
+def deserialize_embedding_vector(blob: bytes, expected_dim: int) -> list[float]:
+    """Decode compact float32 embedding bytes while verifying exact expected dimensions."""
+    if expected_dim <= 0:
+        raise ValueError(f"expected_dim must be positive, got {expected_dim}.")
+    expected_bytes = expected_dim * 4
+    if len(blob) != expected_bytes:
+        raise ValueError(
+            f"Embedding blob length ({len(blob)} bytes) does not match expected {expected_bytes} bytes "
+            f"for {expected_dim} dimensions."
+        )
+    return list(struct.unpack(f"<{expected_dim}f", blob))
+
+
+def upsert_transcript_segment_embeddings(
+    db: Session,
+    transcript_id: int,
+    *,
+    model_name: str,
+    model_revision: str,
+    embedding_dim: int,
+    items: list[dict],
+) -> list[TranscriptSegmentEmbedding]:
+    """Validate ownership and atomically store or refresh segment embeddings.
+
+    Each item requires: {"segment_id": int, "text_hash": str, "vector": Sequence[float]}.
+    """
+    transcript = get_transcript_by_id(db, transcript_id)
+    if transcript is None:
+        raise ValueError(f"Transcript '{transcript_id}' does not exist.")
+    clean_model = (model_name or "").strip()
+    clean_rev = (model_revision or "").strip()
+    if not clean_model or not clean_rev:
+        raise ValueError("model_name and model_revision must be non-empty.")
+    if embedding_dim <= 0:
+        raise ValueError(f"embedding_dim must be positive, got {embedding_dim}.")
+
+    # Pre-validate all items before touching DB state
+    seen_segments: set[int] = set()
+    validated: list[tuple[int, str, bytes]] = []
+    for item in items:
+        seg_id = int(item["segment_id"])
+        if seg_id in seen_segments:
+            raise ValueError(f"Duplicate segment_id {seg_id} in embedding batch.")
+        seen_segments.add(seg_id)
+
+        seg = db.get(TranscriptSegment, seg_id)
+        if seg is None or seg.transcript_id != transcript_id:
+            raise ValueError(
+                f"Segment '{seg_id}' does not belong to transcript '{transcript_id}'."
+            )
+
+        text_hash = str(item.get("text_hash") or "").strip()
+        if not text_hash:
+            raise ValueError(f"Segment '{seg_id}' is missing text_hash.")
+
+        vec = item["vector"]
+        if len(vec) != embedding_dim:
+            raise ValueError(
+                f"Segment '{seg_id}' embedding length ({len(vec)}) != expected {embedding_dim}."
+            )
+        blob = serialize_embedding_vector(vec)
+        validated.append((seg_id, text_hash, blob))
+
+    if not validated:
+        return []
+
+    existing_rows = db.execute(
+        select(TranscriptSegmentEmbedding).where(
+            TranscriptSegmentEmbedding.transcript_id == transcript_id,
+            TranscriptSegmentEmbedding.model_name == clean_model,
+            TranscriptSegmentEmbedding.model_revision == clean_rev,
+        )
+    ).scalars().all()
+    existing_by_seg = {row.segment_id: row for row in existing_rows}
+
+    persisted: list[TranscriptSegmentEmbedding] = []
+    with db.begin_nested():
+        for seg_id, text_hash, blob in validated:
+            existing = existing_by_seg.get(seg_id)
+            if existing is not None:
+                existing.text_hash = text_hash
+                existing.embedding_dim = embedding_dim
+                existing.vector_blob = blob
+                persisted.append(existing)
+            else:
+                row = TranscriptSegmentEmbedding(
+                    transcript_id=transcript_id,
+                    segment_id=seg_id,
+                    model_name=clean_model,
+                    model_revision=clean_rev,
+                    text_hash=text_hash,
+                    embedding_dim=embedding_dim,
+                    vector_blob=blob,
+                )
+                db.add(row)
+                persisted.append(row)
+        db.flush()
+    return persisted
+
+
+def get_cached_embeddings_for_transcript(
+    db: Session,
+    transcript_id: int,
+    *,
+    model_name: str,
+    model_revision: str,
+    embedding_dim: int,
+    expected_hashes: dict[int, str],
+) -> dict[int, TranscriptSegmentEmbedding]:
+    """Return strictly validated cached embeddings keyed by segment_id.
+
+    Rejects any cached row whose text_hash, model_name, model_revision,
+    embedding_dim, byte length, or transcript ownership does not match.
+    """
+    if not expected_hashes or embedding_dim <= 0:
+        return {}
+
+    clean_model = (model_name or "").strip()
+    clean_rev = (model_revision or "").strip()
+    if not clean_model or not clean_rev:
+        return {}
+
+    rows = db.execute(
+        select(TranscriptSegmentEmbedding)
+        .join(TranscriptSegment, TranscriptSegment.id == TranscriptSegmentEmbedding.segment_id)
+        .where(
+            TranscriptSegmentEmbedding.transcript_id == transcript_id,
+            TranscriptSegment.transcript_id == transcript_id,
+            TranscriptSegmentEmbedding.model_name == clean_model,
+            TranscriptSegmentEmbedding.model_revision == clean_rev,
+            TranscriptSegmentEmbedding.embedding_dim == embedding_dim,
+        )
+    ).scalars().all()
+
+    expected_bytes = embedding_dim * 4
+    valid: dict[int, TranscriptSegmentEmbedding] = {}
+    for row in rows:
+        expected_hash = expected_hashes.get(row.segment_id)
+        if expected_hash is None:
+            continue
+        if row.text_hash != expected_hash:
+            continue
+        if len(row.vector_blob) != expected_bytes:
+            continue
+        valid[row.segment_id] = row
+    return valid
+
+
+def is_embedding_cache_valid(
+    db: Session,
+    transcript_id: int,
+    *,
+    model_name: str,
+    model_revision: str,
+    embedding_dim: int,
+    expected_hashes: dict[int, str],
+) -> bool:
+    """Return True iff every segment in expected_hashes has a valid matching cached embedding."""
+    if not expected_hashes:
+        return False
+    cached = get_cached_embeddings_for_transcript(
+        db,
+        transcript_id,
+        model_name=model_name,
+        model_revision=model_revision,
+        embedding_dim=embedding_dim,
+        expected_hashes=expected_hashes,
+    )
+    return len(cached) == len(expected_hashes)
+
+
+def create_transcript_summary_record(
+    db: Session,
+    transcript_id: int,
+    *,
+    content_hash: str,
+    model_name: str,
+    prompt_version: str,
+    status: TranscriptSummaryStatus | str = TranscriptSummaryStatus.IN_PROGRESS,
+    summary_text: str | None = None,
+    key_points: list[dict] | None = None,
+    chunk_summaries: list[dict] | None = None,
+    token_usage: dict | None = None,
+    error_message: str | None = None,
+    is_force_reprocessed: bool = False,
+    max_retries: int = 3,
+) -> TranscriptSummary:
+    """Create a new versioned summary record without overwriting prior completed summaries."""
+    transcript = get_transcript_by_id(db, transcript_id)
+    if transcript is None:
+        raise ValueError(f"Transcript '{transcript_id}' does not exist.")
+
+    status_enum = (
+        status
+        if isinstance(status, TranscriptSummaryStatus)
+        else TranscriptSummaryStatus(status)
+    )
+    if status_enum == TranscriptSummaryStatus.COMPLETED and not (summary_text and summary_text.strip()):
+        raise ValueError("Completed summary must include non-empty summary_text.")
+
+    last_exc: IntegrityError | None = None
+    for _ in range(max(1, max_retries)):
+        max_ver = db.scalar(
+            select(func.max(TranscriptSummary.summary_version)).where(
+                TranscriptSummary.transcript_id == transcript_id
+            )
+        ) or 0
+        next_ver = int(max_ver) + 1
+        row = TranscriptSummary(
+            transcript_id=transcript_id,
+            summary_version=next_ver,
+            content_hash=content_hash,
+            model_name=model_name,
+            prompt_version=prompt_version,
+            status=status_enum,
+            summary_text=summary_text,
+            key_points_json=json.dumps(key_points) if key_points is not None else None,
+            chunk_summaries_json=(
+                json.dumps(chunk_summaries) if chunk_summaries is not None else None
+            ),
+            token_usage_json=json.dumps(token_usage) if token_usage is not None else None,
+            error_message=error_message,
+            is_force_reprocessed=bool(is_force_reprocessed),
+        )
+        try:
+            with db.begin_nested():
+                db.add(row)
+                db.flush()
+            return row
+        except IntegrityError as exc:
+            last_exc = exc
+            continue
+
+    raise ValueError(
+        f"Concurrent summary version conflict for transcript '{transcript_id}' after {max_retries} attempts."
+    ) from last_exc
+
+
+def update_transcript_summary_progress(
+    db: Session,
+    summary: TranscriptSummary,
+    *,
+    status: TranscriptSummaryStatus | str | None = None,
+    summary_text: str | None = None,
+    key_points: list[dict] | None = None,
+    chunk_summaries: list[dict] | None = None,
+    token_usage: dict | None = None,
+    error_message: str | None = None,
+) -> TranscriptSummary:
+    """Update checkpoints or finalize an in-progress summary without mutating historical completed records."""
+    if summary.status == TranscriptSummaryStatus.COMPLETED:
+        raise ValueError(
+            f"Summary '{summary.id}' (v{summary.summary_version}) is already COMPLETED and immutable."
+        )
+
+    if status is not None:
+        status_enum = (
+            status
+            if isinstance(status, TranscriptSummaryStatus)
+            else TranscriptSummaryStatus(status)
+        )
+        if status_enum == TranscriptSummaryStatus.COMPLETED:
+            final_text = summary_text if summary_text is not None else summary.summary_text
+            if not (final_text and final_text.strip()):
+                raise ValueError("Completed summary must include non-empty summary_text.")
+        summary.status = status_enum
+
+    if summary_text is not None:
+        summary.summary_text = summary_text
+    if key_points is not None:
+        summary.key_points_json = json.dumps(key_points)
+    if chunk_summaries is not None:
+        summary.chunk_summaries_json = json.dumps(chunk_summaries)
+    if token_usage is not None:
+        summary.token_usage_json = json.dumps(token_usage)
+    if error_message is not None:
+        summary.error_message = error_message
+
+    summary.updated_at = datetime.now(timezone.utc)
+    db.flush()
+    return summary
+
+
+def get_latest_completed_summary(
+    db: Session,
+    transcript_id: int,
+    *,
+    content_hash: str | None = None,
+    model_name: str | None = None,
+    prompt_version: str | None = None,
+) -> TranscriptSummary | None:
+    stmt = select(TranscriptSummary).where(
+        TranscriptSummary.transcript_id == transcript_id,
+        TranscriptSummary.status == TranscriptSummaryStatus.COMPLETED,
+    )
+    if content_hash is not None:
+        stmt = stmt.where(TranscriptSummary.content_hash == content_hash)
+    if model_name is not None:
+        stmt = stmt.where(TranscriptSummary.model_name == model_name)
+    if prompt_version is not None:
+        stmt = stmt.where(TranscriptSummary.prompt_version == prompt_version)
+    return (
+        db.execute(stmt.order_by(TranscriptSummary.summary_version.desc()))
+        .scalars()
+        .first()
+    )
+
+
+def get_resumable_in_progress_summary(
+    db: Session,
+    transcript_id: int,
+    *,
+    content_hash: str,
+    model_name: str,
+    prompt_version: str,
+) -> TranscriptSummary | None:
+    return (
+        db.execute(
+            select(TranscriptSummary)
+            .where(
+                TranscriptSummary.transcript_id == transcript_id,
+                TranscriptSummary.content_hash == content_hash,
+                TranscriptSummary.model_name == model_name,
+                TranscriptSummary.prompt_version == prompt_version,
+                TranscriptSummary.status == TranscriptSummaryStatus.IN_PROGRESS,
+            )
+            .order_by(TranscriptSummary.summary_version.desc())
+        )
+        .scalars()
+        .first()
+    )
+
+
+def list_transcript_summaries(
+    db: Session, transcript_id: int
+) -> list[TranscriptSummary]:
+    return list(
+        db.execute(
+            select(TranscriptSummary)
+            .where(TranscriptSummary.transcript_id == transcript_id)
+            .order_by(TranscriptSummary.summary_version.desc())
+        )
+        .scalars()
+        .all()
+    )
+
+
+def create_transcript_processing_run(
+    db: Session,
+    transcript_id: int,
+    *,
+    content_hash: str,
+    algorithm_version: str,
+    config_snapshot: dict,
+    force_reprocess: bool = False,
+) -> TranscriptProcessingRun:
+    transcript = get_transcript_by_id(db, transcript_id)
+    if transcript is None:
+        raise ValueError(f"Transcript '{transcript_id}' does not exist.")
+    run = TranscriptProcessingRun(
+        transcript_id=transcript_id,
+        status=TranscriptProcessingStatus.PENDING,
+        content_hash=content_hash,
+        algorithm_version=algorithm_version,
+        config_snapshot_json=json.dumps(config_snapshot, sort_keys=True),
+        force_reprocess=bool(force_reprocess),
+    )
+    db.add(run)
+    db.flush()
+    return run
+
+
+def update_transcript_processing_run(
+    db: Session,
+    run: TranscriptProcessingRun,
+    *,
+    status: TranscriptProcessingStatus | str | None = None,
+    topic_count: int | None = None,
+    topics_status: str | None = None,
+    summary_status: str | None = None,
+    warnings: list[str] | None = None,
+    error_message: str | None = None,
+) -> TranscriptProcessingRun:
+    if topic_count is not None:
+        if topic_count < 0:
+            raise ValueError(f"topic_count must be non-negative, got {topic_count}.")
+        run.topic_count = int(topic_count)
+    if topics_status is not None:
+        run.topics_status = topics_status
+    if summary_status is not None:
+        run.summary_status = summary_status
+    if warnings is not None:
+        run.warnings_json = json.dumps(warnings)
+    if error_message is not None:
+        run.error_message = error_message
+    if status is not None:
+        status_enum = (
+            status
+            if isinstance(status, TranscriptProcessingStatus)
+            else TranscriptProcessingStatus(status)
+        )
+        run.status = status_enum
+        if status_enum in (
+            TranscriptProcessingStatus.COMPLETED,
+            TranscriptProcessingStatus.PARTIAL,
+            TranscriptProcessingStatus.FAILED,
+        ):
+            run.completed_at = datetime.now(timezone.utc)
+    db.flush()
+    return run
+
+
+def get_transcript_processing_run(
+    db: Session, run_id: int
+) -> TranscriptProcessingRun | None:
+    return db.get(TranscriptProcessingRun, run_id)
+
+
+def get_latest_transcript_processing_run(
+    db: Session, transcript_id: int
+) -> TranscriptProcessingRun | None:
+    return (
+        db.execute(
+            select(TranscriptProcessingRun)
+            .where(TranscriptProcessingRun.transcript_id == transcript_id)
+            .order_by(TranscriptProcessingRun.id.desc())
+        )
+        .scalars()
+        .first()
+    )
+
+
+def get_latest_successful_processing_run(
+    db: Session,
+    transcript_id: int,
+    *,
+    content_hash: str | None = None,
+    algorithm_version: str | None = None,
+) -> TranscriptProcessingRun | None:
+    stmt = select(TranscriptProcessingRun).where(
+        TranscriptProcessingRun.transcript_id == transcript_id,
+        TranscriptProcessingRun.status.in_(
+            [
+                TranscriptProcessingStatus.COMPLETED,
+                TranscriptProcessingStatus.PARTIAL,
+            ]
+        ),
+    )
+    if content_hash is not None:
+        stmt = stmt.where(TranscriptProcessingRun.content_hash == content_hash)
+    if algorithm_version is not None:
+        stmt = stmt.where(TranscriptProcessingRun.algorithm_version == algorithm_version)
+    return (
+        db.execute(stmt.order_by(TranscriptProcessingRun.id.desc()))
+        .scalars()
+        .first()
+    )
+
+
+def has_up_to_date_processing_run(
+    db: Session,
+    transcript_id: int,
+    *,
+    content_hash: str,
+    algorithm_version: str,
+    require_completed_summary: bool = False,
+) -> bool:
+    """Detect whether an unchanged transcript already completed Phase 3 cleanly."""
+    run = get_latest_successful_processing_run(
+        db,
+        transcript_id,
+        content_hash=content_hash,
+        algorithm_version=algorithm_version,
+    )
+    if run is None:
+        return False
+    if require_completed_summary:
+        return (
+            run.status == TranscriptProcessingStatus.COMPLETED
+            and run.summary_status == "completed"
+        )
+    return run.topics_status in ("completed", "insufficient_data")
+
 

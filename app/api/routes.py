@@ -826,3 +826,9 @@ def select_video_transcript_version(
         resolved_transcript=resolved_out,
     )
 
+
+# Register Module A Phase 3 Stage 7 Transcript Intelligence endpoints
+from app.api.transcript_intelligence import router as transcript_intelligence_router  # noqa: E402
+
+router.include_router(transcript_intelligence_router)
+

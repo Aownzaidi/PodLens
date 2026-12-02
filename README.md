@@ -120,13 +120,21 @@ Edit `.env`:
 
 ## 5. Running the application
 
+PodLens is intended for **controlled local development or demonstration**. It does not include built-in user authentication, multi-tenant authorization, or distributed job queueing.
+
 ```powershell
 .\.venv\Scripts\Activate.ps1
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Then open `http://localhost:8000` in a browser. The database file
+Then open `http://127.0.0.1:8000` in a browser. The database file
 (`podlens.db`) is created automatically on first run.
+
+> **Deployment & Safety Notes**
+> - **Prefer `--host 127.0.0.1`:** Binding to loopback keeps the app reachable only from this machine. Binding to `0.0.0.0` exposes all unauthenticated endpoints (including transcript/comment operations and server API usage) to other devices on the reachable network.
+> - **Public deployment:** Any exposure beyond localhost requires external authentication, authorization, TLS/network security, rate limiting, and abuse protection.
+> - **Single-process only:** Run a single Uvicorn process (`--workers > 1` is unsupported because in-process transcript locking and background job coordination live in memory).
+> - **Avoid `--reload` during active processing:** Automatic code reloads terminate in-process workers cleanly only where possible, interrupting active background jobs; persisted checkpoints resume when processing is re-triggered.
 
 ## 6. Running tests
 
@@ -201,3 +209,99 @@ model, you'll see either:
 Everything else — collection, preprocessing, storage, the model-loading
 contract, importance ranking, the pipeline, the dashboard, the report, and
 the test suite — is implemented and runnable today.
+
+## 10. Transcript Intelligence API Reference (Module A — Phase 3 Stage 7)
+
+Base prefix: `/api/videos/{video_id}/transcript-intelligence` (`video_id` must be a 11-character YouTube video ID).
+
+> **Deployment & Behavioral Constraints**
+> - **Controlled local use only:** PodLens currently has **no authentication or multi-tenant ownership layer**. Run locally with `--host 127.0.0.1` (do not bind `--host 0.0.0.0` on untrusted networks; public deployment requires adding authentication, authorization, network security, and abuse protection). Cross-video `transcript_id` mismatches are still rejected (`422`).
+> - **Single-process only:** In-process locking (`_IN_PROCESS_GUARD`) and active/terminal job tracking run inside one Python process. Run Uvicorn with a single worker (`uvicorn app.main:app --host 127.0.0.1 --port 8000`); `--workers > 1` is unsupported, and `--reload` can interrupt active background jobs.
+> - **Restart & recovery behavior:** Accepted in-memory jobs (and recent in-memory terminal status snapshots for jobs that failed before creating a DB run) are not stored in a database queue and are lost across process restarts. Persisted runs interrupted in `pending` / `embedding` / `clustering` / `summarizing` are reported with `active: false, is_stale: true` by `GET /status` and recover automatically (including durable Map checkpoints) when processing is re-triggered.
+> - **Historical topic schema limitation:** `podcast_topics` stores only the latest extracted topics per `transcript_id` (no per-run topic history table). When `force_reprocess` regenerates topics, previous topic clusters cannot be reconstructed separately; historical `TranscriptSummary` versions remain preserved in `transcript_summaries`.
+> - **`citation_verified` scope:** Indicates structural segment-index validation only (valid integer indices belonging to the validated chunk/batch/transcript scope). It does not prove semantic entailment, factual correctness, or independent verification.
+
+### Endpoints
+
+| Method | Path | Purpose | Status Codes |
+|---|---|---|---|
+| `POST` | `/api/videos/{video_id}/transcript-intelligence/process` | Validate video/transcript, return cached result immediately if unchanged & strictly compatible (`200`), or enqueue async processing (`202`). | `200`, `202`, `404`, `409`, `422`, `503` |
+| `GET` | `/api/videos/{video_id}/transcript-intelligence/status` | Read-only status (`accepted`, `not_started`, persisted DB status, compatible chunk progress, `active`, `is_stale`, `reused_cached`). Supports optional `?transcript_id=<int>` and `?job_id=<str>`. | `200`, `404`, `409`, `422` |
+| `GET` | `/api/videos/{video_id}/transcript-intelligence` | Read-only combined embeddings metadata, topics & spans, summary & key points, historical summary metadata, and run record. Optional `?transcript_id=<int>`. | `200`, `404`, `409`, `422` |
+| `GET` | `/api/videos/{video_id}/transcript-intelligence/topics` | Read-only extracted topics and reconstructed non-contiguous `discussion_spans`. Optional `?transcript_id=<int>`. | `200`, `404`, `409`, `422` |
+| `GET` | `/api/videos/{video_id}/transcript-intelligence/summary` | Read-only latest compatible/historical summary (or specific `?summary_version=<int>`) and version list. Optional `?transcript_id=<int>`. | `200`, `404`, `409`, `422` |
+| `GET` | `/api/videos/{video_id}/transcript-intelligence/runs` | Bounded reverse-chronological processing run history (`?transcript_id=<int>&limit=20&offset=0`). | `200`, `404`, `422` |
+
+### Transcript Selection Behavior
+
+- Omitting `transcript_id` resolves the video's Option C preference (`automatic` = latest available version; `manual` = pinned version, raising `409` without silent fallback if pinned version is unavailable).
+- Passing `transcript_id` binds execution or retrieval strictly to that version (returning `404` if missing, `422` if owned by another video, `409` if unavailable).
+- Once `POST /process` accepts work for a resolved `transcript_id`, processing remains bound to that exact transcript version even if a newer version is uploaded concurrently.
+
+### Recommended Frontend Polling Flow
+
+1. Call `POST /api/videos/{video_id}/transcript-intelligence/process` (optionally passing `{}` or `{"transcript_id": 1, "force_reprocess": false, "include_topics": true, "continue_on_topic_failure": true}`).
+2. If HTTP `200` (`reused_cached: true`), fetch `GET /api/videos/{video_id}/transcript-intelligence?transcript_id=<transcript_id>` immediately.
+3. If HTTP `202`, capture **both** `transcript_id` and `job_id` from the response and poll `GET /api/videos/{video_id}/transcript-intelligence/status?transcript_id=<transcript_id>&job_id=<job_id>` until `active == false` and `status` is `completed`, `partial`, `failed`, or `cancelled`.
+4. Fetch `GET /api/videos/{video_id}/transcript-intelligence?transcript_id=<transcript_id>` (or `/topics`, `/summary`).
+
+### Example Payloads
+
+**Request (`POST /api/videos/dQw4w9WgXcQ/transcript-intelligence/process`):**
+```json
+{
+  "transcript_id": null,
+  "force_reprocess": false,
+  "include_topics": true,
+  "continue_on_topic_failure": true
+}
+```
+*(Extra keys such as `model`, `api_key`, `tpm_budget`, or `llm_api_base` are rejected with HTTP `422`.)*
+
+**Accepted Response (`202 Accepted`):**
+```json
+{
+  "job_id": "7508e15589ab4122889f13bfd518b75f",
+  "video_id": "dQw4w9WgXcQ",
+  "transcript_id": 1,
+  "transcript_version": 1,
+  "selection_mode": "automatic",
+  "processing_run_id": null,
+  "status": "accepted",
+  "persisted_status": null,
+  "active": true,
+  "reused_cached": false,
+  "duplicate_request": false,
+  "accepted_at": "2026-12-01T22:25:13.578934Z",
+  "message": "Transcript intelligence processing accepted; poll /status for progress."
+}
+```
+
+**Status Response (`200 OK` while summarizing):**
+```json
+{
+  "video_id": "dQw4w9WgXcQ",
+  "transcript_id": 1,
+  "transcript_version": 1,
+  "selection_mode": "automatic",
+  "processing_run_id": 1,
+  "job_id": "7508e15589ab4122889f13bfd518b75f",
+  "status": "summarizing",
+  "persisted_status": "summarizing",
+  "current_stage": "summarizing",
+  "failure_stage": null,
+  "topics_status": "completed",
+  "summary_status": "pending",
+  "topic_count": 3,
+  "chunks_total": 2,
+  "chunks_completed": 1,
+  "active": true,
+  "is_stale": false,
+  "stale_reason": null,
+  "warnings": [],
+  "error_message": null,
+  "accepted_at": "2026-12-01T22:25:13.578934Z",
+  "started_at": "2026-12-01T22:25:13.590333",
+  "completed_at": null
+}
+```
