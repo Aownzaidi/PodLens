@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import json
+import math
 from functools import lru_cache
 from typing import Optional
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -79,6 +80,44 @@ class Settings(BaseSettings):
     summary_timeout_seconds: float = 45.0
     summary_max_retries: int = 3
 
+    # Module A — Phase 4 Stage 2: Comment Alignment Preparation
+    alignment_preprocessing_version: str = "prep-v1.0"
+    alignment_filter_spam: bool = True
+    alignment_max_timestamp_hours: int = 24
+    alignment_timestamp_duration_tolerance_seconds: float = 2.0
+
+    # Module A — Phase 4 Stage 3: Semantic Matching, Ranking & Reconciliation
+    # (Provisional experimental starting values pending Stage 7 empirical calibration.)
+    alignment_algorithm_version: str = "align-v1.0"
+    alignment_min_similarity: float = 0.38
+    alignment_secondary_min_similarity: float = 0.35
+    alignment_secondary_ratio_threshold: float = 0.85
+    alignment_max_matches_per_comment: int = 3
+    alignment_min_background_margin: float = 0.08
+    alignment_ambiguity_margin: float = 0.03
+    alignment_neighbor_window_weight: float = 0.0
+    alignment_explicit_ts_gap_tolerance_seconds: float = 10.0
+    alignment_explicit_ts_semantic_floor: float = 0.15
+    alignment_explicit_ts_disagree_margin: float = 0.25
+    alignment_similarity_batch_size: int = 64
+
+    # Part 7B revision (Step R2): rule-based pre-alignment relevance gate.
+    # Additive, defaults to False (identical behavior to pre-R2 pipeline).
+    alignment_relevance_gate_enabled: bool = False
+
+    # Module A Phase 4 Stage 5: Alignment Orchestration & Recovery
+    alignment_stale_snapshot_max_retries: int = 1
+    alignment_busy_max_retries: int = 3
+    alignment_busy_retry_delay_seconds: float = 0.25
+    alignment_stale_run_recovery_seconds: float = 900.0
+    alignment_recover_stale_runs: bool = True
+
+    # Module A Phase 4 Stage 6: Alignment API & Job Manager
+    alignment_job_max_concurrent: int = 2
+    alignment_job_max_active: int = 64
+    alignment_job_max_recent: int = 256
+    alignment_shutdown_wait_seconds: float = 5.0
+
     # Database
     database_url: str = "sqlite:///./podlens.db"
 
@@ -118,6 +157,188 @@ class Settings(BaseSettings):
                 f"summary_reasoning_effort must be one of 'low', 'medium', 'high', or empty; got {v!r}."
             )
         return cleaned
+
+    @field_validator("alignment_preprocessing_version")
+    @classmethod
+    def _validate_alignment_preprocessing_version(cls, v: str) -> str:
+        cleaned = (v or "").strip()
+        if not cleaned:
+            raise ValueError("alignment_preprocessing_version must not be empty.")
+        return cleaned
+
+    @field_validator("alignment_max_timestamp_hours")
+    @classmethod
+    def _validate_alignment_max_timestamp_hours(cls, v: int) -> int:
+        val = int(v)
+        if val < 1 or val > 168:
+            raise ValueError(
+                f"alignment_max_timestamp_hours must be between 1 and 168; got {v!r}."
+            )
+        return val
+
+    @field_validator("alignment_timestamp_duration_tolerance_seconds")
+    @classmethod
+    def _validate_alignment_duration_tolerance(cls, v: float) -> float:
+        val = float(v)
+        if not math.isfinite(val) or val < 0.0 or val > 60.0:
+            raise ValueError(
+                "alignment_timestamp_duration_tolerance_seconds must be between 0.0 and 60.0; "
+                f"got {v!r}."
+            )
+        return val
+
+    @field_validator("alignment_algorithm_version")
+    @classmethod
+    def _validate_alignment_algorithm_version(cls, v: str) -> str:
+        cleaned = (v or "").strip()
+        if not cleaned:
+            raise ValueError("alignment_algorithm_version must not be empty.")
+        return cleaned
+
+    @field_validator("alignment_min_similarity", "alignment_secondary_min_similarity")
+    @classmethod
+    def _validate_alignment_similarity_cutoff(cls, v: float, info) -> float:
+        val = float(v)
+        if not math.isfinite(val) or val <= 0.0 or val > 1.0:
+            raise ValueError(
+                f"{info.field_name} must be a finite cosine cutoff in (0.0, 1.0]; got {v!r}."
+            )
+        return val
+
+    @field_validator("alignment_secondary_ratio_threshold")
+    @classmethod
+    def _validate_alignment_secondary_ratio(cls, v: float) -> float:
+        val = float(v)
+        if not math.isfinite(val) or val <= 0.0 or val > 1.0:
+            raise ValueError(
+                f"alignment_secondary_ratio_threshold must be finite in (0.0, 1.0]; got {v!r}."
+            )
+        return val
+
+    @field_validator("alignment_max_matches_per_comment")
+    @classmethod
+    def _validate_alignment_max_matches(cls, v: int) -> int:
+        if isinstance(v, bool):
+            raise ValueError(f"alignment_max_matches_per_comment must be an integer; got {v!r}.")
+        val = int(v)
+        if val < 1 or val > 10:
+            raise ValueError(
+                f"alignment_max_matches_per_comment must be between 1 and 10; got {v!r}."
+            )
+        return val
+
+    @field_validator("alignment_min_background_margin", "alignment_ambiguity_margin")
+    @classmethod
+    def _validate_alignment_non_negative_margin(cls, v: float, info) -> float:
+        val = float(v)
+        if not math.isfinite(val) or val < 0.0 or val > 1.0:
+            raise ValueError(
+                f"{info.field_name} must be finite and between 0.0 and 1.0; got {v!r}."
+            )
+        return val
+
+    @field_validator("alignment_neighbor_window_weight")
+    @classmethod
+    def _validate_alignment_neighbor_weight(cls, v: float) -> float:
+        val = float(v)
+        if not math.isfinite(val) or val < 0.0 or val > 1.0:
+            raise ValueError(
+                f"alignment_neighbor_window_weight must be finite and between 0.0 and 1.0; got {v!r}."
+            )
+        return val
+
+    @field_validator("alignment_explicit_ts_gap_tolerance_seconds")
+    @classmethod
+    def _validate_alignment_ts_gap_tolerance(cls, v: float) -> float:
+        val = float(v)
+        if not math.isfinite(val) or val < 0.0 or val > 300.0:
+            raise ValueError(
+                f"alignment_explicit_ts_gap_tolerance_seconds must be finite and between 0.0 and 300.0; got {v!r}."
+            )
+        return val
+
+    @field_validator("alignment_explicit_ts_semantic_floor")
+    @classmethod
+    def _validate_alignment_ts_semantic_floor(cls, v: float) -> float:
+        val = float(v)
+        if not math.isfinite(val) or val < 0.0 or val > 1.0:
+            raise ValueError(
+                f"alignment_explicit_ts_semantic_floor must be finite and between 0.0 and 1.0; got {v!r}."
+            )
+        return val
+
+    @field_validator("alignment_explicit_ts_disagree_margin")
+    @classmethod
+    def _validate_alignment_ts_disagree_margin(cls, v: float) -> float:
+        val = float(v)
+        if not math.isfinite(val) or val < 0.0 or val > 2.0:
+            raise ValueError(
+                f"alignment_explicit_ts_disagree_margin must be finite and between 0.0 and 2.0; got {v!r}."
+            )
+        return val
+
+    @field_validator("alignment_similarity_batch_size")
+    @classmethod
+    def _validate_alignment_batch_size(cls, v: int) -> int:
+        if isinstance(v, bool):
+            raise ValueError(f"alignment_similarity_batch_size must be an integer; got {v!r}.")
+        val = int(v)
+        if val < 1 or val > 4096:
+            raise ValueError(
+                f"alignment_similarity_batch_size must be between 1 and 4096; got {v!r}."
+            )
+        return val
+
+    @field_validator(
+        "alignment_stale_snapshot_max_retries",
+        "alignment_busy_max_retries",
+    )
+    @classmethod
+    def _validate_alignment_non_negative_retries(cls, v: int) -> int:
+        if v < 0:
+            raise ValueError(f"alignment retry count must be >= 0, got {v}")
+        return v
+
+    @field_validator(
+        "alignment_busy_retry_delay_seconds",
+        "alignment_stale_run_recovery_seconds",
+        "alignment_shutdown_wait_seconds",
+    )
+    @classmethod
+    def _validate_alignment_positive_finite_seconds(cls, v: float) -> float:
+        val = float(v)
+        if not math.isfinite(val) or val <= 0.0:
+            raise ValueError(
+                f"alignment orchestration timing must be finite and > 0.0, got {v}"
+            )
+        return val
+
+    @field_validator(
+        "alignment_job_max_concurrent",
+        "alignment_job_max_active",
+        "alignment_job_max_recent",
+    )
+    @classmethod
+    def _validate_alignment_positive_int_bounds(cls, v: int) -> int:
+        if v < 1:
+            raise ValueError(f"alignment job capacity must be >= 1, got {v}")
+        return v
+
+    @model_validator(mode="after")
+    def _validate_alignment_threshold_relationships(self) -> "Settings":
+        if self.alignment_secondary_min_similarity > self.alignment_min_similarity:
+            raise ValueError(
+                "alignment_secondary_min_similarity "
+                f"({self.alignment_secondary_min_similarity}) must not exceed "
+                f"alignment_min_similarity ({self.alignment_min_similarity})."
+            )
+        if self.alignment_relevance_gate_enabled and self.alignment_algorithm_version == "align-v1.0":
+            raise ValueError(
+                "alignment_relevance_gate_enabled=True requires alignment_algorithm_version "
+                "!= 'align-v1.0' (e.g. 'align-v1.1'), so gated and non-gated runs never share "
+                "a compatibility fingerprint."
+            )
+        return self
 
     def parsed_spam_label_map(self) -> Optional[dict]:
         return json.loads(self.spam_label_map) if self.spam_label_map else None

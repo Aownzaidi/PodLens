@@ -25,6 +25,11 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 
+# Disposable evaluation DBs and scratch analysis scripts (never deliverables)
+evaluation/_*.db
+evaluation/_scratch_*.py
+*.log
+
 .vscode/
 .idea/
 *.swp

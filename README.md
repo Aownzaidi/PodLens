@@ -133,7 +133,8 @@ Then open `http://127.0.0.1:8000` in a browser. The database file
 > **Deployment & Safety Notes**
 > - **Prefer `--host 127.0.0.1`:** Binding to loopback keeps the app reachable only from this machine. Binding to `0.0.0.0` exposes all unauthenticated endpoints (including transcript/comment operations and server API usage) to other devices on the reachable network.
 > - **Public deployment:** Any exposure beyond localhost requires external authentication, authorization, TLS/network security, rate limiting, and abuse protection.
-> - **Single-process only:** Run a single Uvicorn process (`--workers > 1` is unsupported because in-process transcript locking and background job coordination live in memory).
+> - **Single-process only:** Run a single Uvicorn process (`--workers > 1` is unsupported because in-process transcript locking and background job coordination live in memory). Request coalescing and cancellation are in-process guarantees and do not hold across workers.
+> - **Resource footprint (measured):** With the embedding model loaded the process holds **≈0.75–0.85 GB** resident; model load costs **≈10 s** once per process (≈28 s on a cold file cache). Embedding runs **CPU-only** (`torch 2.14.1+cpu`) and is 69–94 % of comment-alignment wall-clock time. See `evaluation/part_7c_benchmark_report.md`.
 > - **Avoid `--reload` during active processing:** Automatic code reloads terminate in-process workers cleanly only where possible, interrupting active background jobs; persisted checkpoints resume when processing is re-triggered.
 
 ## 6. Running tests
@@ -303,5 +304,61 @@ Base prefix: `/api/videos/{video_id}/transcript-intelligence` (`video_id` must b
   "accepted_at": "2026-12-01T22:25:13.578934Z",
   "started_at": "2026-12-01T22:25:13.590333",
   "completed_at": null
+}
+```
+
+---
+
+### Module A Phase 4: Comment Alignment API
+
+Base prefix: `/api/videos/{video_id}/comment-alignment` (`video_id` must be an 11-character YouTube video ID).
+
+| Method | Endpoint | Purpose | Status Codes |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/videos/{video_id}/comment-alignment/process` | Validate video/transcript selection (Option C), coalesce compatible duplicate jobs or enqueue bounded background alignment, returning an independent `job_id`. | `202`, `404`, `409`, `422`, `503` |
+| `GET` | `/api/videos/{video_id}/comment-alignment/status` | Read-only status polling (`queued`, `running`, `cancellation_requested`, `completed`, `cached_reused`, `partial`, `unavailable`, `failed`, `cancelled`, `interrupted_pending`). Supports `?transcript_id=<int>` and `?job_id=<str>`. | `200`, `404`, `409`, `422` |
+| `GET` | `/api/videos/{video_id}/comment-alignment` | Read-only alignment overview with `currentness_status` (`current_verified`, `processing`, `stale`, `compatibility_unverified`, `unavailable`), counters, and metadata. | `200`, `404`, `409`, `422` |
+| `GET` | `/api/videos/{video_id}/comment-alignment/matches` | Read-only paginated comment decisions and accepted segment matches (`?limit=50&offset=0`, max `100`, filters: `decision_status`, `alignment_source`, `spam_status`, `sort_by`, `sort_order`). | `200`, `404`, `409`, `422` |
+| `GET` | `/api/videos/{video_id}/comment-alignment/matches/{comment_id}` | Read-only single-comment alignment decision by internal integer `comment_id`. | `200`, `404`, `409`, `422` |
+| `GET` | `/api/videos/{video_id}/comment-alignment/runs` | Read-only paginated historical alignment runs and lifecycle attempts (`?limit=20&offset=0`). | `200`, `404`, `409`, `422` |
+| `GET` | `/api/videos/{video_id}/comment-alignment/runs/{run_id}` | Read-only explicit historical run retrieval (preserves historical topic snapshots; returns attempt metadata for `pending`/`failed`). | `200`, `404`, `422` |
+| `POST` | `/api/videos/{video_id}/comment-alignment/cancel` | Request cooperative cancellation for an active `job_id` (query `?job_id=<str>` or JSON `{"job_id": "<str>"}`). | `200`, `404`, `422` |
+
+#### Job Identity vs. Result Identity & Local Deployment Notes
+
+- **`job_id` vs `pending_run_id` vs `result_run_id`:** `job_id` is an opaque in-process API execution identity. Stage 5 creates a temporary `pending_run_id` row in SQLite during execution and deletes it atomically upon committing the permanent `result_run_id`.
+- **Single-Process Restriction:** Run PodLens with a single Uvicorn worker: `uvicorn app.main:app --host 127.0.0.1 --port 8000` (Swagger UI at `http://127.0.0.1:8000/docs`). Multiple Uvicorn workers are unsupported for in-process job coordination. Verified at n=1,000: two concurrent identical `POST /process` requests coalesce to one `job_id`, and `POST /cancel` mid-run reaches `cancelled` — both only within a single process.
+- **Measured Alignment Throughput:** Benchmarked on a 300-segment transcript (Intel i7-10850H, 12 logical cores, CPU-only embedding). Cold run: **5.5 s / 10.6 s / 34.4 s** for **100 / 1,000 / 5,000** comments; an exact repeat served from cache in **0.05 s / 0.50 s / 1.85 s** (≈19–21× faster); adding 10 % new comments reprocesses only the new ones (**0.33 s / 2.60 s / 13.9 s**). Sustained rate is **≈170 comments/s** once the fixed ≈5 s per-transcript segment-embedding cost is excluded; the end-to-end rate at small comment counts is lower because that fixed cost dominates. Disposable-DB growth: **1.9 MB / 4.1 MB / 27.1 MB**. Full figures and method: `evaluation/part_7c_benchmark_report.md`.
+- **Relevance gate (opt-in, default off):** see `evaluation/part_7b_gate_ablation_summary.md`.
+- **Restart & Recovery:** In-memory `job_id` values do not survive process restarts; persisted `result_run_id` snapshots remain retrievable, and any interrupted `pending` row is reported read-only as `interrupted_pending` until the next `POST /process` request recovers it.
+- **Pagination Limitation:** Topic filtering on `/matches` is deferred because historical topic attribution is stored as JSON on child match rows.
+
+**Example Request (`POST /api/videos/dQw4w9WgXcQ/comment-alignment/process`):**
+```json
+{
+  "transcript_id": null,
+  "force_reprocess": false
+}
+```
+**Example Status Response (`200 OK`):**
+```json
+{
+  "job_id": "9f8c2b1a4d5e6f708192a3b4c5d6e7f8",
+  "video_id": "dQw4w9WgXcQ",
+  "transcript_id": 1,
+  "transcript_version": 1,
+  "selection_mode": "automatic",
+  "lifecycle_status": "completed",
+  "persisted_status": "completed",
+  "execution_stage": "completed",
+  "pending_run_id": null,
+  "result_run_id": 2,
+  "reused_cached": false,
+  "reused_comment_count": 0,
+  "newly_processed_comment_count": 3,
+  "cancel_requested": false,
+  "retry_recommended": false,
+  "stale_pending_detected": false,
+  "error_message": null
 }
 ```

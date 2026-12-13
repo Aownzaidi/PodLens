@@ -21,6 +21,9 @@ from app.models.database_models import (
     AnalysisResult,
     AnalysisStatus,
     Comment,
+    CommentAlignmentDecision,
+    CommentAlignmentRun,
+    CommentAlignmentSegmentMatch,
     CommentAnalysis,
     CommentTranscriptMatch,
     ModuleARun,
@@ -355,6 +358,8 @@ def delete_video_by_video_id(db: Session, video_id: str) -> bool:
             db.execute(select(Comment.id).where(Comment.video_id == video.id)).scalars().all()
         )
 
+        comment_ids_subq = select(Comment.id).where(Comment.video_id == video.id)
+
         db.execute(
             delete(VideoTranscriptPreference).where(VideoTranscriptPreference.video_id == video.id)
         )
@@ -370,10 +375,45 @@ def delete_video_by_video_id(db: Session, video_id: str) -> bool:
         if comment_ids:
             db.execute(
                 delete(CommentTranscriptMatch).where(
-                    CommentTranscriptMatch.comment_id.in_(comment_ids)
+                    CommentTranscriptMatch.comment_id.in_(comment_ids_subq)
                 )
             )
+        # Clean up Phase 4 additive alignment tables in FK-safe bottom-up order
+        if transcript_ids or comment_ids:
+            dec_filters = []
+            if transcript_ids:
+                dec_filters.append(CommentAlignmentDecision.transcript_id.in_(transcript_ids))
+            if comment_ids:
+                dec_filters.append(CommentAlignmentDecision.comment_id.in_(comment_ids_subq))
+            dec_cond = dec_filters[0] if len(dec_filters) == 1 else (dec_filters[0] | dec_filters[1])
+            target_dec_ids_subq = select(CommentAlignmentDecision.id).where(dec_cond)
+
+            seg_match_filters = [CommentAlignmentSegmentMatch.decision_id.in_(target_dec_ids_subq)]
+            if transcript_ids:
+                seg_ids_for_align_subq = select(TranscriptSegment.id).where(
+                    TranscriptSegment.transcript_id.in_(transcript_ids)
+                )
+                seg_match_filters.append(
+                    CommentAlignmentSegmentMatch.segment_id.in_(seg_ids_for_align_subq)
+                )
+            seg_match_cond = (
+                seg_match_filters[0]
+                if len(seg_match_filters) == 1
+                else (seg_match_filters[0] | seg_match_filters[1])
+            )
+            db.execute(delete(CommentAlignmentSegmentMatch).where(seg_match_cond))
+            db.execute(
+                update(CommentAlignmentDecision)
+                .where(CommentAlignmentDecision.reused_from_decision_id.in_(target_dec_ids_subq))
+                .values(reused_from_decision_id=None)
+            )
+            db.execute(delete(CommentAlignmentDecision).where(dec_cond))
         if transcript_ids:
+            db.execute(
+                delete(CommentAlignmentRun).where(
+                    CommentAlignmentRun.transcript_id.in_(transcript_ids)
+                )
+            )
             topic_ids_subq = select(PodcastTopic.id).where(
                 PodcastTopic.transcript_id.in_(transcript_ids)
             )

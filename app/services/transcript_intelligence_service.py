@@ -155,8 +155,63 @@ class _InProcessTranscriptGuard:
                     if cur[1] <= 0:
                         self._entries.pop(key, None)
 
+    def is_active(self, key: tuple[str, int]) -> bool:
+        """Return True if an in-process worker currently holds the mutex for *key*."""
+        with self._table_lock:
+            entry = self._entries.get(key)
+            return bool(entry is not None and entry[0].locked())
+
+    def wait_until_idle(
+        self,
+        key: tuple[str, int],
+        *,
+        timeout: float | None = None,
+    ) -> bool:
+        """Wait until *key* is idle in this process (without holding DB locks).
+
+        Returns True if idle (or already idle), False if *timeout* elapsed.
+        """
+        with self._table_lock:
+            entry = self._entries.get(key)
+            if entry is None or not entry[0].locked():
+                return True
+            entry[1] += 1
+            lock: Lock = entry[0]
+
+        acquired = False
+        try:
+            if timeout is not None:
+                acquired = lock.acquire(timeout=max(0.0, float(timeout)))
+            else:
+                acquired = lock.acquire()
+            return acquired
+        finally:
+            if acquired:
+                lock.release()
+            with self._table_lock:
+                cur = self._entries.get(key)
+                if cur is not None:
+                    cur[1] -= 1
+                    if cur[1] <= 0:
+                        self._entries.pop(key, None)
+
 
 _IN_PROCESS_GUARD = _InProcessTranscriptGuard()
+
+
+def is_transcript_intelligence_active(engine_key: str, transcript_id: int) -> bool:
+    """Return True if Phase 3 transcript intelligence holds the guard for (engine_key, transcript_id)."""
+    return _IN_PROCESS_GUARD.is_active((engine_key, int(transcript_id)))
+
+
+def wait_for_transcript_intelligence_idle(
+    engine_key: str,
+    transcript_id: int,
+    *,
+    timeout: float | None = None,
+) -> bool:
+    """Wait outside DB transactions until Phase 3 finishes for (engine_key, transcript_id)."""
+    return _IN_PROCESS_GUARD.wait_until_idle((engine_key, int(transcript_id)), timeout=timeout)
 
 _SHARED_SUM_LOCK = Lock()
 _SHARED_SUM_SERVICES: dict[tuple, TranscriptSummarizationService] = {}

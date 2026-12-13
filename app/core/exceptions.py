@@ -81,3 +81,31 @@ class WhisperNotConfiguredError(PodLensError):
 
 class WhisperTranscriptionError(PodLensError):
     """Raised when Groq Whisper transcription fails (rate limit, timeout, API error)."""
+
+
+class AlignmentPersistenceError(PodLensError):
+    """Base error for Phase 4 Stage 4 alignment persistence, caching, and reconstruction."""
+
+
+class StaleAlignmentSnapshotError(AlignmentPersistenceError):
+    """Raised when source video/transcript/comment/topic state changed before atomic commit."""
+
+
+class HistoricalAlignmentIncompleteError(AlignmentPersistenceError):
+    """Raised when stored historical alignment runs or decisions are missing deleted child rows."""
+
+
+class CorruptedAlignmentPersistenceError(AlignmentPersistenceError):
+    """Raised when persisted alignment JSON or invariants are malformed or unsupported."""
+
+
+class ConcurrentAlignmentError(PodLensError):
+    """Raised when comment alignment is already active for the same database/transcript."""
+
+
+class AlignmentCancelledError(PodLensError):
+    """Raised when an active comment alignment orchestration run is cooperatively cancelled."""
+
+
+class AlignmentBusyError(AlignmentPersistenceError):
+    """Raised when SQLite write lock acquisition fails due to concurrent write contention."""

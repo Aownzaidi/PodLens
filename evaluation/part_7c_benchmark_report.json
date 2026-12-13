@@ -1,0 +1,1433 @@
+{
+  "generated_at": "2026-12-13T20:09:16.735422+00:00",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) i7-10850H CPU @ 2.70GHz",
+    "cpu_logical_cores": 12,
+    "total_ram_bytes": 16762388480,
+    "total_ram_gb": 15.6,
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.7",
+    "torch": "2.14.1+cpu",
+    "torch_num_threads": 6,
+    "numpy": "2.5.4"
+  },
+  "design": {
+    "transcript_segments": 300,
+    "comment_sizes": [
+      100,
+      1000,
+      5000
+    ],
+    "comment_mix": {
+      "on_topic": 0.5,
+      "generic": 0.3,
+      "explicit_timestamp": 0.2
+    },
+    "seed": 7,
+    "gate": "OFF (shipped production default) for the primary matrix; one optional gate-ON row at n=1000",
+    "db": "disposable SQLite per run, schema via Base.metadata.create_all; live podlens.db never opened for writing"
+  },
+  "quality_disclaimer": "PERFORMANCE BENCHMARK ONLY. Synthetic on-topic comments are built by quoting fragments of the segment they target, so match rates and decision outcomes here are ARTIFICIALLY HIGH and are NOT quality results. Alignment quality is measured in Part 7B (part_7b_consolidated_report.md).",
+  "partials": {
+    "api_100": {
+      "n_comments": 100,
+      "total_seconds_post_to_terminal": 5.657,
+      "lifecycle_status": "completed",
+      "http_post_status": 202,
+      "status_endpoint_http": 200,
+      "decision_rows": 100,
+      "decision_rows_equal_comments": true,
+      "peak_rss_mb": 744.0,
+      "db_size_bytes_total_including_wal": 1886776,
+      "comments_per_second_end_to_end": 17.7
+    },
+    "api_1000": {
+      "n_comments": 1000,
+      "total_seconds_post_to_terminal": 11.233,
+      "lifecycle_status": "completed",
+      "http_post_status": 202,
+      "status_endpoint_http": 200,
+      "decision_rows": 1000,
+      "decision_rows_equal_comments": true,
+      "peak_rss_mb": 744.0,
+      "db_size_bytes_total_including_wal": 4103336,
+      "comments_per_second_end_to_end": 89.0
+    },
+    "api_5000": {
+      "n_comments": 5000,
+      "total_seconds_post_to_terminal": 36.868,
+      "lifecycle_status": "completed",
+      "http_post_status": 202,
+      "status_endpoint_http": 200,
+      "decision_rows": 5000,
+      "decision_rows_equal_comments": true,
+      "peak_rss_mb": 876.4,
+      "db_size_bytes_total_including_wal": 27147136,
+      "comments_per_second_end_to_end": 135.6
+    },
+    "concurrency": {
+      "n_comments": 1000,
+      "concurrent_posts": {
+        "http_codes": [
+          202,
+          202
+        ],
+        "job_ids": [
+          "bbc09b8cebf84337899823657b7607ab",
+          "bbc09b8cebf84337899823657b7607ab"
+        ],
+        "distinct_job_ids": 1,
+        "coalesced_flags": [
+          false,
+          true
+        ],
+        "coalesced_to_single_job": true,
+        "final_status": "completed"
+      },
+      "cancel_mid_run": {
+        "cancel_http": 200,
+        "final_status": "cancelled",
+        "cancel_accepted": true,
+        "reached_terminal_state": true
+      },
+      "note": "Confirmation pass against the existing, already-tested guards (_InProcessAlignmentGuard + CommentAlignmentJobManager). No guard behaviour was modified by this benchmark."
+    },
+    "integrity": {
+      "path": "C:\\Users\\ST\\Documents\\GitHub\\PodLens\\podlens.db",
+      "size_bytes": 741376,
+      "sha256": "e740e16552ecf896f8ae7ba4686f4c605f1d01cc08848a612bcfa2e358add376",
+      "sha256_expected_from_handover": "e740e16552ecf896f8ae7ba4686f4c605f1d01cc08848a612bcfa2e358add376",
+      "sha256_matches_handover": true,
+      "integrity_check": [
+        "ok"
+      ],
+      "integrity_ok": true,
+      "foreign_key_violations": 0,
+      "foreign_key_check_ok": true,
+      "opened_read_only": true
+    },
+    "size_1000_gate_off": {
+      "n_comments": 1000,
+      "gate": "gate_off",
+      "reps": 3,
+      "model_load_seconds_excluded": 10.013,
+      "median_cold_seconds": 10.579,
+      "median_warm_seconds": 0.503,
+      "median_incremental_seconds": 2.603,
+      "median_transcript_segment_embedding_seconds_fixed": 4.751,
+      "median_comment_embedding_seconds": 3.752,
+      "comments_per_second_end_to_end": 94.5,
+      "comments_per_second_comment_embedding_only": 266.5,
+      "comments_per_second_excluding_fixed_transcript_cost": 171.6,
+      "median_peak_rss_mb": 772.6,
+      "median_python_heap_peak_mb": null,
+      "tracemalloc_enabled": false,
+      "median_db_size_bytes_after_cold": 4103336,
+      "all_checks_passed": true,
+      "reps_detail": [
+        {
+          "rep": 0,
+          "cold": {
+            "label": "cold",
+            "total_seconds": 10.2836,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0006,
+              "recovering_stale_runs": 0.003,
+              "checking_cache": 0.1669,
+              "preparing_embeddings": 8.2655,
+              "matching_comments": 0.4103,
+              "persisting_result": 1.434,
+              "completed_to_return": 0.0033
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 4.7353,
+              "comments": 3.5265,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 771
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 0,
+            "newly_processed_comment_count": 1000,
+            "run_id": 2,
+            "db_size_bytes_before": 1322336,
+            "db_size_bytes_after": 4103336,
+            "peak_rss_bytes": 762843136,
+            "peak_rss_mb": 727.5,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 1000,
+            "seed_seconds_excluded": 0.65
+          },
+          "warm_exact_repeat": {
+            "label": "warm_exact_repeat",
+            "total_seconds": 0.5035,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0004,
+              "recovering_stale_runs": 0.0005,
+              "checking_cache_to_return": 0.5026
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0,
+              "comments": 0.0,
+              "transcript_embedding_calls": 0,
+              "comment_embedding_calls": 0,
+              "comments_encoded": 0
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache"
+            ],
+            "lifecycle_status": "cached_reused",
+            "execution_stage": "completed",
+            "cache_reused": true,
+            "reused_comment_count": 1000,
+            "newly_processed_comment_count": 0,
+            "run_id": 2,
+            "db_size_bytes_before": 4103336,
+            "db_size_bytes_after": 4103336,
+            "peak_rss_bytes": 734470144,
+            "peak_rss_mb": 700.4,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false
+          },
+          "incremental_plus_10pct": {
+            "label": "incremental_plus_10pct",
+            "total_seconds": 2.4337,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0004,
+              "recovering_stale_runs": 0.0006,
+              "checking_cache": 0.3773,
+              "preparing_embeddings": 0.3821,
+              "matching_comments": 0.0408,
+              "persisting_result": 1.6297,
+              "completed_to_return": 0.0027
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0361,
+              "comments": 0.3458,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 79
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 1000,
+            "newly_processed_comment_count": 100,
+            "run_id": 4,
+            "db_size_bytes_before": 7790480,
+            "db_size_bytes_after": 7790480,
+            "peak_rss_bytes": 751886336,
+            "peak_rss_mb": 717.1,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 1100,
+            "added_comments": 100
+          },
+          "checks": {
+            "cold_status_completed": true,
+            "cold_decision_rows_equal_comments": true,
+            "warm_cache_reused_flag": true,
+            "reference_subset_identical_cold_vs_warm": true,
+            "incremental_decision_rows_equal_total": true,
+            "incremental_reused_equals_original": true,
+            "incremental_new_equals_added": true
+          }
+        },
+        {
+          "rep": 1,
+          "cold": {
+            "label": "cold",
+            "total_seconds": 10.5786,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0004,
+              "recovering_stale_runs": 0.0023,
+              "checking_cache": 0.1607,
+              "preparing_embeddings": 8.5054,
+              "matching_comments": 0.4506,
+              "persisting_result": 1.4572,
+              "completed_to_return": 0.0021
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 4.7509,
+              "comments": 3.752,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 784
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 0,
+            "newly_processed_comment_count": 1000,
+            "run_id": 2,
+            "db_size_bytes_before": 1326456,
+            "db_size_bytes_after": 4119816,
+            "peak_rss_bytes": 819339264,
+            "peak_rss_mb": 781.4,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 1000,
+            "seed_seconds_excluded": 0.77
+          },
+          "warm_exact_repeat": {
+            "label": "warm_exact_repeat",
+            "total_seconds": 0.5206,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0003,
+              "recovering_stale_runs": 0.0005,
+              "checking_cache_to_return": 0.5197
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0,
+              "comments": 0.0,
+              "transcript_embedding_calls": 0,
+              "comment_embedding_calls": 0,
+              "comments_encoded": 0
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache"
+            ],
+            "lifecycle_status": "cached_reused",
+            "execution_stage": "completed",
+            "cache_reused": true,
+            "reused_comment_count": 1000,
+            "newly_processed_comment_count": 0,
+            "run_id": 2,
+            "db_size_bytes_before": 4119816,
+            "db_size_bytes_after": 4119816,
+            "peak_rss_bytes": 745664512,
+            "peak_rss_mb": 711.1,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false
+          },
+          "incremental_plus_10pct": {
+            "label": "incremental_plus_10pct",
+            "total_seconds": 2.6034,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0005,
+              "recovering_stale_runs": 0.0007,
+              "checking_cache": 0.3923,
+              "preparing_embeddings": 0.4353,
+              "matching_comments": 0.1068,
+              "persisting_result": 1.6648,
+              "completed_to_return": 0.0029
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0327,
+              "comments": 0.4024,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 79
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 1000,
+            "newly_processed_comment_count": 100,
+            "run_id": 4,
+            "db_size_bytes_before": 7823344,
+            "db_size_bytes_after": 7823344,
+            "peak_rss_bytes": 754343936,
+            "peak_rss_mb": 719.4,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 1100,
+            "added_comments": 100
+          },
+          "checks": {
+            "cold_status_completed": true,
+            "cold_decision_rows_equal_comments": true,
+            "warm_cache_reused_flag": true,
+            "reference_subset_identical_cold_vs_warm": true,
+            "incremental_decision_rows_equal_total": true,
+            "incremental_reused_equals_original": true,
+            "incremental_new_equals_added": true
+          }
+        },
+        {
+          "rep": 2,
+          "cold": {
+            "label": "cold",
+            "total_seconds": 10.9705,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0004,
+              "recovering_stale_runs": 0.0025,
+              "checking_cache": 0.325,
+              "preparing_embeddings": 8.7308,
+              "matching_comments": 0.4389,
+              "persisting_result": 1.4707,
+              "completed_to_return": 0.0022
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 4.8105,
+              "comments": 3.9179,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 778
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 0,
+            "newly_processed_comment_count": 1000,
+            "run_id": 2,
+            "db_size_bytes_before": 1326456,
+            "db_size_bytes_after": 4099216,
+            "peak_rss_bytes": 810106880,
+            "peak_rss_mb": 772.6,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 1000,
+            "seed_seconds_excluded": 0.63
+          },
+          "warm_exact_repeat": {
+            "label": "warm_exact_repeat",
+            "total_seconds": 0.3494,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0004,
+              "recovering_stale_runs": 0.0007,
+              "checking_cache_to_return": 0.3483
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0,
+              "comments": 0.0,
+              "transcript_embedding_calls": 0,
+              "comment_embedding_calls": 0,
+              "comments_encoded": 0
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache"
+            ],
+            "lifecycle_status": "cached_reused",
+            "execution_stage": "completed",
+            "cache_reused": true,
+            "reused_comment_count": 1000,
+            "newly_processed_comment_count": 0,
+            "run_id": 2,
+            "db_size_bytes_before": 4099216,
+            "db_size_bytes_after": 4099216,
+            "peak_rss_bytes": 763613184,
+            "peak_rss_mb": 728.2,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false
+          },
+          "incremental_plus_10pct": {
+            "label": "incremental_plus_10pct",
+            "total_seconds": 2.9029,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0004,
+              "recovering_stale_runs": 0.001,
+              "checking_cache": 0.5596,
+              "preparing_embeddings": 0.4735,
+              "matching_comments": 0.1703,
+              "persisting_result": 1.6954,
+              "completed_to_return": 0.0027
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0387,
+              "comments": 0.4346,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 79
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 1000,
+            "newly_processed_comment_count": 100,
+            "run_id": 4,
+            "db_size_bytes_before": 7790480,
+            "db_size_bytes_after": 7790480,
+            "peak_rss_bytes": 766611456,
+            "peak_rss_mb": 731.1,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 1100,
+            "added_comments": 100
+          },
+          "checks": {
+            "cold_status_completed": true,
+            "cold_decision_rows_equal_comments": true,
+            "warm_cache_reused_flag": true,
+            "reference_subset_identical_cold_vs_warm": true,
+            "incremental_decision_rows_equal_total": true,
+            "incremental_reused_equals_original": true,
+            "incremental_new_equals_added": true
+          }
+        }
+      ]
+    },
+    "size_1000_gate_off_tracemalloc": {
+      "n_comments": 1000,
+      "gate": "gate_off",
+      "reps": 1,
+      "model_load_seconds_excluded": 11.073,
+      "median_cold_seconds": 20.0,
+      "median_warm_seconds": 1.642,
+      "median_incremental_seconds": 10.884,
+      "median_transcript_segment_embedding_seconds_fixed": 5.515,
+      "median_comment_embedding_seconds": 4.007,
+      "comments_per_second_end_to_end": 50.0,
+      "comments_per_second_comment_embedding_only": 249.6,
+      "comments_per_second_excluding_fixed_transcript_cost": 69.0,
+      "median_peak_rss_mb": 769.7,
+      "median_python_heap_peak_mb": 33.9,
+      "tracemalloc_enabled": true,
+      "median_db_size_bytes_after_cold": 4096,
+      "all_checks_passed": true,
+      "reps_detail": [
+        {
+          "rep": 0,
+          "cold": {
+            "label": "cold",
+            "total_seconds": 20.0002,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.002,
+              "recovering_stale_runs": 0.0102,
+              "checking_cache": 0.7358,
+              "preparing_embeddings": 9.5244,
+              "matching_comments": 2.1628,
+              "persisting_result": 7.5471,
+              "completed_to_return": 0.0179
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 5.5148,
+              "comments": 4.0068,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 771
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 0,
+            "newly_processed_comment_count": 1000,
+            "run_id": 2,
+            "db_size_bytes_before": 4096,
+            "db_size_bytes_after": 4096,
+            "peak_rss_bytes": 807088128,
+            "peak_rss_mb": 769.7,
+            "python_heap_peak_bytes": 35512350,
+            "python_heap_peak_mb": 33.9,
+            "tracemalloc_enabled": true,
+            "decision_rows": 1000,
+            "seed_seconds_excluded": 0.7
+          },
+          "warm_exact_repeat": {
+            "label": "warm_exact_repeat",
+            "total_seconds": 1.6419,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0006,
+              "recovering_stale_runs": 0.0011,
+              "checking_cache_to_return": 1.6401
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0,
+              "comments": 0.0,
+              "transcript_embedding_calls": 0,
+              "comment_embedding_calls": 0,
+              "comments_encoded": 0
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache"
+            ],
+            "lifecycle_status": "cached_reused",
+            "execution_stage": "completed",
+            "cache_reused": true,
+            "reused_comment_count": 1000,
+            "newly_processed_comment_count": 0,
+            "run_id": 2,
+            "db_size_bytes_before": 4096,
+            "db_size_bytes_after": 4096,
+            "peak_rss_bytes": 753610752,
+            "peak_rss_mb": 718.7,
+            "python_heap_peak_bytes": 12514524,
+            "python_heap_peak_mb": 11.9,
+            "tracemalloc_enabled": true
+          },
+          "incremental_plus_10pct": {
+            "label": "incremental_plus_10pct",
+            "total_seconds": 10.8845,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0006,
+              "recovering_stale_runs": 0.0012,
+              "checking_cache": 1.6233,
+              "preparing_embeddings": 0.4699,
+              "matching_comments": 0.2865,
+              "persisting_result": 8.4712,
+              "completed_to_return": 0.0318
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.1026,
+              "comments": 0.367,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 79
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 1000,
+            "newly_processed_comment_count": 100,
+            "run_id": 4,
+            "db_size_bytes_before": 3563520,
+            "db_size_bytes_after": 3563520,
+            "peak_rss_bytes": 770314240,
+            "peak_rss_mb": 734.6,
+            "python_heap_peak_bytes": 35514614,
+            "python_heap_peak_mb": 33.9,
+            "tracemalloc_enabled": true,
+            "decision_rows": 1100,
+            "added_comments": 100
+          },
+          "checks": {
+            "cold_status_completed": true,
+            "cold_decision_rows_equal_comments": true,
+            "warm_cache_reused_flag": true,
+            "reference_subset_identical_cold_vs_warm": true,
+            "incremental_decision_rows_equal_total": true,
+            "incremental_reused_equals_original": true,
+            "incremental_new_equals_added": true
+          }
+        }
+      ]
+    },
+    "size_1000_gate_on": {
+      "n_comments": 1000,
+      "gate": "gate_on",
+      "status": "FAILED",
+      "exception_type": "StaleAlignmentSnapshotError",
+      "exception_message": "Comment '1' text or spam state changed before persistence.",
+      "finding": "With alignment_relevance_gate_enabled=True the Stage 5 orchestrator cannot persist a run at all. Stage 2 computes each comment's content hash WITH relevance_gate_enabled=True (app/services/comment_alignment_service.py compute_comment_content_hash), but the persistence revalidation at app/database/alignment_repository.py:1836-1844 recomputes that hash WITHOUT passing relevance_gate_enabled, so it always uses the parameter default (False). The two hashes can therefore never match when the gate is on, and persistence raises StaleAlignmentSnapshotError on the first comment. Reproduced identically whether the gate is enabled via an injected matching_config or via a gate-ON Settings object, so it is not an artifact of how the flag is supplied. NOT FIXED HERE (Part 7C makes no production code changes) -- reported for a separate, approved fix.",
+      "resolved_by": "R5 gate persistence fix",
+      "resolution": "RESOLVED. See partial 'size_1000_gate_on_after_r5_fix' for the successful re-run. Fix: app/database/alignment_repository.py now rebuilds the matching config via _matching_config_from_snapshot (field-driven, cannot drop a field) and passes relevance_gate_enabled to compute_comment_content_hash at the persistence revalidation site."
+    },
+    "size_100_gate_off": {
+      "n_comments": 100,
+      "gate": "gate_off",
+      "reps": 3,
+      "model_load_seconds_excluded": 28.177,
+      "median_cold_seconds": 5.538,
+      "median_warm_seconds": 0.045,
+      "median_incremental_seconds": 0.333,
+      "median_transcript_segment_embedding_seconds_fixed": 4.939,
+      "median_comment_embedding_seconds": 0.329,
+      "comments_per_second_end_to_end": 18.1,
+      "comments_per_second_comment_embedding_only": 304.0,
+      "comments_per_second_excluding_fixed_transcript_cost": 166.9,
+      "median_peak_rss_mb": 742.2,
+      "median_python_heap_peak_mb": null,
+      "tracemalloc_enabled": false,
+      "median_db_size_bytes_after_cold": 1903256,
+      "all_checks_passed": true,
+      "reps_detail": [
+        {
+          "rep": 0,
+          "cold": {
+            "label": "cold",
+            "total_seconds": 5.4603,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0006,
+              "recovering_stale_runs": 0.0028,
+              "checking_cache": 0.0479,
+              "preparing_embeddings": 5.1567,
+              "matching_comments": 0.0932,
+              "persisting_result": 0.1587,
+              "completed_to_return": 0.0004
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 4.8487,
+              "comments": 0.306,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 72
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 0,
+            "newly_processed_comment_count": 100,
+            "run_id": 2,
+            "db_size_bytes_before": 935056,
+            "db_size_bytes_after": 1886776,
+            "peak_rss_bytes": 761061376,
+            "peak_rss_mb": 725.8,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 100,
+            "seed_seconds_excluded": 0.14
+          },
+          "warm_exact_repeat": {
+            "label": "warm_exact_repeat",
+            "total_seconds": 0.0428,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0003,
+              "recovering_stale_runs": 0.0005,
+              "checking_cache_to_return": 0.0419
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0,
+              "comments": 0.0,
+              "transcript_embedding_calls": 0,
+              "comment_embedding_calls": 0,
+              "comments_encoded": 0
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache"
+            ],
+            "lifecycle_status": "cached_reused",
+            "execution_stage": "completed",
+            "cache_reused": true,
+            "reused_comment_count": 100,
+            "newly_processed_comment_count": 0,
+            "run_id": 2,
+            "db_size_bytes_before": 1886776,
+            "db_size_bytes_after": 1886776,
+            "peak_rss_bytes": 709275648,
+            "peak_rss_mb": 676.4,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false
+          },
+          "incremental_plus_10pct": {
+            "label": "incremental_plus_10pct",
+            "total_seconds": 0.3333,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0003,
+              "recovering_stale_runs": 0.0008,
+              "checking_cache": 0.0677,
+              "preparing_embeddings": 0.0578,
+              "matching_comments": 0.0055,
+              "persisting_result": 0.2006,
+              "completed_to_return": 0.0005
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0304,
+              "comments": 0.0273,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 7
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 100,
+            "newly_processed_comment_count": 10,
+            "run_id": 4,
+            "db_size_bytes_before": 1919736,
+            "db_size_bytes_after": 2228736,
+            "peak_rss_bytes": 709316608,
+            "peak_rss_mb": 676.5,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 110,
+            "added_comments": 10
+          },
+          "checks": {
+            "cold_status_completed": true,
+            "cold_decision_rows_equal_comments": true,
+            "warm_cache_reused_flag": true,
+            "reference_subset_identical_cold_vs_warm": true,
+            "incremental_decision_rows_equal_total": true,
+            "incremental_reused_equals_original": true,
+            "incremental_new_equals_added": true
+          }
+        },
+        {
+          "rep": 1,
+          "cold": {
+            "label": "cold",
+            "total_seconds": 5.5378,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0005,
+              "recovering_stale_runs": 0.0022,
+              "checking_cache": 0.0489,
+              "preparing_embeddings": 5.2705,
+              "matching_comments": 0.0319,
+              "persisting_result": 0.1832,
+              "completed_to_return": 0.0005
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 4.9393,
+              "comments": 0.3291,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 74
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 0,
+            "newly_processed_comment_count": 100,
+            "run_id": 2,
+            "db_size_bytes_before": 943296,
+            "db_size_bytes_after": 1903256,
+            "peak_rss_bytes": 778223616,
+            "peak_rss_mb": 742.2,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 100,
+            "seed_seconds_excluded": 0.09
+          },
+          "warm_exact_repeat": {
+            "label": "warm_exact_repeat",
+            "total_seconds": 0.0455,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0005,
+              "recovering_stale_runs": 0.0008,
+              "checking_cache_to_return": 0.0442
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0,
+              "comments": 0.0,
+              "transcript_embedding_calls": 0,
+              "comment_embedding_calls": 0,
+              "comments_encoded": 0
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache"
+            ],
+            "lifecycle_status": "cached_reused",
+            "execution_stage": "completed",
+            "cache_reused": true,
+            "reused_comment_count": 100,
+            "newly_processed_comment_count": 0,
+            "run_id": 2,
+            "db_size_bytes_before": 1903256,
+            "db_size_bytes_after": 1903256,
+            "peak_rss_bytes": 709881856,
+            "peak_rss_mb": 677.0,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false
+          },
+          "incremental_plus_10pct": {
+            "label": "incremental_plus_10pct",
+            "total_seconds": 0.3103,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0003,
+              "recovering_stale_runs": 0.0005,
+              "checking_cache": 0.0672,
+              "preparing_embeddings": 0.0594,
+              "matching_comments": 0.0056,
+              "persisting_result": 0.1766,
+              "completed_to_return": 0.0006
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0334,
+              "comments": 0.0259,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 8
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 100,
+            "newly_processed_comment_count": 10,
+            "run_id": 4,
+            "db_size_bytes_before": 1940336,
+            "db_size_bytes_after": 2249336,
+            "peak_rss_bytes": 712019968,
+            "peak_rss_mb": 679.0,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 110,
+            "added_comments": 10
+          },
+          "checks": {
+            "cold_status_completed": true,
+            "cold_decision_rows_equal_comments": true,
+            "warm_cache_reused_flag": true,
+            "reference_subset_identical_cold_vs_warm": true,
+            "incremental_decision_rows_equal_total": true,
+            "incremental_reused_equals_original": true,
+            "incremental_new_equals_added": true
+          }
+        },
+        {
+          "rep": 2,
+          "cold": {
+            "label": "cold",
+            "total_seconds": 5.6696,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0004,
+              "recovering_stale_runs": 0.0021,
+              "checking_cache": 0.0479,
+              "preparing_embeddings": 5.3778,
+              "matching_comments": 0.07,
+              "persisting_result": 0.171,
+              "completed_to_return": 0.0005
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 5.0186,
+              "comments": 0.3556,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 79
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 0,
+            "newly_processed_comment_count": 100,
+            "run_id": 2,
+            "db_size_bytes_before": 943296,
+            "db_size_bytes_after": 1903256,
+            "peak_rss_bytes": 779620352,
+            "peak_rss_mb": 743.5,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 100,
+            "seed_seconds_excluded": 0.09
+          },
+          "warm_exact_repeat": {
+            "label": "warm_exact_repeat",
+            "total_seconds": 0.0447,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0005,
+              "recovering_stale_runs": 0.0007,
+              "checking_cache_to_return": 0.0435
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0,
+              "comments": 0.0,
+              "transcript_embedding_calls": 0,
+              "comment_embedding_calls": 0,
+              "comments_encoded": 0
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache"
+            ],
+            "lifecycle_status": "cached_reused",
+            "execution_stage": "completed",
+            "cache_reused": true,
+            "reused_comment_count": 100,
+            "newly_processed_comment_count": 0,
+            "run_id": 2,
+            "db_size_bytes_before": 1903256,
+            "db_size_bytes_after": 1903256,
+            "peak_rss_bytes": 714821632,
+            "peak_rss_mb": 681.7,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false
+          },
+          "incremental_plus_10pct": {
+            "label": "incremental_plus_10pct",
+            "total_seconds": 0.3511,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0003,
+              "recovering_stale_runs": 0.0005,
+              "checking_cache": 0.0696,
+              "preparing_embeddings": 0.0709,
+              "matching_comments": 0.0085,
+              "persisting_result": 0.2006,
+              "completed_to_return": 0.0006
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0335,
+              "comments": 0.0373,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 8
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 100,
+            "newly_processed_comment_count": 10,
+            "run_id": 4,
+            "db_size_bytes_before": 1927976,
+            "db_size_bytes_after": 2245216,
+            "peak_rss_bytes": 715935744,
+            "peak_rss_mb": 682.8,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 110,
+            "added_comments": 10
+          },
+          "checks": {
+            "cold_status_completed": true,
+            "cold_decision_rows_equal_comments": true,
+            "warm_cache_reused_flag": true,
+            "reference_subset_identical_cold_vs_warm": true,
+            "incremental_decision_rows_equal_total": true,
+            "incremental_reused_equals_original": true,
+            "incremental_new_equals_added": true
+          }
+        }
+      ]
+    },
+    "size_5000_gate_off": {
+      "n_comments": 5000,
+      "gate": "gate_off",
+      "reps": 1,
+      "model_load_seconds_excluded": 10.427,
+      "median_cold_seconds": 34.435,
+      "median_warm_seconds": 1.848,
+      "median_incremental_seconds": 13.906,
+      "median_transcript_segment_embedding_seconds_fixed": 5.046,
+      "median_comment_embedding_seconds": 18.641,
+      "comments_per_second_end_to_end": 145.2,
+      "comments_per_second_comment_embedding_only": 268.2,
+      "comments_per_second_excluding_fixed_transcript_cost": 170.1,
+      "median_peak_rss_mb": 853.9,
+      "median_python_heap_peak_mb": null,
+      "tracemalloc_enabled": false,
+      "median_db_size_bytes_after_cold": 27147136,
+      "all_checks_passed": true,
+      "reps_detail": [
+        {
+          "rep": 0,
+          "cold": {
+            "label": "cold",
+            "total_seconds": 34.4354,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0008,
+              "recovering_stale_runs": 0.0034,
+              "checking_cache": 0.6733,
+              "preparing_embeddings": 23.6897,
+              "matching_comments": 1.7246,
+              "persisting_result": 8.3248,
+              "completed_to_return": 0.0188
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 5.0458,
+              "comments": 18.6407,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 3899
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 0,
+            "newly_processed_comment_count": 5000,
+            "run_id": 2,
+            "db_size_bytes_before": 2978576,
+            "db_size_bytes_after": 27147136,
+            "peak_rss_bytes": 895344640,
+            "peak_rss_mb": 853.9,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 5000,
+            "seed_seconds_excluded": 3.04
+          },
+          "warm_exact_repeat": {
+            "label": "warm_exact_repeat",
+            "total_seconds": 1.8481,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0004,
+              "recovering_stale_runs": 0.0005,
+              "checking_cache_to_return": 1.8471
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0,
+              "comments": 0.0,
+              "transcript_embedding_calls": 0,
+              "comment_embedding_calls": 0,
+              "comments_encoded": 0
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache"
+            ],
+            "lifecycle_status": "cached_reused",
+            "execution_stage": "completed",
+            "cache_reused": true,
+            "reused_comment_count": 5000,
+            "newly_processed_comment_count": 0,
+            "run_id": 2,
+            "db_size_bytes_before": 27147136,
+            "db_size_bytes_after": 27147136,
+            "peak_rss_bytes": 789532672,
+            "peak_rss_mb": 753.0,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false
+          },
+          "incremental_plus_10pct": {
+            "label": "incremental_plus_10pct",
+            "total_seconds": 13.9065,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0005,
+              "recovering_stale_runs": 0.0006,
+              "checking_cache": 2.2267,
+              "preparing_embeddings": 1.9639,
+              "matching_comments": 0.3176,
+              "persisting_result": 9.3767,
+              "completed_to_return": 0.0205
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0343,
+              "comments": 1.9295,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 398
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 5000,
+            "newly_processed_comment_count": 500,
+            "run_id": 4,
+            "db_size_bytes_before": 27147136,
+            "db_size_bytes_after": 38501248,
+            "peak_rss_bytes": 873426944,
+            "peak_rss_mb": 833.0,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 5500,
+            "added_comments": 500
+          },
+          "checks": {
+            "cold_status_completed": true,
+            "cold_decision_rows_equal_comments": true,
+            "warm_cache_reused_flag": true,
+            "reference_subset_identical_cold_vs_warm": true,
+            "incremental_decision_rows_equal_total": true,
+            "incremental_reused_equals_original": true,
+            "incremental_new_equals_added": true
+          }
+        }
+      ]
+    },
+    "size_1000_gate_on_after_r5_fix": {
+      "n_comments": 1000,
+      "gate": "gate_on",
+      "reps": 1,
+      "model_load_seconds_excluded": 13.018,
+      "median_cold_seconds": 11.241,
+      "median_warm_seconds": 0.637,
+      "median_incremental_seconds": 2.788,
+      "median_transcript_segment_embedding_seconds_fixed": 5.236,
+      "median_comment_embedding_seconds": 3.728,
+      "comments_per_second_end_to_end": 89.0,
+      "comments_per_second_comment_embedding_only": 268.2,
+      "comments_per_second_excluding_fixed_transcript_cost": 166.5,
+      "median_peak_rss_mb": 729.0,
+      "median_python_heap_peak_mb": null,
+      "tracemalloc_enabled": false,
+      "median_db_size_bytes_after_cold": 4078616,
+      "all_checks_passed": true,
+      "reps_detail": [
+        {
+          "rep": 0,
+          "cold": {
+            "label": "cold",
+            "total_seconds": 11.2406,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0006,
+              "recovering_stale_runs": 0.0037,
+              "checking_cache": 0.2365,
+              "preparing_embeddings": 8.9667,
+              "matching_comments": 0.4548,
+              "persisting_result": 1.5749,
+              "completed_to_return": 0.0032
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 5.2361,
+              "comments": 3.7279,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 749
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 0,
+            "newly_processed_comment_count": 1000,
+            "run_id": 2,
+            "db_size_bytes_before": 1322336,
+            "db_size_bytes_after": 4078616,
+            "peak_rss_bytes": 764395520,
+            "peak_rss_mb": 729.0,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 1000,
+            "seed_seconds_excluded": 0.8
+          },
+          "warm_exact_repeat": {
+            "label": "warm_exact_repeat",
+            "total_seconds": 0.6373,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0005,
+              "recovering_stale_runs": 0.0007,
+              "checking_cache_to_return": 0.6361
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0,
+              "comments": 0.0,
+              "transcript_embedding_calls": 0,
+              "comment_embedding_calls": 0,
+              "comments_encoded": 0
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache"
+            ],
+            "lifecycle_status": "cached_reused",
+            "execution_stage": "completed",
+            "cache_reused": true,
+            "reused_comment_count": 1000,
+            "newly_processed_comment_count": 0,
+            "run_id": 2,
+            "db_size_bytes_before": 4078616,
+            "db_size_bytes_after": 4078616,
+            "peak_rss_bytes": 724836352,
+            "peak_rss_mb": 691.3,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false
+          },
+          "incremental_plus_10pct": {
+            "label": "incremental_plus_10pct",
+            "total_seconds": 2.788,
+            "stage_durations_seconds": {
+              "resolving_snapshot": 0.0006,
+              "recovering_stale_runs": 0.0009,
+              "checking_cache": 0.4833,
+              "preparing_embeddings": 0.4583,
+              "matching_comments": 0.0726,
+              "persisting_result": 1.7697,
+              "completed_to_return": 0.0027
+            },
+            "embedding_split_seconds": {
+              "transcript_segments_fixed_cost": 0.0421,
+              "comments": 0.416,
+              "transcript_embedding_calls": 1,
+              "comment_embedding_calls": 1,
+              "comments_encoded": 77
+            },
+            "stage_order": [
+              "resolving_snapshot",
+              "recovering_stale_runs",
+              "checking_cache",
+              "preparing_embeddings",
+              "matching_comments",
+              "persisting_result",
+              "completed"
+            ],
+            "lifecycle_status": "completed",
+            "execution_stage": "completed",
+            "cache_reused": false,
+            "reused_comment_count": 1000,
+            "newly_processed_comment_count": 100,
+            "run_id": 4,
+            "db_size_bytes_before": 7741184,
+            "db_size_bytes_after": 7741184,
+            "peak_rss_bytes": 748974080,
+            "peak_rss_mb": 714.3,
+            "python_heap_peak_bytes": null,
+            "python_heap_peak_mb": null,
+            "tracemalloc_enabled": false,
+            "decision_rows": 1100,
+            "added_comments": 100
+          },
+          "checks": {
+            "cold_status_completed": true,
+            "cold_decision_rows_equal_comments": true,
+            "warm_cache_reused_flag": true,
+            "reference_subset_identical_cold_vs_warm": true,
+            "incremental_decision_rows_equal_total": true,
+            "incremental_reused_equals_original": true,
+            "incremental_new_equals_added": true
+          }
+        }
+      ],
+      "label": "after R5 fix",
+      "note": "Re-run of the optional gate-ON row after the R5 fix (_matching_config_from_snapshot + relevance_gate_enabled passed to the persistence revalidation hash). Supersedes the FAILED 'size_1000_gate_on' entry, which is retained as the record of the defect."
+    }
+  }
+}

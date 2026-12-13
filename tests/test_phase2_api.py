@@ -58,6 +58,8 @@ def api_ctx(monkeypatch):
         "classify_podcast",
         lambda metadata, llm: podcast_classifier.ClassificationResult("PODCAST", "ok"),
     )
+    # Prevent TestClient lifespan from touching a real podlens.db
+    monkeypatch.setattr("app.main.init_db", lambda: None)
 
     engine = create_engine(
         "sqlite:///:memory:",

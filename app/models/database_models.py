@@ -130,6 +130,11 @@ class Comment(Base):
         back_populates="comment",
         cascade="all, delete-orphan",
     )
+    alignment_decisions: Mapped[list["CommentAlignmentDecision"]] = relationship(
+        "CommentAlignmentDecision",
+        back_populates="comment",
+        cascade="all, delete-orphan",
+    )
 
 
 class CommentAnalysis(Base):
@@ -328,6 +333,12 @@ class Transcript(Base):
         cascade="all, delete-orphan",
         order_by="TranscriptProcessingRun.id.asc()",
     )
+    alignment_runs: Mapped[list["CommentAlignmentRun"]] = relationship(
+        "CommentAlignmentRun",
+        back_populates="transcript",
+        cascade="all, delete-orphan",
+        order_by="CommentAlignmentRun.id.asc()",
+    )
 
 
 class VideoTranscriptPreference(Base):
@@ -445,6 +456,11 @@ class TranscriptSegment(Base):
     )
     embeddings: Mapped[list["TranscriptSegmentEmbedding"]] = relationship(
         "TranscriptSegmentEmbedding",
+        back_populates="segment",
+        cascade="all, delete-orphan",
+    )
+    alignment_segment_matches: Mapped[list["CommentAlignmentSegmentMatch"]] = relationship(
+        "CommentAlignmentSegmentMatch",
         back_populates="segment",
         cascade="all, delete-orphan",
     )
@@ -718,4 +734,302 @@ class TranscriptProcessingRun(Base):
 
     transcript: Mapped["Transcript"] = relationship(
         "Transcript", back_populates="processing_runs"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Module A — Phase 4 Stage 4 Additive Alignment Persistence & Caching Tables
+# ---------------------------------------------------------------------------
+
+
+class CommentAlignmentRunStatus(str, enum.Enum):
+    PENDING = "pending"
+    COMPLETED = "completed"
+    SEMANTIC_ONLY_COMPLETED = "semantic_only_completed"
+    TIMESTAMP_ONLY_COMPLETED = "timestamp_only_completed"
+    PARTIAL_TIMESTAMP_ONLY = "partial_timestamp_only"
+    NO_ELIGIBLE_COMMENTS = "no_eligible_comments"
+    UNAVAILABLE = "unavailable"
+    FAILED = "failed"
+
+
+class CommentAlignmentRun(Base):
+    """Authoritative Phase 4 alignment execution snapshot, compatibility & counters."""
+
+    __tablename__ = "comment_alignment_runs"
+    __table_args__ = (
+        CheckConstraint("transcript_version_snapshot >= 1", name="ck_align_run_tx_ver_pos"),
+        CheckConstraint("embedding_dimensions > 0", name="ck_align_run_emb_dim_pos"),
+        CheckConstraint(
+            "video_duration_seconds IS NULL OR video_duration_seconds > 0.0",
+            name="ck_align_run_vid_dur_pos",
+        ),
+        CheckConstraint("total_comments >= 0", name="ck_align_run_total_nonneg"),
+        CheckConstraint("eligible_comments >= 0", name="ck_align_run_eligible_nonneg"),
+        CheckConstraint("matched_comments >= 0", name="ck_align_run_matched_nonneg"),
+        CheckConstraint("unmatched_comments >= 0", name="ck_align_run_unmatched_nonneg"),
+        CheckConstraint("excluded_comments >= 0", name="ck_align_run_excluded_nonneg"),
+        CheckConstraint("failed_comments >= 0", name="ck_align_run_failed_nonneg"),
+        CheckConstraint("semantic_match_count >= 0", name="ck_align_run_sem_cnt_nonneg"),
+        CheckConstraint("timestamp_match_count >= 0", name="ck_align_run_ts_cnt_nonneg"),
+        CheckConstraint("timestamp_only_match_count >= 0", name="ck_align_run_ts_only_nonneg"),
+        CheckConstraint("conflict_count >= 0", name="ck_align_run_conflict_nonneg"),
+        CheckConstraint("accepted_segment_match_count >= 0", name="ck_align_run_acc_seg_nonneg"),
+        CheckConstraint("reused_comment_count >= 0", name="ck_align_run_reused_nonneg"),
+        CheckConstraint("newly_processed_comment_count >= 0", name="ck_align_run_new_nonneg"),
+        Index("ix_align_runs_transcript_created", "transcript_id", "id"),
+        Index(
+            "ix_align_runs_compat_status",
+            "transcript_id",
+            "alignment_compatibility_fingerprint",
+            "status",
+            "id",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    transcript_id: Mapped[int] = mapped_column(
+        ForeignKey("transcripts.id", ondelete="CASCADE"), nullable=False
+    )
+    transcript_version_snapshot: Mapped[int] = mapped_column(Integer, nullable=False)
+    video_id_snapshot: Mapped[str] = mapped_column(String(32), nullable=False)
+    selection_mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    result_metadata_schema_version: Mapped[str] = mapped_column(String(32), nullable=False)
+
+    status: Mapped[CommentAlignmentRunStatus] = mapped_column(
+        Enum(
+            CommentAlignmentRunStatus,
+            values_callable=_enum_values,
+            native_enum=False,
+            create_constraint=False,
+            length=32,
+        ),
+        nullable=False,
+    )
+    readiness_status: Mapped[str] = mapped_column(String(64), nullable=False)
+    semantic_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    semantic_ready: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    timestamp_ready: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    is_degraded: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    cache_eligible: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    retry_recommended: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    force_reprocess: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    alignment_algorithm_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    preprocessing_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    embedding_model_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    embedding_model_revision: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    embedding_dimensions: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    video_duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    transcript_segment_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    topic_attribution_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    topic_attribution_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_comment_snapshot_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    alignment_compatibility_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    configuration_snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)
+
+    total_comments: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    eligible_comments: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    matched_comments: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    unmatched_comments: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    excluded_comments: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    failed_comments: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    semantic_match_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    timestamp_match_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    timestamp_only_match_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    conflict_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    accepted_segment_match_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    reused_comment_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    newly_processed_comment_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    warnings_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+    transcript: Mapped["Transcript"] = relationship(
+        "Transcript", back_populates="alignment_runs"
+    )
+    decisions: Mapped[list["CommentAlignmentDecision"]] = relationship(
+        "CommentAlignmentDecision",
+        back_populates="alignment_run",
+        cascade="all, delete-orphan",
+        order_by="CommentAlignmentDecision.id.asc()",
+    )
+
+
+class CommentAlignmentDecision(Base):
+    """Immutable per-comment alignment decision snapshot belonging to a run."""
+
+    __tablename__ = "comment_alignment_decisions"
+    __table_args__ = (
+        UniqueConstraint("alignment_run_id", "comment_id", name="uq_align_decision_run_comment"),
+        CheckConstraint(
+            "spam_status IN ('spam', 'not_spam', 'unknown')",
+            name="ck_align_decision_spam_status",
+        ),
+        CheckConstraint(
+            "expected_match_count >= 0",
+            name="ck_align_decision_expected_cnt_nonneg",
+        ),
+        CheckConstraint(
+            "(is_matched = 1 AND expected_match_count >= 1 AND "
+            "outcome_status IN ('matched_semantic', 'matched_timestamp_only', 'matched_semantic_and_timestamp')) "
+            "OR (is_matched = 0 AND expected_match_count = 0 AND "
+            "outcome_status IN ('unmatched', 'unresolved_conflict', 'excluded', 'failed'))",
+            name="ck_align_decision_state_consistency",
+        ),
+        Index(
+            "ix_align_decisions_cache_lookup",
+            "transcript_id",
+            "alignment_compatibility_fingerprint",
+            "comment_id",
+            "comment_content_hash",
+            "cache_eligible",
+            "id",
+        ),
+        Index("ix_align_decisions_comment_id", "comment_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    alignment_run_id: Mapped[int] = mapped_column(
+        ForeignKey("comment_alignment_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    transcript_id: Mapped[int] = mapped_column(
+        ForeignKey("transcripts.id", ondelete="CASCADE"), nullable=False
+    )
+    comment_id: Mapped[int] = mapped_column(
+        ForeignKey("comments.id", ondelete="CASCADE"), nullable=False
+    )
+    youtube_comment_id_snapshot: Mapped[str] = mapped_column(String(64), nullable=False)
+    comment_content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    alignment_compatibility_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    spam_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    outcome_status: Mapped[str] = mapped_column(String(40), nullable=False)
+    is_matched: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    semantic_evaluated: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    cache_eligible: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    retry_recommended: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    evidence_conflict: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    rejection_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    ambiguity_status: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    expected_match_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    parsed_timestamps_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    timestamp_outcomes_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    diagnostic_candidates_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    warnings_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+
+    reused_from_decision_id: Mapped[int | None] = mapped_column(
+        ForeignKey("comment_alignment_decisions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, nullable=False)
+
+    alignment_run: Mapped["CommentAlignmentRun"] = relationship(
+        "CommentAlignmentRun", back_populates="decisions"
+    )
+    comment: Mapped["Comment"] = relationship(
+        "Comment", back_populates="alignment_decisions"
+    )
+    segment_matches: Mapped[list["CommentAlignmentSegmentMatch"]] = relationship(
+        "CommentAlignmentSegmentMatch",
+        back_populates="decision",
+        cascade="all, delete-orphan",
+        order_by="CommentAlignmentSegmentMatch.rank.asc()",
+    )
+
+
+class CommentAlignmentSegmentMatch(Base):
+    """Zero or more ranked accepted transcript segment matches per comment decision."""
+
+    __tablename__ = "comment_alignment_segment_matches"
+    __table_args__ = (
+        UniqueConstraint(
+            "decision_id",
+            "segment_id",
+            name="uq_align_seg_match_decision_segment",
+        ),
+        UniqueConstraint(
+            "decision_id",
+            "rank",
+            name="uq_align_seg_match_decision_rank",
+        ),
+        CheckConstraint("rank >= 1", name="ck_align_seg_match_rank_pos"),
+        CheckConstraint("segment_index_snapshot >= 0", name="ck_align_seg_match_idx_nonneg"),
+        CheckConstraint(
+            "similarity_score IS NULL OR (similarity_score >= -1.0 AND similarity_score <= 1.0)",
+            name="ck_align_seg_match_sim_range",
+        ),
+        CheckConstraint(
+            "raw_similarity_score IS NULL OR (raw_similarity_score >= -1.0 AND raw_similarity_score <= 1.0)",
+            name="ck_align_seg_match_raw_sim_range",
+        ),
+        CheckConstraint(
+            "threshold_used IS NULL OR (threshold_used >= 0.0 AND threshold_used <= 1.0)",
+            name="ck_align_seg_match_thresh_range",
+        ),
+        CheckConstraint(
+            "explicit_timestamp_seconds IS NULL OR explicit_timestamp_seconds >= 0.0",
+            name="ck_align_seg_match_ts_nonneg",
+        ),
+        CheckConstraint(
+            "timestamp_distance_seconds IS NULL OR timestamp_distance_seconds >= 0.0",
+            name="ck_align_seg_match_dist_nonneg",
+        ),
+        CheckConstraint(
+            "alignment_source IN ('semantic', 'explicit_timestamp')",
+            name="ck_align_seg_match_source_valid",
+        ),
+        CheckConstraint(
+            "(segment_start_seconds_snapshot IS NULL AND segment_end_seconds_snapshot IS NULL) OR "
+            "(segment_start_seconds_snapshot IS NOT NULL AND segment_end_seconds_snapshot IS NOT NULL "
+            "AND segment_start_seconds_snapshot >= 0.0 AND segment_end_seconds_snapshot >= segment_start_seconds_snapshot)",
+            name="ck_align_seg_match_timing_pair",
+        ),
+        Index("ix_align_seg_matches_segment_id", "segment_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    decision_id: Mapped[int] = mapped_column(
+        ForeignKey("comment_alignment_decisions.id", ondelete="CASCADE"), nullable=False
+    )
+    segment_id: Mapped[int] = mapped_column(
+        ForeignKey("transcript_segments.id", ondelete="CASCADE"), nullable=False
+    )
+    segment_index_snapshot: Mapped[int] = mapped_column(Integer, nullable=False)
+    segment_start_seconds_snapshot: Mapped[float | None] = mapped_column(Float, nullable=True)
+    segment_end_seconds_snapshot: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    rank: Mapped[int] = mapped_column(Integer, nullable=False)
+    similarity_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    raw_similarity_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    threshold_used: Mapped[float | None] = mapped_column(Float, nullable=True)
+    alignment_source: Mapped[str] = mapped_column(String(32), nullable=False)
+    supporting_evidence_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+
+    explicit_timestamp_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    explicit_timestamps_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    timestamp_resolution_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    timestamp_distance_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    overlapping_segment_ids_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+
+    discussion_relation: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    evidence_group_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    topic_attribution_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    warnings_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, nullable=False)
+
+    decision: Mapped["CommentAlignmentDecision"] = relationship(
+        "CommentAlignmentDecision", back_populates="segment_matches"
+    )
+    segment: Mapped["TranscriptSegment"] = relationship(
+        "TranscriptSegment", back_populates="alignment_segment_matches"
     )

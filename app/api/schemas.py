@@ -498,3 +498,266 @@ class TranscriptProcessingRunsResponse(BaseModel):
     limit: int
     offset: int
     runs: list[TranscriptProcessingRunOut] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Module A — Phase 4 Stage 6: Comment Alignment API Schemas
+# ---------------------------------------------------------------------------
+
+
+class CommentAlignmentProcessRequest(BaseModel):
+    """Validated request payload for initiating comment-to-transcript alignment."""
+
+    model_config = {"extra": "forbid"}
+
+    transcript_id: Optional[int] = Field(
+        default=None,
+        ge=1,
+        description="Optional explicit transcript ID belonging to this video.",
+    )
+    force_reprocess: bool = Field(
+        default=False,
+        description="Bypass compatible decision cache and create a new alignment snapshot.",
+    )
+
+
+class CommentAlignmentCancelRequest(BaseModel):
+    """Optional JSON body for POST /comment-alignment/cancel."""
+
+    model_config = {"extra": "forbid"}
+
+    job_id: str = Field(..., min_length=1, description="Independent API job identifier.")
+
+
+class CommentAlignmentProcessResponse(BaseModel):
+    """Response returned by POST /comment-alignment/process."""
+
+    job_id: str
+    video_id: str
+    transcript_id: int
+    transcript_version: int
+    selection_mode: str
+    lifecycle_status: str
+    execution_stage: str
+    force_reprocess: bool = False
+    coalesced: bool = False
+    accepted_at: datetime
+    message: str
+
+
+class CommentAlignmentStatusResponse(BaseModel):
+    """Read-only status snapshot for an active, recent, or persisted alignment state."""
+
+    job_id: Optional[str] = None
+    video_id: str
+    transcript_id: Optional[int] = None
+    transcript_version: Optional[int] = None
+    selection_mode: Optional[str] = None
+    lifecycle_status: str
+    persisted_status: Optional[str] = None
+    execution_stage: Optional[str] = None
+    pending_run_id: Optional[int] = None
+    result_run_id: Optional[int] = None
+    reused_cached: bool = False
+    reused_comment_count: int = 0
+    newly_processed_comment_count: int = 0
+    cancel_requested: bool = False
+    retry_recommended: bool = False
+    stale_pending_detected: bool = False
+    error_message: Optional[str] = None
+    accepted_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+
+
+class CommentAlignmentCancelResponse(BaseModel):
+    """Response returned by POST /comment-alignment/cancel."""
+
+    job_id: str
+    video_id: str
+    transcript_id: int
+    lifecycle_status: str
+    cancel_requested: bool
+    result_run_id: Optional[int] = None
+    message: str
+
+
+class CommentAlignmentTopicRefOut(BaseModel):
+    """Historical topic snapshot reference attached to a segment match."""
+
+    topic_id: int
+    topic_index: int
+    label: str
+    keywords: list[str] = Field(default_factory=list)
+
+
+class CommentAlignmentSegmentMatchOut(BaseModel):
+    """Persisted accepted segment match (no raw embedding vectors)."""
+
+    match_rank: int
+    segment_id: int
+    segment_index: int
+    segment_start_seconds: Optional[float] = None
+    segment_end_seconds: Optional[float] = None
+    similarity_score: Optional[float] = None
+    alignment_source: str
+    supporting_evidence: list[str] = Field(default_factory=list)
+    explicit_timestamp_seconds: Optional[float] = None
+    explicit_timestamps: list[float] = Field(default_factory=list)
+    timestamp_resolution_type: Optional[str] = None
+    timestamp_distance_seconds: Optional[float] = None
+    overlapping_segment_ids: list[int] = Field(default_factory=list)
+    discussion_relation: Optional[str] = None
+    evidence_group_id: Optional[int] = None
+    topics: list[CommentAlignmentTopicRefOut] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class CommentAlignmentDecisionOut(BaseModel):
+    """Persisted per-comment alignment decision with current Comment text clearly labeled."""
+
+    comment_id: int
+    youtube_comment_id: str
+    current_comment_text: str
+    current_text_note: str = Field(
+        default=(
+            "current_comment_text reflects the current Comment row and may differ from "
+            "the historical text if edited after the run."
+        )
+    )
+    decision_status: str
+    spam_status: str
+    semantic_eligible: bool
+    timestamp_eligible: bool
+    primary_alignment_source: str
+    top_similarity_score: Optional[float] = None
+    reused_from_decision_id: Optional[int] = None
+    rejection_reason: Optional[str] = None
+    is_degraded: bool = False
+    retry_recommended: bool = False
+    accepted_matches: list[CommentAlignmentSegmentMatchOut] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class CommentAlignmentOverviewResponse(BaseModel):
+    """Read-only overview of comment alignment for a video/transcript."""
+
+    video_id: str
+    transcript_id: int
+    transcript_version: int
+    selection_mode: str
+    run_id: Optional[int] = None
+    currentness_status: str
+    currentness_reasons: list[str] = Field(default_factory=list)
+    latest_attempt_run_id: Optional[int] = None
+    latest_attempt_status: Optional[str] = None
+    result_status: Optional[str] = None
+    readiness_status: Optional[str] = None
+    semantic_status: Optional[str] = None
+    semantic_ready: bool = False
+    timestamp_ready: bool = False
+    topic_attribution_status: Optional[str] = None
+    is_degraded: bool = False
+    retry_recommended: bool = False
+    cache_eligible: bool = False
+    total_comments: int = 0
+    eligible_comments: int = 0
+    matched_comments: int = 0
+    unmatched_comments: int = 0
+    excluded_comments: int = 0
+    failed_comments: int = 0
+    semantic_match_count: int = 0
+    timestamp_match_count: int = 0
+    timestamp_only_match_count: int = 0
+    conflict_count: int = 0
+    accepted_segment_match_count: int = 0
+    reused_comment_count: int = 0
+    newly_processed_comment_count: int = 0
+    alignment_algorithm_version: Optional[str] = None
+    preprocessing_version: Optional[str] = None
+    embedding_model_name: Optional[str] = None
+    embedding_model_revision: Optional[str] = None
+    alignment_compatibility_fingerprint: Optional[str] = None
+    warnings: list[str] = Field(default_factory=list)
+    created_at: Optional[datetime] = None
+
+
+class CommentAlignmentMatchesResponse(BaseModel):
+    """Paginated comment alignment decisions response."""
+
+    video_id: str
+    transcript_id: int
+    transcript_version: int
+    run_id: int
+    currentness_status: str
+    total: int
+    limit: int
+    offset: int
+    items: list[CommentAlignmentDecisionOut] = Field(default_factory=list)
+
+
+class CommentAlignmentSingleMatchResponse(BaseModel):
+    """Single-comment alignment decision response."""
+
+    video_id: str
+    transcript_id: int
+    transcript_version: int
+    run_id: int
+    currentness_status: str
+    decision: CommentAlignmentDecisionOut
+
+
+class CommentAlignmentRunSummaryOut(BaseModel):
+    """Summary of an alignment run or lifecycle attempt (no decisions/vectors)."""
+
+    run_id: int
+    transcript_id: int
+    transcript_version: int
+    selection_mode: str
+    status: str
+    is_complete_snapshot: bool
+    historically_complete: Optional[bool] = None
+    is_degraded: bool
+    cache_eligible: bool
+    retry_recommended: bool
+    force_reprocess: bool
+    total_comments: int
+    eligible_comments: int
+    matched_comments: int
+    unmatched_comments: int
+    excluded_comments: int
+    failed_comments: int
+    accepted_segment_match_count: int
+    reused_comment_count: int
+    newly_processed_comment_count: int
+    alignment_compatibility_fingerprint: str
+    topic_attribution_status: str
+    error_message: Optional[str] = None
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class CommentAlignmentRunsResponse(BaseModel):
+    """Paginated historical alignment run listing."""
+
+    video_id: str
+    transcript_id: int
+    total: int
+    limit: int
+    offset: int
+    runs: list[CommentAlignmentRunSummaryOut] = Field(default_factory=list)
+
+
+class CommentAlignmentRunDetailResponse(BaseModel):
+    """Explicit historical alignment run retrieval response."""
+
+    video_id: str
+    transcript_id: int
+    transcript_version: int
+    run_id: int
+    is_historical: bool = True
+    is_complete_snapshot: bool
+    currentness_status: str
+    run: CommentAlignmentRunSummaryOut
+    overview: Optional[CommentAlignmentOverviewResponse] = None
+    warnings: list[str] = Field(default_factory=list)

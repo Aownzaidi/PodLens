@@ -14,7 +14,9 @@ from app.models.database_models import Base
 
 
 @pytest.fixture()
-def client():
+def client(monkeypatch):
+    # Prevent TestClient lifespan from touching a real podlens.db
+    monkeypatch.setattr("app.main.init_db", lambda: None)
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},

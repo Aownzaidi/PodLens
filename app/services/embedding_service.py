@@ -146,6 +146,7 @@ class EmbeddingService:
         self._loader_override = loader_override
 
         self._lock = Lock()
+        self._encode_lock = Lock()
         self._tokenizer = None
         self._model = None
         self._torch = None
@@ -308,44 +309,45 @@ class EmbeddingService:
         torch = self._torch
         chunks: list[np.ndarray] = []
         try:
-            with torch.inference_mode():
-                for start in range(0, len(texts), self._batch_size):
-                    batch = texts[start : start + self._batch_size]
-                    encoded = self._tokenizer(
-                        batch,
-                        padding=True,
-                        truncation=True,
-                        max_length=self._max_seq_length,
-                        return_tensors="pt",
-                    )
-                    if hasattr(encoded, "to"):
-                        encoded = encoded.to(self._device)
-                    elif isinstance(encoded, dict):
-                        encoded = {
-                            k: (v.to(self._device) if hasattr(v, "to") else v)
-                            for k, v in encoded.items()
-                        }
-
-                    outputs = self._model(**encoded)
-                    token_emb = (
-                        outputs.last_hidden_state
-                        if hasattr(outputs, "last_hidden_state")
-                        else outputs[0]
-                    )
-                    attn_mask = encoded["attention_mask"]
-                    normalized = mean_pool_and_normalize(token_emb, attn_mask)
-                    arr = normalized.detach().cpu().numpy().astype(np.float32, copy=False)
-
-                    if arr.ndim != 2 or arr.shape != (len(batch), self._expected_dim):
-                        raise ModelInferenceError(
-                            f"Unexpected embedding shape {arr.shape}; expected ({len(batch)}, {self._expected_dim})."
+            with self._encode_lock:
+                with torch.inference_mode():
+                    for start in range(0, len(texts), self._batch_size):
+                        batch = texts[start : start + self._batch_size]
+                        encoded = self._tokenizer(
+                            batch,
+                            padding=True,
+                            truncation=True,
+                            max_length=self._max_seq_length,
+                            return_tensors="pt",
                         )
-                    if not np.isfinite(arr).all():
-                        raise ModelInferenceError(
-                            "Embedding model produced non-finite values (NaN/Inf)."
+                        if hasattr(encoded, "to"):
+                            encoded = encoded.to(self._device)
+                        elif isinstance(encoded, dict):
+                            encoded = {
+                                k: (v.to(self._device) if hasattr(v, "to") else v)
+                                for k, v in encoded.items()
+                            }
+
+                        outputs = self._model(**encoded)
+                        token_emb = (
+                            outputs.last_hidden_state
+                            if hasattr(outputs, "last_hidden_state")
+                            else outputs[0]
                         )
-                    chunks.append(arr)
-            return np.vstack(chunks).astype(np.float32, copy=False)
+                        attn_mask = encoded["attention_mask"]
+                        normalized = mean_pool_and_normalize(token_emb, attn_mask)
+                        arr = normalized.detach().cpu().numpy().astype(np.float32, copy=False)
+
+                        if arr.ndim != 2 or arr.shape != (len(batch), self._expected_dim):
+                            raise ModelInferenceError(
+                                f"Unexpected embedding shape {arr.shape}; expected ({len(batch)}, {self._expected_dim})."
+                            )
+                        if not np.isfinite(arr).all():
+                            raise ModelInferenceError(
+                                "Embedding model produced non-finite values (NaN/Inf)."
+                            )
+                        chunks.append(arr)
+                return np.vstack(chunks).astype(np.float32, copy=False)
         except (ModelNotAvailableError, ModelInferenceError):
             raise
         except Exception as exc:

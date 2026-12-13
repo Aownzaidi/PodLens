@@ -832,3 +832,8 @@ from app.api.transcript_intelligence import router as transcript_intelligence_ro
 
 router.include_router(transcript_intelligence_router)
 
+# Register Module A Phase 4 Stage 6 Comment Alignment endpoints
+from app.api.comment_alignment import router as comment_alignment_router  # noqa: E402
+
+router.include_router(comment_alignment_router)
+

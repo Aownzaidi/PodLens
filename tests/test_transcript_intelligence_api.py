@@ -192,6 +192,8 @@ def _poll_until_terminal(
 
 @pytest.fixture()
 def api_env(tmp_path: Path, monkeypatch):
+    # Prevent TestClient lifespan from touching a real podlens.db
+    monkeypatch.setattr("app.main.init_db", lambda: None)
     db_file = tmp_path / "stage7_api.db"
     engine = create_engine(
         f"sqlite:///{db_file.as_posix()}",
@@ -600,6 +602,8 @@ def test_background_async_dedup_shutdown_and_stale_recovery(api_env):
 def test_lifespan_shutdown_and_queue_saturation_and_500_sanitization(
     tmp_path: Path, monkeypatch
 ):
+    # Prevent TestClient lifespan from touching a real podlens.db
+    monkeypatch.setattr("app.main.init_db", lambda: None)
     db_file = tmp_path / "stage7_shutdown.db"
     engine = create_engine(
         f"sqlite:///{db_file.as_posix()}",
@@ -931,6 +935,8 @@ def test_openapi_and_existing_podlens_endpoints_remain_intact(api_env):
 
 def test_end_to_end_api_smoke_real_orchestrator_with_temp_db(tmp_path: Path, monkeypatch):
     """End-to-end API smoke test using real TranscriptIntelligenceService + temp SQLite DB."""
+    # Prevent TestClient lifespan from touching a real podlens.db
+    monkeypatch.setattr("app.main.init_db", lambda: None)
     db_file = tmp_path / "stage7_e2e_smoke.db"
     engine = create_engine(
         f"sqlite:///{db_file.as_posix()}",
@@ -1270,6 +1276,8 @@ def test_audit_artifact_compatibility_include_topics_false_and_non_masking(api_e
 def test_audit_failure_before_run_creation_shutdown_worker_guard_and_lifespan_reuse(
     tmp_path: Path, monkeypatch
 ):
+    # Prevent TestClient lifespan from touching a real podlens.db
+    monkeypatch.setattr("app.main.init_db", lambda: None)
     import asyncio as _asyncio
 
     db_file = tmp_path / "stage7_audit_life.db"
