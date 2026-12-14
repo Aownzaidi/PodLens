@@ -823,6 +823,57 @@ def resolve_bucket_parameters(
     )
 
 
+def apply_timestamp_bucket_cap(
+    parameters: AppliedBucketParameters,
+    *,
+    timeline_end_seconds: float | None,
+    max_buckets: int = 200,
+) -> AppliedBucketParameters:
+    """Widen ``bucket_seconds`` when the requested width would exceed ``max_buckets``.
+
+    ``ESTIMATED_RELATIVE`` mode is already capped in :func:`resolve_bucket_parameters`,
+    because there the bucket count is the parameter. In ``TIMESTAMP`` mode the count is
+    ``ceil(timeline_end_seconds / bucket_seconds)``, so it cannot be checked until the
+    time axis is known: ``bucket_seconds=5`` on a two-hour episode is 1,440 buckets.
+    The replacement width is the smallest one that still fits, ``end / max_buckets``,
+    and it is recorded in ``applied`` so the response never implies the requested width
+    was used.
+    """
+    if parameters.mode is not TimelineMode.TIMESTAMP:
+        return parameters
+    end = timeline_end_seconds
+    if end is None or not math.isfinite(float(end)) or float(end) <= 0.0:
+        return parameters
+    cap = max(1, int(max_buckets))
+    width = float(parameters.applied.get("bucket_seconds", 60.0))
+    if width <= 0.0:
+        return parameters
+    if math.ceil(float(end) / width) <= cap:
+        return parameters
+
+    widened = float(end) / cap
+    # end/cap can still round to cap+1 buckets in binary floating point
+    # (1000/3 -> 3.0000000000000004), so nudge up to the next representable
+    # width until ceil() agrees with the cap bucket_aggregates will apply.
+    guard = 0
+    while math.ceil(float(end) / widened) > cap and guard < 64:
+        widened = math.nextafter(widened, math.inf)
+        guard += 1
+    applied = dict(parameters.applied)
+    applied["bucket_seconds"] = widened
+    applied["requested_bucket_seconds"] = width
+    return AppliedBucketParameters(
+        mode=parameters.mode,
+        applied=applied,
+        ignored=dict(parameters.ignored),
+        warnings=parameters.warnings
+        + (
+            f"bucket_seconds={width:g} would produce more than max_buckets={cap} buckets "
+            f"over a {float(end):g}s timeline; widened to {widened:g}s.",
+        ),
+    )
+
+
 def resolve_timeline_end_seconds(
     segment_aggregates: Sequence[SegmentAggregate],
     *,
@@ -1042,6 +1093,11 @@ def build_timeline(
         if mode is TimelineMode.TIMESTAMP
         else None
     )
+    # The timestamp-mode bucket count depends on the time axis, so the cap can only be
+    # applied once end_seconds is known.
+    parameters = apply_timestamp_bucket_cap(
+        parameters, timeline_end_seconds=end_seconds, max_buckets=max_buckets
+    )
     buckets = bucket_aggregates(
         aggregation.segments,
         mode=mode,
@@ -1087,13 +1143,23 @@ def build_timeline(
         and approx_times(1.0, run_meta.video_duration_seconds) is not None
     )
 
+    available = run_meta.run_id is not None
+    if not available:
+        # Without a run there is nothing to aggregate, and a zero-filled bucket
+        # skeleton would read as "no comments here" rather than "not analysed yet".
+        # totals is still returned so the caller can see the (empty) accounting.
+        buckets = ()
+        segment_aggregates: tuple[SegmentAggregate, ...] = ()
+    else:
+        segment_aggregates = aggregation.segments
+
     return SentimentTimeline(
         timeline_mode=mode,
-        timeline_available=run_meta.run_id is not None,
+        timeline_available=available,
         currentness_status=status,
         currentness_reasons=reasons,
         buckets=buckets,
-        segments=aggregation.segments,
+        segments=segment_aggregates,
         totals=aggregation.totals,
         parameters=parameters,
         run=run_meta,

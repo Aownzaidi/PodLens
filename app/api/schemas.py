@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -761,3 +761,139 @@ class CommentAlignmentRunDetailResponse(BaseModel):
     run: CommentAlignmentRunSummaryOut
     overview: Optional[CommentAlignmentOverviewResponse] = None
     warnings: list[str] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Module A Phase 5: Audience Sentiment Timeline
+# ---------------------------------------------------------------------------
+
+
+class SentimentTimelineCountsOut(BaseModel):
+    """Raw comment counts for one aggregation unit. Never masked."""
+
+    positive: int = 0
+    negative: int = 0
+    neutral: int = 0
+    unlabeled: int = 0
+    n_scored: int = 0
+    n_total: int = 0
+
+
+class SentimentTimelineMetricsOut(BaseModel):
+    """Derived presentation metrics; all null when low_sample is true."""
+
+    low_sample: bool
+    percent_positive: Optional[float] = None
+    percent_negative: Optional[float] = None
+    percent_neutral: Optional[float] = None
+    net_sentiment: Optional[float] = None
+    mean_sentiment_confidence: Optional[float] = None
+
+
+class SentimentTimelineSegmentOut(BaseModel):
+    """Per-segment aggregate, the unit the display buckets are derived from."""
+
+    segment_id: int
+    segment_index: int
+    position_rel_start: float
+    position_rel_end: float
+    start_seconds: Optional[float] = None
+    end_seconds: Optional[float] = None
+    timing_source: Optional[str] = None
+    is_placeable: bool
+    n_comments: int
+    counts: SentimentTimelineCountsOut
+    metrics: SentimentTimelineMetricsOut
+    source_breakdown: dict[str, int] = Field(default_factory=dict)
+    reply_count: int = 0
+    like_sum: int = 0
+
+
+class SentimentTimelineBucketOut(BaseModel):
+    """One display bucket. In timestamp mode bounds are seconds; otherwise 0-1."""
+
+    bucket_index: int
+    bucket_start: float
+    bucket_end: float
+    segment_ids: list[int] = Field(default_factory=list)
+    n_comments: int
+    counts: SentimentTimelineCountsOut
+    metrics: SentimentTimelineMetricsOut
+    source_breakdown: dict[str, int] = Field(default_factory=dict)
+    reply_count: int = 0
+    like_sum: int = 0
+    approx_start_seconds: Optional[float] = None
+    approx_end_seconds: Optional[float] = None
+
+
+class SentimentTimelineTotalsOut(BaseModel):
+    """Full accounting of every decision row in the run."""
+
+    total_decisions: int = 0
+    aggregated_comments: int = 0
+    not_aggregated: dict[str, int] = Field(default_factory=dict)
+    excluded_breakdown: dict[str, int] = Field(default_factory=dict)
+    unlabeled_sentiment_count: int = 0
+    reply_count: int = 0
+    like_sum: int = 0
+    dropped_no_rank1_match: int = 0
+    dropped_inconsistent_decision: int = 0
+    dropped_unknown_segment_comments: int = 0
+    dropped_unplaceable_comments: int = 0
+    dropped_unplaceable_segments: int = 0
+    run_counters: dict[str, int] = Field(default_factory=dict)
+
+
+class SentimentTimelineParametersOut(BaseModel):
+    """What the server actually applied, and what it ignored and why."""
+
+    mode: str
+    # bucket_seconds is a float and bucket_count an int, so these stay untyped
+    # rather than coercing a bucket_count of 20 into 20.0 in the response.
+    applied: dict[str, Any] = Field(default_factory=dict)
+    ignored: dict[str, Any] = Field(default_factory=dict)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class SentimentTimelineRunOut(BaseModel):
+    """Identity of the Phase 4 alignment run the timeline was built from."""
+
+    run_id: Optional[int] = None
+    run_status: Optional[str] = None
+    transcript_id: Optional[int] = None
+    transcript_version: Optional[int] = None
+    selection_mode: Optional[str] = None
+    video_duration_seconds: Optional[float] = None
+    relevance_gate_enabled: Optional[bool] = None
+    alignment_compatibility_fingerprint: Optional[str] = None
+    alignment_algorithm_version: Optional[str] = None
+    preprocessing_version: Optional[str] = None
+    embedding_model_name: Optional[str] = None
+    embedding_model_revision: Optional[str] = None
+
+
+class SentimentTimelineResponse(BaseModel):
+    """Audience sentiment timeline computed on read from persisted Phase 4 results."""
+
+    video_id: str
+    transcript_id: int
+    transcript_version: int
+    selection_mode: str
+    timeline_mode: str
+    timeline_available: bool
+    currentness_status: str
+    currentness_reasons: list[str] = Field(default_factory=list)
+    verification_ran: bool = False
+    min_sample: int
+    position_basis: str
+    timeline_end_seconds: Optional[float] = None
+    approx_times_available: bool = False
+    approx_times_basis: Optional[str] = None
+    parameters: SentimentTimelineParametersOut
+    buckets: list[SentimentTimelineBucketOut] = Field(default_factory=list)
+    include_segments: bool = False
+    segments: list[SentimentTimelineSegmentOut] = Field(default_factory=list)
+    totals: SentimentTimelineTotalsOut
+    run: SentimentTimelineRunOut
+    warnings: list[str] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)

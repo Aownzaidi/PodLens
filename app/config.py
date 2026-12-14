@@ -118,6 +118,15 @@ class Settings(BaseSettings):
     alignment_job_max_recent: int = 256
     alignment_shutdown_wait_seconds: float = 5.0
 
+    # Module A Phase 5: Audience Sentiment Timeline (read-only aggregation).
+    # These never participate in the alignment compatibility fingerprint: they only
+    # affect presentation of already-persisted Phase 4 results.
+    sentiment_timeline_min_sample: int = 3
+    sentiment_timeline_default_bucket_seconds: float = 60.0
+    sentiment_timeline_default_bucket_count: int = 20
+    sentiment_timeline_max_buckets: int = 200
+    sentiment_timeline_verify_currentness_default: bool = False
+
     # Database
     database_url: str = "sqlite:///./podlens.db"
 
@@ -322,6 +331,28 @@ class Settings(BaseSettings):
     def _validate_alignment_positive_int_bounds(cls, v: int) -> int:
         if v < 1:
             raise ValueError(f"alignment job capacity must be >= 1, got {v}")
+        return v
+
+    @field_validator(
+        "sentiment_timeline_min_sample",
+        "sentiment_timeline_default_bucket_count",
+        "sentiment_timeline_max_buckets",
+    )
+    @classmethod
+    def _validate_sentiment_timeline_positive_int_bounds(cls, v: int, info) -> int:
+        # Same lower bound as the matching API Query() constraints, validated at startup
+        # so a bad .env fails fast instead of at the first request.
+        if v < 1:
+            raise ValueError(f"{info.field_name} must be >= 1, got {v}")
+        return v
+
+    @field_validator("sentiment_timeline_default_bucket_seconds")
+    @classmethod
+    def _validate_sentiment_timeline_bucket_seconds(cls, v: float) -> float:
+        if not (v > 0.0):
+            raise ValueError(
+                f"sentiment_timeline_default_bucket_seconds must be > 0, got {v}"
+            )
         return v
 
     @model_validator(mode="after")

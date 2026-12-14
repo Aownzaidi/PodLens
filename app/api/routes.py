@@ -837,3 +837,8 @@ from app.api.comment_alignment import router as comment_alignment_router  # noqa
 
 router.include_router(comment_alignment_router)
 
+# Register Module A Phase 5 Stage 3 Audience Sentiment Timeline endpoint
+from app.api.sentiment_timeline import router as sentiment_timeline_router  # noqa: E402
+
+router.include_router(sentiment_timeline_router)
+

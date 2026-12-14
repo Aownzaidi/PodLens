@@ -6,6 +6,7 @@ no database, no model load, no network.
 """
 from __future__ import annotations
 
+import math
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -44,6 +45,7 @@ from app.services.sentiment_timeline_service import (
     TimelineDecisionRow,
     TimelineMode,
     TimelineRunMeta,
+    apply_timestamp_bucket_cap,
     build_segment_aggregates,
     build_timeline,
     bucket_aggregates,
@@ -1030,3 +1032,83 @@ def test_helper_outer_joins_missing_comment_analysis(tmp_path: Path):
         missing, positions, mode=TimelineMode.ESTIMATED_RELATIVE, min_sample=1
     )
     assert res.totals.unlabeled_sentiment_count == 1
+
+
+# ---------------------------------------------------------------------------
+# Timestamp-mode bucket cap (Stage 3)
+# ---------------------------------------------------------------------------
+
+
+def test_bucket_cap_widens_bucket_seconds_when_the_count_would_exceed_the_cap():
+    params = resolve_bucket_parameters(
+        mode=TimelineMode.TIMESTAMP, bucket_seconds=5.0, max_buckets=200
+    )
+    capped = apply_timestamp_bucket_cap(
+        params, timeline_end_seconds=7200.0, max_buckets=200
+    )
+    assert capped.applied["requested_bucket_seconds"] == 5.0
+    assert capped.applied["bucket_seconds"] >= 36.0
+    assert math.ceil(7200.0 / capped.applied["bucket_seconds"]) <= 200
+    assert any("widened" in w for w in capped.warnings)
+
+
+def test_bucket_cap_leaves_a_width_within_the_cap_untouched():
+    params = resolve_bucket_parameters(
+        mode=TimelineMode.TIMESTAMP, bucket_seconds=60.0, max_buckets=200
+    )
+    capped = apply_timestamp_bucket_cap(
+        params, timeline_end_seconds=600.0, max_buckets=200
+    )
+    assert capped is params
+    assert "requested_bucket_seconds" not in capped.applied
+
+
+def test_bucket_cap_is_a_no_op_in_estimated_mode():
+    params = resolve_bucket_parameters(
+        mode=TimelineMode.ESTIMATED_RELATIVE, bucket_count=20, max_buckets=200
+    )
+    assert (
+        apply_timestamp_bucket_cap(params, timeline_end_seconds=7200.0, max_buckets=5)
+        is params
+    )
+
+
+def test_bucket_cap_is_a_no_op_without_a_time_axis():
+    params = resolve_bucket_parameters(
+        mode=TimelineMode.TIMESTAMP, bucket_seconds=5.0, max_buckets=200
+    )
+    assert apply_timestamp_bucket_cap(params, timeline_end_seconds=None, max_buckets=5) is params
+    assert apply_timestamp_bucket_cap(params, timeline_end_seconds=0.0, max_buckets=5) is params
+
+
+@pytest.mark.parametrize(
+    "end_seconds,cap", [(1000.0, 3), (7200.0, 200), (3607.0, 7), (99.5, 4), (1.0, 1)]
+)
+def test_widened_width_never_produces_more_buckets_than_the_cap(end_seconds, cap):
+    """Guards the floating-point edge: end/cap can round to cap+1 buckets."""
+    params = resolve_bucket_parameters(
+        mode=TimelineMode.TIMESTAMP, bucket_seconds=0.001, max_buckets=cap
+    )
+    capped = apply_timestamp_bucket_cap(
+        params, timeline_end_seconds=end_seconds, max_buckets=cap
+    )
+    width = capped.applied["bucket_seconds"]
+    assert math.ceil(end_seconds / width) <= cap
+
+
+def test_build_timeline_applies_the_cap_end_to_end():
+    segments = _timed_segments(3, width=60.0)
+    rows = [_row(1, segment_id=100, start=0.0, end=60.0)]
+    timeline = build_timeline(
+        rows=rows,
+        segments=segments,
+        timestamp_available=True,
+        run=TimelineRunMeta(run_id=1, video_duration_seconds=7200.0),
+        bucket_seconds=5.0,
+        max_buckets=10,
+        min_sample=1,
+    )
+    assert len(timeline.buckets) <= 10
+    assert timeline.parameters.applied["requested_bucket_seconds"] == 5.0
+    assert timeline.parameters.applied["bucket_seconds"] == 720.0
+    assert any("widened" in w for w in timeline.warnings)

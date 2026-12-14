@@ -711,17 +711,20 @@ def _resolve_video_and_transcript_ro(
     return int(video.id), tx, TranscriptSelectionMode.AUTOMATIC.value
 
 
-def _compute_currentness_ro(
-    db: Session,
+def currentness_prelude_ro(
     *,
-    video_pk: int,
-    transcript: Transcript,
     clean_run: CommentAlignmentRun | None,
     latest_attempt: CommentAlignmentRun | None,
     lock_key: tuple[str, int],
-    settings: Settings,
-) -> tuple[str, list[str]]:
-    """Determine read-only currentness status without loading ML model weights."""
+) -> tuple[str, list[str]] | None:
+    """Cheap currentness branches that need no DB reads and no embedding model.
+
+    Returns ``(status, reasons)`` when one of the cheap branches decides the
+    outcome, or ``None`` when the caller must fall through to the expensive
+    fingerprint verification. Shared by ``_compute_currentness_ro`` (Phase 4)
+    and the Phase 5 sentiment-timeline endpoint's cheap path so the two can
+    never disagree on these cases.
+    """
     reasons: list[str] = []
     active_job = _ALIGNMENT_JOB_MANAGER.get_active_job(lock_key)
     if active_job is not None or _IN_PROCESS_ALIGNMENT_GUARD.is_active(lock_key):
@@ -759,6 +762,30 @@ def _compute_currentness_ro(
         ):
             reasons.append(f"newer_attempt_{latest_attempt.status.value}")
             return "stale", reasons
+
+    return None
+
+
+def _compute_currentness_ro(
+    db: Session,
+    *,
+    video_pk: int,
+    transcript: Transcript,
+    clean_run: CommentAlignmentRun | None,
+    latest_attempt: CommentAlignmentRun | None,
+    lock_key: tuple[str, int],
+    settings: Settings,
+) -> tuple[str, list[str]]:
+    """Determine read-only currentness status without loading ML model weights."""
+    early = currentness_prelude_ro(
+        clean_run=clean_run,
+        latest_attempt=latest_attempt,
+        lock_key=lock_key,
+    )
+    if early is not None:
+        return early
+    assert clean_run is not None  # the prelude returns for every clean_run is None case
+    reasons: list[str] = []
 
     # Check source comments, spam, segments, topics, and model revision without loading model weights
     emb_svc = get_shared_embedding_service(
