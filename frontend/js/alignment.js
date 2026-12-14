@@ -241,6 +241,12 @@ const PodLensAlignment = (() => {
       return;
     }
 
+    // Refresh the strip once on entering the in-flight state, so it reads
+    // "Running" rather than the previous run's status -- but not on every tick:
+    // the overview runs full currentness verification (~20 ms) on each call, and
+    // its answer cannot change while the run is in progress.
+    if (!busy) refreshOverview(viewVideoId);
+
     busy = true;
     setError("");
     setMessage(LIFECYCLE_MESSAGES[lifecycle] || "");
@@ -255,23 +261,36 @@ const PodLensAlignment = (() => {
   // ---- Loading -----------------------------------------------------------
 
   async function refreshOverview(videoId) {
-    // F2 only reports the headline counters; F3 replaces this with the full
-    // currentness strip and accounting panel.
     try {
       const overview = await PodLensApi.getCommentAlignmentOverview(videoId);
       if (videoId !== viewVideoId) return;
       transcriptId = overview.transcript_id;
-      const parts = [
-        `Run ${overview.run_id == null ? "—" : overview.run_id}`,
-        `currentness: ${overview.currentness_status}`,
-        `${overview.matched_comments} matched / ${overview.total_comments} comments`,
-      ];
-      setText("alignment-currentness", parts.join("  ·  "));
+      renderCurrentness(overview);
     } catch (err) {
       if (videoId !== viewVideoId) return;
-      setText("alignment-currentness", "");
+      renderCurrentness(null);
       setError(`Could not load the alignment overview: ${err.message}`);
     }
+  }
+
+  function renderCurrentness(overview) {
+    const strip = el("alignment-currentness");
+    const accounting = el("alignment-accounting");
+    if (!overview) {
+      PodLensCurrentness.renderStrip(strip, null, []);
+      PodLensCurrentness.renderAccounting(accounting, null);
+      return;
+    }
+    // The overview endpoint always runs full verification, so its status is the
+    // single source of truth for the strip. The action it may offer is plain
+    // alignment, which reuses still-valid decisions instead of recomputing all.
+    PodLensCurrentness.renderStrip(
+      strip,
+      overview.currentness_status,
+      overview.currentness_reasons,
+      { onAlign: () => trigger(false) }
+    );
+    PodLensCurrentness.renderAccounting(accounting, overview);
   }
 
   function clearViewState() {
@@ -285,7 +304,7 @@ const PodLensAlignment = (() => {
     setText("alignment-video-title", "");
     setText("alignment-video-id", "");
     setText("alignment-transcript-line", "");
-    setText("alignment-currentness", "");
+    renderCurrentness(null);
     setText("alignment-timeline", "");
     setText("alignment-matches", "");
     setButtons({ canRun: false, canCancel: false });

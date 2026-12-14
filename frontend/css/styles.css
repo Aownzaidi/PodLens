@@ -2552,17 +2552,218 @@ main {
   overflow-wrap: anywhere;
 }
 
-/* Filled by later stages; collapse while empty so they take no space. */
+/* Collapse while empty so an unfilled container takes no space. */
 #alignment-currentness:empty,
+#alignment-accounting:empty,
 #alignment-timeline:empty,
 #alignment-matches:empty {
   display: none;
 }
 
-#alignment-currentness {
+/* ===================================================================
+   Module A: Currentness Strip & Comment Accounting (Frontend Stage F3)
+   Each currentness status carries its own glyph and its own word, so the
+   states stay distinguishable without colour.
+   =================================================================== */
+
+.currentness-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  padding: 0.85rem 1rem;
+  margin-bottom: 1rem;
+  background: var(--bg-pitch);
+  border: 1px solid var(--border-subtle);
+  border-left-width: 3px;
+  border-radius: 8px;
+}
+
+.currentness-glyph {
+  flex: 0 0 auto;
+  font-size: 1.15rem;
+  line-height: 1.3;
+}
+
+.currentness-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.currentness-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.currentness-label {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--text-bright);
+}
+
+.currentness-code {
   font-family: var(--font-mono, monospace);
-  font-size: 0.78rem;
+  font-size: 0.7rem;
   color: var(--slate);
-  padding-top: 0.75rem;
+}
+
+.currentness-meaning {
+  margin: 0.3rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-bright);
+  overflow-wrap: anywhere;
+}
+
+.currentness-reasons {
+  margin: 0.45rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--slate);
+}
+
+.currentness-action {
+  flex: 0 0 auto;
+  align-self: center;
+  white-space: nowrap;
+}
+
+/* Per-status accents. Colour reinforces the glyph and the word; it never
+   carries the meaning on its own. */
+.currentness-ok {
+  border-left-color: var(--mint);
+}
+.currentness-ok .currentness-glyph {
+  color: var(--mint);
+}
+
+.currentness-warn {
+  border-left-color: var(--amber);
+}
+.currentness-warn .currentness-glyph {
+  color: var(--amber);
+}
+
+.currentness-stale {
+  border-left-color: var(--coral);
+}
+.currentness-stale .currentness-glyph {
+  color: var(--coral);
+}
+
+.currentness-busy {
+  border-left-color: var(--cyan);
+}
+.currentness-busy .currentness-glyph {
+  color: var(--cyan);
+}
+
+.currentness-none {
+  border-left-color: var(--slate);
+}
+.currentness-none .currentness-glyph {
+  color: var(--slate);
+}
+
+/* --- Comment accounting panel --- */
+
+.accounting-panel {
+  padding-top: 1rem;
   border-top: 1px solid var(--border-subtle);
+}
+
+.accounting-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.accounting-title {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--text-bright);
+  letter-spacing: 0.03em;
+}
+
+.accounting-run {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+  color: var(--slate);
+}
+
+.accounting-subhead {
+  margin: 1rem 0 0.5rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+
+.accounting-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.6rem;
+}
+
+.accounting-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.6rem 0.7rem;
+  background: var(--bg-pitch);
+  border: 1px solid var(--border-dim);
+  border-radius: 6px;
+}
+
+.accounting-value {
+  font-family: var(--font-mono, monospace);
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--mint);
+}
+
+.accounting-label {
+  font-size: 0.78rem;
+  color: var(--text-bright);
+}
+
+.accounting-hint {
+  font-size: 0.7rem;
+  line-height: 1.4;
+  color: var(--slate);
+}
+
+.accounting-mismatch {
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--coral);
+  border-radius: 4px;
+  background: rgba(255, 77, 109, 0.08);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-bright);
+}
+
+.accounting-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.9rem;
+}
+
+.accounting-warnings {
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--slate);
+  overflow-wrap: anywhere;
+}
+
+.accounting-warnings ul {
+  margin: 0;
+  padding-left: 1.1rem;
 }

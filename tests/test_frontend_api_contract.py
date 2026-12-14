@@ -606,7 +606,191 @@ def test_alignment_module_polls_with_a_single_interval(alignment_js_source):
     assert "stopPolling();" in alignment_js_source[teardown : teardown + 300]
 
 
-@pytest.mark.parametrize("script", ["api.js", "app.js", "alignment.js"])
+# ---------------------------------------------------------------------------
+# 5. Currentness strip and accounting panel (Stage F3)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def currentness_js_source() -> str:
+    return (FRONTEND / "js" / "currentness.js").read_text(encoding="utf-8")
+
+
+def backend_currentness_statuses() -> set[str]:
+    """Every currentness status the backend can report, derived from source.
+
+    Five come from the alignment overview, whose status literals are returned
+    directly from `_compute_currentness_ro` / `currentness_prelude_ro`; the sixth
+    exists only on the Phase 5 timeline endpoint.
+    """
+    from app.services import sentiment_timeline_service as svc
+
+    source = COMMENT_ALIGNMENT_PY.read_text(encoding="utf-8")
+    literals = set(re.findall(r'return "([a-z_]+)", reasons', source))
+    assert literals == {
+        "processing",
+        "stale",
+        "unavailable",
+        "compatibility_unverified",
+        "current_verified",
+    }, f"the alignment currentness statuses changed: {sorted(literals)}"
+    return literals | {svc.CURRENTNESS_CURRENT_UNVERIFIED}
+
+
+def test_every_currentness_status_is_presented(currentness_js_source):
+    missing = backend_currentness_statuses() - _js_object_keys(
+        currentness_js_source, "STATUS_META"
+    )
+    assert not missing, f"currentness.js has no presentation for {sorted(missing)}"
+
+
+def test_current_unverified_never_looks_like_all_good(currentness_js_source):
+    """The whole point of keeping it: it must not be mistakable for verified.
+
+    current_unverified means the source data was not re-checked. If it rendered
+    like current_verified, a stale result would read as confirmed-good. Glyph,
+    label and CSS class must all differ, so the distinction survives greyscale
+    and screen readers alike.
+    """
+    verified = _js_meta_entry(currentness_js_source, "current_verified")
+    unverified = _js_meta_entry(currentness_js_source, "current_unverified")
+    for key in ("glyph", "label", "className"):
+        assert verified[key] != unverified[key], (
+            f"current_unverified shares its {key} with current_verified"
+        )
+    assert "not" in unverified["label"].lower()
+    # And it must offer no action, per the F3 decision that the frontend always
+    # requests the timeline with verify_currentness=true.
+    assert _js_meta_action(currentness_js_source, "current_unverified") == "null"
+
+
+def test_compatibility_unverified_offers_no_action(currentness_js_source):
+    """Re-checking cannot resolve it; it needs the model loaded."""
+    assert _js_meta_action(currentness_js_source, "compatibility_unverified") == "null"
+
+
+@pytest.mark.parametrize("status", ["stale", "unavailable"])
+def test_actionable_statuses_offer_plain_alignment(currentness_js_source, status):
+    """stale offers incremental alignment, not a forced full re-run."""
+    assert _js_meta_action(currentness_js_source, status) == '"align"'
+    assert 'node("button", "cyber-btn-secondary currentness-action", "Align comments")' in (
+        currentness_js_source
+    )
+    # The strip's action calls trigger(false): plain, so still-valid decisions
+    # are reused instead of everything being recomputed.
+    assert "onAlign: () => trigger(false)" in (FRONTEND / "js" / "alignment.js").read_text(
+        encoding="utf-8"
+    )
+
+
+def _js_meta_entry(source: str, status: str) -> dict[str, str]:
+    match = re.search(rf"\n    {re.escape(status)}: \{{(.*?)\n    \}},", source, re.DOTALL)
+    assert match, f"could not find the {status} entry in STATUS_META"
+    body = match.group(1)
+    out = {}
+    for key in ("glyph", "label", "className"):
+        found = re.search(rf'{key}:\s*"([^"]*)"', body)
+        assert found, f"{status} has no {key}"
+        out[key] = found.group(1)
+    return out
+
+
+def _js_meta_action(source: str, status: str) -> str:
+    match = re.search(rf"\n    {re.escape(status)}: \{{(.*?)\n    \}},", source, re.DOTALL)
+    assert match, f"could not find the {status} entry in STATUS_META"
+    found = re.search(r"action:\s*(null|\"[a-z]+\")", match.group(1))
+    assert found, f"{status} declares no action"
+    return found.group(1)
+
+
+def test_every_reason_code_has_prose(currentness_js_source):
+    """Reason codes are shown to the user, so each must be translated.
+
+    The two families that end in a run status are matched by prefix; everything
+    else must be an exact key. An unrecognised code falls through to its raw
+    text rather than being dropped, which is asserted separately.
+    """
+    sources = [
+        COMMENT_ALIGNMENT_PY,
+        Path(__file__).resolve().parents[1] / "app" / "services" / "sentiment_timeline_service.py",
+    ]
+    codes = set()
+    for path in sources:
+        text = path.read_text(encoding="utf-8")
+        codes |= set(re.findall(r'reasons\.append\("([a-z_0-9]+)"\)', text))
+        codes |= set(re.findall(r'extra_reasons\.append\("([a-z_0-9]+)"\)', text))
+    # Emitted via an f-string, so not matched by the literal patterns above.
+    assert 'reasons.append(f"latest_attempt_' in COMMENT_ALIGNMENT_PY.read_text(encoding="utf-8")
+    assert 'reasons.append(f"newer_attempt_' in COMMENT_ALIGNMENT_PY.read_text(encoding="utf-8")
+
+    from app.services import sentiment_timeline_service as svc
+
+    codes.add(svc.REASON_NOT_VERIFIED)
+    assert len(codes) >= 9, f"reason-code extraction looks broken: {sorted(codes)}"
+
+    labelled = _js_object_keys(currentness_js_source, "REASON_LABELS")
+    assert not (codes - labelled), f"currentness.js has no prose for {sorted(codes - labelled)}"
+
+    for prefix in ("latest_attempt_", "newer_attempt_"):
+        assert f'["{prefix}"' in currentness_js_source, f"no prefix handler for {prefix}"
+    # Unknown codes are surfaced verbatim, not swallowed.
+    assert "return code;" in currentness_js_source
+
+
+def test_currentness_module_never_writes_html(currentness_js_source):
+    code = strip_js_comments(currentness_js_source)
+    for sink in HTML_SINKS:
+        assert sink not in code, f"currentness.js must not use {sink}"
+
+
+def test_accounting_identity_holds_for_the_overview_model():
+    """The rendered identity must be one the real runs actually satisfy.
+
+    Measured on all four fixture runs at the shipped defaults, these all held:
+        matched + unmatched + excluded + failed == total
+        eligible + excluded + failed           == total
+        matched + unmatched                    == eligible
+    currentness.js checks the first, because it partitions every comment into the
+    four outcome buckets the panel displays. This test only pins that all five
+    fields it needs exist on the response model -- the empirical check is
+    recorded in the module comment and in the F3 report.
+    """
+    from app.api import schemas
+
+    fields = set(schemas.CommentAlignmentOverviewResponse.model_fields)
+    required = {
+        "total_comments",
+        "matched_comments",
+        "unmatched_comments",
+        "excluded_comments",
+        "failed_comments",
+    }
+    assert required <= fields, f"overview lost {sorted(required - fields)}"
+
+
+def test_accounting_panel_is_hidden_without_a_run(currentness_js_source):
+    """Zeros would read as "nothing matched" instead of "nothing was analysed"."""
+    start = currentness_js_source.index("function renderAccounting(")
+    window = currentness_js_source[start : start + 400]
+    assert "overview.run_id == null" in window
+    assert "return;" in window
+
+
+@pytest.mark.parametrize(
+    "element_id", ["alignment-currentness", "alignment-accounting"]
+)
+def test_f3_containers_exist(index_html_source, element_id):
+    assert f'id="{element_id}"' in index_html_source
+
+
+def test_currentness_script_is_loaded_before_alignment(index_html_source):
+    assert '<script src="js/currentness.js?v=12"></script>' in index_html_source
+    assert index_html_source.index("js/currentness.js") < index_html_source.index(
+        "js/alignment.js"
+    )
+
+
+@pytest.mark.parametrize("script", ["api.js", "app.js", "alignment.js", "currentness.js"])
 def test_frontend_scripts_parse(script):
     """Syntax-check the hand-written frontend modules, if node happens to exist.
 
