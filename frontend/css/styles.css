@@ -2767,3 +2767,326 @@ main {
   margin: 0;
   padding-left: 1.1rem;
 }
+
+/* ===================================================================
+   Module A: Sentiment Timeline Chart (Frontend Stage F4)
+   Hand-rolled SVG, no chart library. Stack order and legend are fixed:
+   positive / neutral / negative, so identity never rests on colour.
+   =================================================================== */
+
+.tl-panel {
+  padding-top: 1rem;
+  margin-top: 1rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.tl-title {
+  font-weight: 600;
+  font-size: 0.9rem;
+  letter-spacing: 0.03em;
+  color: var(--text-bright);
+}
+
+.tl-mode,
+.tl-applied {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+  color: var(--slate);
+}
+
+.tl-applied {
+  margin: 0.6rem 0 0;
+}
+
+.tl-currentness-note {
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--amber);
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.08);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-bright);
+}
+
+/* Estimated mode: say it in words as well as showing it in the hatching. */
+.tl-estimated-caption {
+  margin: 0 0 0.5rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  color: var(--amber);
+}
+
+/* --- Controls --- */
+
+.tl-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.tl-control {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.tl-control-label {
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+
+.tl-select {
+  padding: 0.35rem 0.5rem;
+  background: var(--bg-pitch);
+  color: var(--text-bright);
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.78rem;
+}
+
+.tl-select:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 1px;
+}
+
+.tl-table-toggle {
+  margin-left: auto;
+}
+
+/* --- Chart --- */
+
+.tl-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--bg-pitch);
+  border: 1px solid var(--border-dim);
+  border-radius: 8px;
+}
+
+.tl-grid {
+  stroke: var(--border-dim);
+  stroke-width: 1;
+}
+
+.tl-axis {
+  stroke: var(--border-bright, var(--border-subtle));
+  stroke-width: 1;
+}
+
+.tl-axis-label {
+  fill: var(--slate);
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+}
+
+.tl-axis-title {
+  fill: var(--text-bright);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.tl-hit {
+  fill: transparent;
+}
+
+.tl-bucket {
+  cursor: pointer;
+}
+
+.tl-bucket:focus-visible {
+  outline: 2px solid var(--mint);
+}
+
+.tl-bar-positive {
+  fill: var(--mint);
+}
+
+.tl-bar-neutral {
+  fill: var(--slate);
+}
+
+.tl-bar-negative {
+  fill: var(--coral);
+}
+
+.tl-bar-unlabeled {
+  fill: var(--border-subtle);
+}
+
+/* Estimated mode hatch overlay: "not real time", visible without the caption. */
+.tl-hatch-line {
+  stroke: var(--bg-pitch);
+  stroke-width: 2;
+}
+
+.tl-bar-hatch {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* Low sample: faded AND outlined AND dot-marked, never opacity alone. */
+.tl-low-sample .tl-bar {
+  opacity: 0.4;
+}
+
+.tl-low-outline {
+  fill: none;
+  stroke: var(--slate);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+}
+
+.tl-low-marker {
+  fill: var(--slate);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.tl-net-label {
+  fill: var(--text-bright);
+  font-family: var(--font-mono, monospace);
+  font-size: 9px;
+}
+
+.tl-selected .tl-bar {
+  stroke: var(--text-bright);
+  stroke-width: 1.5;
+}
+
+/* --- Legend --- */
+
+.tl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  margin-top: 0.6rem;
+  font-size: 0.75rem;
+  color: var(--slate);
+}
+
+.tl-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.tl-swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+}
+
+.tl-swatch.tl-bar-positive {
+  background: var(--mint);
+}
+.tl-swatch.tl-bar-neutral {
+  background: var(--slate);
+}
+.tl-swatch.tl-bar-negative {
+  background: var(--coral);
+}
+.tl-swatch.tl-bar-unlabeled {
+  background: var(--border-subtle);
+}
+
+.tl-swatch-low {
+  background: transparent;
+  border: 1px dashed var(--slate);
+}
+
+/* --- Warning chips, selection note, empty state, errors --- */
+
+.tl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.7rem;
+}
+
+.tl-chip {
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--amber);
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.08);
+  color: var(--amber);
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.tl-selection {
+  margin: 0.6rem 0 0;
+  padding: 0.5rem 0.7rem;
+  border-left: 3px solid var(--mint);
+  border-radius: 4px;
+  background: rgba(0, 255, 163, 0.07);
+  font-size: 0.78rem;
+  color: var(--text-bright);
+}
+
+.tl-empty {
+  padding: 1.25rem;
+  text-align: center;
+  background: var(--bg-pitch);
+  border: 1px dashed var(--border-subtle);
+  border-radius: 8px;
+}
+
+.tl-empty-title {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-bright);
+}
+
+.tl-empty-desc,
+.tl-empty-reason {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  color: var(--slate);
+}
+
+.tl-error {
+  color: var(--coral);
+  font-size: 0.82rem;
+}
+
+/* --- Table view --- */
+
+.tl-table-wrap {
+  overflow-x: auto;
+}
+
+.tl-table-caption {
+  padding-bottom: 0.5rem;
+  font-size: 0.78rem;
+  color: var(--slate);
+  text-align: left;
+}
+
+.tl-table th[scope="row"] {
+  font-family: var(--font-mono, monospace);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.tl-row-low td,
+.tl-row-low th {
+  color: var(--slate);
+  font-style: italic;
+}

@@ -279,6 +279,7 @@ const PodLensAlignment = (() => {
     if (!overview) {
       PodLensCurrentness.renderStrip(strip, null, []);
       PodLensCurrentness.renderAccounting(accounting, null);
+      PodLensTimeline.reset();
       return;
     }
     // The overview endpoint always runs full verification, so its status is the
@@ -291,6 +292,9 @@ const PodLensAlignment = (() => {
       { onAlign: () => trigger(false) }
     );
     PodLensCurrentness.renderAccounting(accounting, overview);
+    // The timeline is always requested with verify_currentness=true, and is
+    // given the overview so it can note a disagreement between the two statuses.
+    PodLensTimeline.refresh(viewVideoId, overview);
   }
 
   function clearViewState() {

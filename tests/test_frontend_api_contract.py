@@ -790,7 +790,383 @@ def test_currentness_script_is_loaded_before_alignment(index_html_source):
     )
 
 
-@pytest.mark.parametrize("script", ["api.js", "app.js", "alignment.js", "currentness.js"])
+# ---------------------------------------------------------------------------
+# 6. Sentiment timeline chart (Stage F4)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def timeline_js_source() -> str:
+    return (FRONTEND / "js" / "timeline.js").read_text(encoding="utf-8")
+
+
+def test_timeline_module_never_writes_html(timeline_js_source):
+    code = strip_js_comments(timeline_js_source)
+    for sink in HTML_SINKS:
+        assert sink not in code, f"timeline.js must not use {sink}"
+    # SVG must be built in the SVG namespace, or the elements render as unknown
+    # HTML and the chart silently collapses.
+    assert "createElementNS" in code
+    assert 'const SVG_NS = "http://www.w3.org/2000/svg"' in timeline_js_source
+
+
+def test_timeline_is_always_requested_verified(timeline_js_source):
+    """The frontend never displays an unverified timeline.
+
+    That is what lets the currentness strip report a single status from the
+    overview alone, with no Verify-now action anywhere.
+    """
+    assert "verifyCurrentness: true" in timeline_js_source
+    assert "verifyCurrentness: false" not in timeline_js_source
+
+
+def test_timeline_mode_strings_match_the_service(timeline_js_source):
+    from app.services import sentiment_timeline_service as svc
+
+    assert f'const MODE_TIMESTAMP = "{svc.TimelineMode.TIMESTAMP.value}"' in timeline_js_source
+    assert (
+        f'const MODE_ESTIMATED = "{svc.TimelineMode.ESTIMATED_RELATIVE.value}"'
+        in timeline_js_source
+    )
+
+
+def test_stack_order_and_legend_are_fixed(timeline_js_source):
+    """positive / neutral / negative, bottom to top, always in that order."""
+    keys = re.findall(r'\{ key: "(\w+)", label: "[^"]+", className: "[^"]+" \}', timeline_js_source)
+    # "unlabeled" is stacked above the three so the bar height still equals
+    # n_comments; it is not part of the required order.
+    assert keys[:3] == ["positive", "neutral", "negative"], keys
+
+
+def test_estimated_mode_never_mentions_seconds(timeline_js_source):
+    """No seconds on the axis, in a tooltip, or in the table for estimated mode.
+
+    formatMinutesSeconds is the only function that renders seconds, and every
+    call site must be guarded by a timestamp-mode check.
+    """
+    for match in re.finditer(r"formatMinutesSeconds\(", timeline_js_source):
+        line_start = timeline_js_source.rfind("\n", 0, match.start())
+        context = timeline_js_source[max(0, line_start - 260) : match.end()]
+        assert (
+            "MODE_TIMESTAMP" in context or "function formatMinutesSeconds" in context
+        ), f"unguarded formatMinutesSeconds call near offset {match.start()}"
+    # The axis title itself is switched on the mode, never a fixed string.
+    assert '"Time (minutes)" : "Episode progress (%)"' in timeline_js_source
+
+
+def test_estimated_mode_is_captioned_and_hatched(timeline_js_source):
+    assert "Estimated from transcript position, not real time" in timeline_js_source
+    assert 'id: "tl-hatch"' in timeline_js_source
+    assert 'fill: "url(#tl-hatch)"' in timeline_js_source
+
+
+def test_low_sample_buckets_are_marked_not_just_faded(timeline_js_source):
+    """Opacity alone is not a marker; there is an outline and a glyph too."""
+    assert "tl-low-outline" in timeline_js_source
+    assert "tl-low-marker" in timeline_js_source
+    assert "Percentages hidden: fewer than" in timeline_js_source
+    css = (FRONTEND / "css" / "styles.css").read_text(encoding="utf-8")
+    assert ".tl-low-sample .tl-bar" in css
+    assert ".tl-low-outline" in css
+
+
+def test_net_sentiment_is_shown_above_unmasked_bars_only(timeline_js_source):
+    """The net-sentiment label is the `else` of the low-sample branch.
+
+    A masked bucket has net_sentiment null, so printing it regardless would show
+    an empty label where a number belongs; worse, a future change could print a
+    number the server deliberately withheld.
+    """
+    start = timeline_js_source.index("if (lowSample && bucket.n_comments > 0) {")
+    window = timeline_js_source[start : start + 1100]
+    assert "tl-low-marker" in window, "low-sample branch lost its marker"
+    branch = window.index("} else if")
+    else_branch = window[branch:]
+    assert "net_sentiment !== null" in else_branch
+    assert "tl-net-label" in else_branch
+
+
+def test_unavailable_timeline_renders_no_chart(timeline_js_source):
+    start = timeline_js_source.index("if (!timeline.timeline_available)")
+    marker = "return; // no chart element at all"
+    end = timeline_js_source.index(marker, start) + len(marker)
+    window = timeline_js_source[start:end]
+    assert "tl-empty" in window
+    assert "tl-empty-title" in window
+    # The branch returns before any chart is built, so the DOM gets no <svg> and
+    # no table -- an absent chart, not an empty one.
+    assert "buildChart" not in window
+    assert "buildTable" not in window
+    assert "svgNode" not in window
+
+
+def test_parameter_warnings_are_surfaced(timeline_js_source):
+    assert "timeline.parameters && timeline.parameters.warnings" in timeline_js_source
+    assert "tl-chip" in timeline_js_source
+
+
+def test_controls_match_the_backend_bounds(timeline_js_source):
+    """Every offered value must be inside the endpoint's Query bounds.
+
+    bucket_seconds 5-1800, bucket_count 1-200, min_sample 1-100, and the server
+    defaults are reproduced so a first load matches the Stage 4 reference data.
+    """
+    seconds = [int(v) for v in re.search(
+        r"BUCKET_SECONDS_CHOICES = \[([^\]]+)\]", timeline_js_source
+    ).group(1).split(",")]
+    counts = [int(v) for v in re.search(
+        r"BUCKET_COUNT_CHOICES = \[([^\]]+)\]", timeline_js_source
+    ).group(1).split(",")]
+    samples = [int(v) for v in re.search(
+        r"MIN_SAMPLE_CHOICES = \[([^\]]+)\]", timeline_js_source
+    ).group(1).split(",")]
+
+    assert all(5 <= v <= 1800 for v in seconds), seconds
+    assert all(1 <= v <= 200 for v in counts), counts
+    assert all(1 <= v <= 100 for v in samples), samples
+
+    from app.config import Settings
+
+    settings = Settings(_env_file=None)
+    assert int(settings.sentiment_timeline_default_bucket_seconds) in seconds
+    assert settings.sentiment_timeline_default_bucket_count in counts
+    assert settings.sentiment_timeline_min_sample in samples
+    assert (
+        f"bucketSeconds: {int(settings.sentiment_timeline_default_bucket_seconds)}"
+        in timeline_js_source
+    )
+    assert f"bucketCount: {settings.sentiment_timeline_default_bucket_count}" in timeline_js_source
+    assert f"minSample: {settings.sentiment_timeline_min_sample}" in timeline_js_source
+
+
+def test_only_the_mode_appropriate_control_is_offered(timeline_js_source):
+    start = timeline_js_source.index("function buildControls(")
+    window = timeline_js_source[start : start + 1600]
+    assert "if (mode === MODE_TIMESTAMP)" in window
+    assert "BUCKET_SECONDS_CHOICES" in window and "BUCKET_COUNT_CHOICES" in window
+
+
+def test_only_the_mode_appropriate_bucket_parameter_is_sent(timeline_js_source):
+    """Sending both would put an "ignored parameter" chip on every chart.
+
+    Measured against the fixture: requesting bucket_seconds and bucket_count
+    together makes the server echo one under parameters.ignored with a warning,
+    for all four videos -- burying the chips that matter (a widened bucket width,
+    the estimated-mode clamp). The mode is unknown until the first response, so
+    the first request sends neither and takes the server defaults.
+    """
+    start = timeline_js_source.index("const knownMode = timeline ? timeline.timeline_mode : null;")
+    window = timeline_js_source[start : start + 320]
+    assert "if (knownMode === MODE_TIMESTAMP) request.bucketSeconds" in window
+    assert "else if (knownMode === MODE_ESTIMATED) request.bucketCount" in window
+    # Neither may be set unconditionally on the request object.
+    build = timeline_js_source[
+        timeline_js_source.index("const request = {") : start
+    ]
+    assert "bucketSeconds" not in build and "bucketCount" not in build
+
+
+def test_table_view_is_accessible(timeline_js_source):
+    """The table is the screen-reader and viva path, so it needs real semantics."""
+    assert 'th.setAttribute("scope", "col")' in timeline_js_source
+    assert 'th.setAttribute("scope", "row")' in timeline_js_source
+    assert "tl-table-caption" in timeline_js_source
+    assert 'aria-pressed' in timeline_js_source
+
+
+def test_bucket_click_stores_segment_ids_for_f5(timeline_js_source):
+    assert "function getSelection()" in timeline_js_source
+    assert "segmentIds: selectedSegmentIds.slice()" in timeline_js_source
+    assert "tl-selected" in timeline_js_source
+    # Clicking must not filter anything yet.
+    assert "getCommentAlignmentMatches" not in timeline_js_source
+
+
+def test_timeline_refreshes_after_a_terminal_alignment_status():
+    """Point 10: a finished run must not leave the previous timeline on screen."""
+    source = (FRONTEND / "js" / "alignment.js").read_text(encoding="utf-8")
+    assert "PodLensTimeline.refresh(viewVideoId, overview)" in source
+    # The terminal branch of applyStatus refreshes the overview, which renders the
+    # strip, the accounting panel and the timeline together.
+    start = source.index("if (!IN_FLIGHT_STATUSES.has(lifecycle))")
+    assert "refreshOverview(viewVideoId)" in source[start : start + 900]
+    assert "PodLensTimeline.reset()" in source
+
+
+def test_timeline_script_is_loaded(index_html_source):
+    assert '<script src="js/timeline.js?v=12"></script>' in index_html_source
+    assert index_html_source.index("js/timeline.js") < index_html_source.index("js/alignment.js")
+
+
+def test_timeline_response_fields_the_chart_reads():
+    """Fields beyond the F1 contract that the chart depends on."""
+    from app.api import schemas
+
+    bucket = set(schemas.SentimentTimelineBucketOut.model_fields)
+    assert {"segment_ids", "reply_count", "like_sum"} <= bucket
+    metrics = set(schemas.SentimentTimelineMetricsOut.model_fields)
+    assert "mean_sentiment_confidence" in metrics
+    counts = set(schemas.SentimentTimelineCountsOut.model_fields)
+    assert {"unlabeled", "n_total"} <= counts
+
+
+# --- Pure-function checks executed under node, when node is available --------
+
+NODE_FORMAT_CHECK = r"""
+const fs = require("fs");
+class N {
+  constructor(tag){ this.tag=tag; this.className=""; this._t=""; this.childNodes=[]; }
+  set textContent(v){ this._t = String(v); this.childNodes=[]; }
+  get textContent(){ return this._t + this.childNodes.map(c=>c.textContent).join(""); }
+  appendChild(c){ this.childNodes.push(c); this._t=""; return c; }
+  removeChild(c){ this.childNodes = this.childNodes.filter(x=>x!==c); }
+  get firstChild(){ return this.childNodes[0] || null; }
+  setAttribute(){} addEventListener(){}
+}
+global.document = {
+  createElement: (t) => new N(t),
+  createElementNS: (ns, t) => new N(t),
+  getElementById: () => null,
+};
+eval(fs.readFileSync(process.argv[2], "utf8") + "\n;global.T = PodLensTimeline;");
+
+const eq = (actual, expected, what) => {
+  if (String(actual) !== String(expected)) {
+    console.log(`FAIL ${what}: got ${JSON.stringify(actual)} want ${JSON.stringify(expected)}`);
+    process.exitCode = 1;
+  }
+};
+
+// m:ss, timestamp mode only
+eq(T.formatMinutesSeconds(0), "0:00", "0s");
+eq(T.formatMinutesSeconds(60), "1:00", "60s");
+eq(T.formatMinutesSeconds(125), "2:05", "125s");
+eq(T.formatMinutesSeconds(2820), "47:00", "2820s");
+
+// 0-1 fraction -> percent, estimated mode only
+eq(T.formatProgressPercent(0), "0%", "0.0");
+eq(T.formatProgressPercent(0.05), "5%", "0.05");
+eq(T.formatProgressPercent(0.7), "70%", "0.7");
+eq(T.formatProgressPercent(0.125), "12.5%", "0.125");
+// Float noise from the server: bucket_start arrives as 0.7000000000000001.
+eq(T.formatProgressPercent(0.7000000000000001), "70%", "float noise");
+eq(T.formatProgressPercent(1), "100%", "1.0");
+
+// axis ticks and ranges switch units by mode
+const tsB = { bucket_start: 60, bucket_end: 120 };
+const esB = { bucket_start: 0.7, bucket_end: 0.75 };
+eq(T.formatBucketStart(tsB, "timestamp"), "1:00", "ts tick");
+eq(T.formatBucketStart(esB, "estimated_relative"), "70%", "est tick");
+eq(T.formatBucketRange(tsB, "timestamp"), "1:00–2:00", "ts range");
+eq(T.formatBucketRange(esB, "estimated_relative"), "70%–75% of the episode", "est range");
+
+// signed net sentiment
+eq(T.formatNetSentiment(0.75), "+0.75", "net +");
+eq(T.formatNetSentiment(1), "+1.00", "net +1");
+eq(T.formatNetSentiment(-0.4), "−0.40", "net -");
+eq(T.formatNetSentiment(0), "0.00", "net 0");
+eq(T.formatNetSentiment(null), "", "net null");
+
+// Stage 4 reference bucket: rKpltaOMFdc bucket 0 -> 8 comments, 6 pos / 2 neu, +0.75
+const ref = {
+  bucket_index: 0, bucket_start: 0.0, bucket_end: 0.05, n_comments: 8,
+  counts: { positive: 6, negative: 0, neutral: 2, unlabeled: 0, n_scored: 8, n_total: 8 },
+  metrics: { low_sample: false, percent_positive: 75, percent_negative: 0,
+             percent_neutral: 25, net_sentiment: 0.75 },
+  reply_count: 1, like_sum: 1,
+};
+const desc = T.describeBucket(ref, "estimated_relative", 3);
+if (!desc.includes("0%–5% of the episode")) { console.log("FAIL desc range: " + desc); process.exitCode = 1; }
+if (!desc.includes("8 comments")) { console.log("FAIL desc count"); process.exitCode = 1; }
+if (!desc.includes("positive 6 · neutral 2 · negative 0")) { console.log("FAIL desc counts"); process.exitCode = 1; }
+if (!desc.includes("net sentiment +0.75")) { console.log("FAIL desc net"); process.exitCode = 1; }
+if (/\d+:\d\d/.test(desc)) { console.log("FAIL: estimated tooltip contains a m:ss time: " + desc); process.exitCode = 1; }
+
+// low-sample tooltip hides percentages and says why
+const low = { bucket_index: 1, bucket_start: 0.05, bucket_end: 0.1, n_comments: 1,
+  counts: { positive: 0, negative: 0, neutral: 1, unlabeled: 0, n_scored: 1, n_total: 1 },
+  metrics: { low_sample: true, percent_positive: null, percent_negative: null,
+             percent_neutral: null, net_sentiment: null }, reply_count: 0, like_sum: 0 };
+const lowDesc = T.describeBucket(low, "estimated_relative", 3);
+if (!lowDesc.includes("Percentages hidden: fewer than 3 comments")) { console.log("FAIL low msg"); process.exitCode = 1; }
+if (lowDesc.includes("net sentiment")) { console.log("FAIL low shows net"); process.exitCode = 1; }
+// The progress RANGE legitimately contains "%", so check for the withheld
+// percentage METRICS line instead of for the character.
+if (/positive \d+(\.\d+)?%/.test(lowDesc)) { console.log("FAIL low shows percentages: " + lowDesc); process.exitCode = 1; }
+// ...and the unmasked bucket does show them.
+if (!/positive 75\.0% · neutral 25\.0% · negative 0\.0%/.test(desc)) { console.log("FAIL desc percentages: " + desc); process.exitCode = 1; }
+
+// y ticks always span 0..max and include the max
+eq(T.yTicks(18).join(","), "0,5,10,15,18", "yTicks 18");
+eq(T.yTicks(1).join(","), "0,1", "yTicks 1");
+
+if (!process.exitCode) console.log("all formatting checks passed");
+"""
+
+
+def test_timeline_formatting_under_node(tmp_path):
+    """Run the chart's pure formatters for real, if node is already on PATH.
+
+    These are the functions that keep seconds out of estimated mode and keep the
+    axis honest, so exercising them beats grepping for them. No runner is
+    installed; the test skips when node is absent.
+    """
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not on PATH; no JavaScript execution available")
+    script = tmp_path / "format_check.js"
+    script.write_text(NODE_FORMAT_CHECK, encoding="utf-8")
+    result = subprocess.run(
+        [node, str(script), str(FRONTEND / "js" / "timeline.js")],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, f"formatting checks failed:\n{result.stdout}\n{result.stderr}"
+    assert "all formatting checks passed" in result.stdout
+
+
+# ---------------------------------------------------------------------------
+# 7. The UI fixture helper scripts
+# ---------------------------------------------------------------------------
+
+
+def test_fixture_state_script_refuses_the_live_database():
+    """scripts/ui_fixture_state.py must never be able to touch podlens.db."""
+    from scripts.ui_fixture_state import guard_path
+
+    repo_root = Path(__file__).resolve().parents[1]
+    with pytest.raises(SystemExit, match="REFUSED"):
+        guard_path(repo_root / "podlens.db")
+
+
+def test_fixture_state_script_refuses_paths_inside_the_repo(tmp_path):
+    from scripts.ui_fixture_state import guard_path
+
+    repo_root = Path(__file__).resolve().parents[1]
+    with pytest.raises(SystemExit, match="inside the repository"):
+        guard_path(repo_root / "frontend" / "anything.db")
+    # A name-only match is refused too, wherever it lives.
+    with pytest.raises(SystemExit, match="REFUSED"):
+        guard_path(tmp_path / "podlens.db")
+
+
+def test_fixture_state_script_reports_a_missing_fixture(tmp_path):
+    from scripts.ui_fixture_state import guard_path
+
+    with pytest.raises(SystemExit, match="Fixture not found"):
+        guard_path(tmp_path / "nope.db")
+
+
+def test_make_ui_test_db_refuses_to_write_into_the_repo():
+    """The fixture must live outside the repository so it is never committed."""
+    from scripts.make_ui_test_db import main
+
+    repo_root = Path(__file__).resolve().parents[1]
+    code = main(["--out", str(repo_root / "fixture.db")])
+    assert code == 2
+
+
+@pytest.mark.parametrize("script", ["api.js", "app.js", "alignment.js", "currentness.js", "timeline.js"])
 def test_frontend_scripts_parse(script):
     """Syntax-check the hand-written frontend modules, if node happens to exist.
 
