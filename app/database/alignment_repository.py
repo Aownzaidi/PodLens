@@ -39,6 +39,7 @@ from app.models.database_models import (
     CommentAlignmentRun,
     CommentAlignmentRunStatus,
     CommentAlignmentSegmentMatch,
+    CommentAnalysis,
     Transcript,
     TranscriptSegment,
     TranscriptStatus,
@@ -59,6 +60,7 @@ from app.services.comment_alignment_service import (
     compute_comment_content_hash,
     load_transcript_topic_links,
 )
+from app.services.sentiment_timeline_service import TimelineDecisionRow
 from app.services.comment_matching import (
     AlignmentMatchingConfig,
     CommentAlignmentItem,
@@ -1374,6 +1376,86 @@ def get_comment_alignment_decisions_with_matches(
     for d in decisions:
         set_committed_value(d, "segment_matches", matches_by_dec.get(int(d.id), []))
     return decisions
+
+
+def get_timeline_decision_rows(
+    db: Session,
+    *,
+    alignment_run_id: int,
+) -> list[TimelineDecisionRow]:
+    """Read-only projection of a run's decisions with the rank-1 match left-joined.
+
+    Phase 5 Stage 2. One row per decision, accepted or not: the rank-1 segment match is
+    outer-joined so a single query serves both the timeline aggregation and the
+    excluded/unmatched breakdown. ``comment_analyses`` is outer-joined too, because a
+    comment having an analysis row is not guaranteed by the schema.
+
+    Returns a column projection rather than ORM entities, so the large JSON blobs on
+    ``comment_alignment_decisions`` are never loaded. ``sentiment_label`` still comes back
+    as a ``SentimentLabel`` member because the column keeps its ``Enum`` type.
+    """
+    stmt = (
+        select(
+            CommentAlignmentDecision.comment_id,
+            CommentAlignmentDecision.outcome_status,
+            CommentAlignmentDecision.is_matched,
+            CommentAlignmentDecision.rejection_reason,
+            CommentAlignmentDecision.spam_status,
+            CommentAlignmentSegmentMatch.segment_id,
+            CommentAlignmentSegmentMatch.segment_index_snapshot,
+            CommentAlignmentSegmentMatch.segment_start_seconds_snapshot,
+            CommentAlignmentSegmentMatch.segment_end_seconds_snapshot,
+            CommentAlignmentSegmentMatch.alignment_source,
+            CommentAnalysis.sentiment_label,
+            CommentAnalysis.sentiment_confidence,
+            Comment.is_reply,
+            Comment.like_count,
+        )
+        .select_from(CommentAlignmentDecision)
+        .outerjoin(
+            CommentAlignmentSegmentMatch,
+            (CommentAlignmentSegmentMatch.decision_id == CommentAlignmentDecision.id)
+            & (CommentAlignmentSegmentMatch.rank == 1),
+        )
+        .join(Comment, Comment.id == CommentAlignmentDecision.comment_id)
+        .outerjoin(
+            CommentAnalysis,
+            CommentAnalysis.comment_id == CommentAlignmentDecision.comment_id,
+        )
+        .where(CommentAlignmentDecision.alignment_run_id == int(alignment_run_id))
+        .order_by(CommentAlignmentDecision.id.asc())
+    )
+    return [
+        TimelineDecisionRow(
+            comment_id=int(r.comment_id),
+            outcome_status=str(r.outcome_status),
+            is_matched=bool(r.is_matched),
+            rejection_reason=r.rejection_reason,
+            spam_status=r.spam_status,
+            segment_id=None if r.segment_id is None else int(r.segment_id),
+            segment_index_snapshot=(
+                None if r.segment_index_snapshot is None else int(r.segment_index_snapshot)
+            ),
+            segment_start_seconds_snapshot=(
+                None
+                if r.segment_start_seconds_snapshot is None
+                else float(r.segment_start_seconds_snapshot)
+            ),
+            segment_end_seconds_snapshot=(
+                None
+                if r.segment_end_seconds_snapshot is None
+                else float(r.segment_end_seconds_snapshot)
+            ),
+            alignment_source=r.alignment_source,
+            sentiment_label=r.sentiment_label,
+            sentiment_confidence=(
+                None if r.sentiment_confidence is None else float(r.sentiment_confidence)
+            ),
+            is_reply=bool(r.is_reply),
+            like_count=int(r.like_count or 0),
+        )
+        for r in db.execute(stmt).all()
+    ]
 
 
 def _get_latest_clean_run_matching(
