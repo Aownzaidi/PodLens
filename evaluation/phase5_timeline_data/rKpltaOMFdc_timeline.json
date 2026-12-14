@@ -1,0 +1,4100 @@
+{
+  "video_id": "rKpltaOMFdc",
+  "transcript_id": 2,
+  "transcript_version": 1,
+  "selection_mode": "automatic",
+  "timeline_mode": "estimated_relative",
+  "timeline_available": true,
+  "currentness_status": "current_unverified",
+  "currentness_reasons": [
+    "source_currentness_not_verified"
+  ],
+  "verification_ran": false,
+  "min_sample": 3,
+  "position_basis": "cumulative_text_length",
+  "timeline_end_seconds": null,
+  "approx_times_available": false,
+  "approx_times_basis": null,
+  "parameters": {
+    "mode": "estimated_relative",
+    "applied": {
+      "bucket_count": 20
+    },
+    "ignored": {},
+    "warnings": []
+  },
+  "buckets": [
+    {
+      "bucket_index": 0,
+      "bucket_start": 0.0,
+      "bucket_end": 0.05,
+      "segment_ids": [
+        207,
+        208,
+        209,
+        210,
+        211
+      ],
+      "n_comments": 8,
+      "counts": {
+        "positive": 6,
+        "negative": 0,
+        "neutral": 2,
+        "unlabeled": 0,
+        "n_scored": 8,
+        "n_total": 8
+      },
+      "metrics": {
+        "low_sample": false,
+        "percent_positive": 75.0,
+        "percent_negative": 0.0,
+        "percent_neutral": 25.0,
+        "net_sentiment": 0.75,
+        "mean_sentiment_confidence": 0.940778985619545
+      },
+      "source_breakdown": {
+        "semantic": 8
+      },
+      "reply_count": 1,
+      "like_sum": 1,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 1,
+      "bucket_start": 0.05,
+      "bucket_end": 0.1,
+      "segment_ids": [
+        212,
+        213,
+        214,
+        215,
+        216,
+        217
+      ],
+      "n_comments": 1,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 1,
+        "n_total": 1
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 1
+      },
+      "reply_count": 0,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 2,
+      "bucket_start": 0.1,
+      "bucket_end": 0.15000000000000002,
+      "segment_ids": [
+        218,
+        219,
+        220,
+        221,
+        222
+      ],
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 3,
+      "bucket_start": 0.15000000000000002,
+      "bucket_end": 0.2,
+      "segment_ids": [
+        223,
+        224,
+        225,
+        226,
+        227,
+        228
+      ],
+      "n_comments": 1,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 1,
+        "n_total": 1
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 1
+      },
+      "reply_count": 0,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 4,
+      "bucket_start": 0.2,
+      "bucket_end": 0.25,
+      "segment_ids": [
+        229,
+        230,
+        231,
+        232,
+        233
+      ],
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 5,
+      "bucket_start": 0.25,
+      "bucket_end": 0.30000000000000004,
+      "segment_ids": [
+        234,
+        235,
+        236,
+        237,
+        238,
+        239
+      ],
+      "n_comments": 1,
+      "counts": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 1,
+        "n_total": 1
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 1
+      },
+      "reply_count": 0,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 6,
+      "bucket_start": 0.30000000000000004,
+      "bucket_end": 0.35000000000000003,
+      "segment_ids": [
+        240,
+        241,
+        242,
+        243,
+        244
+      ],
+      "n_comments": 2,
+      "counts": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 2,
+        "n_total": 2
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 2
+      },
+      "reply_count": 0,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 7,
+      "bucket_start": 0.35000000000000003,
+      "bucket_end": 0.4,
+      "segment_ids": [
+        245,
+        246,
+        247,
+        248,
+        249
+      ],
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 8,
+      "bucket_start": 0.4,
+      "bucket_end": 0.45,
+      "segment_ids": [
+        250,
+        251,
+        252,
+        253,
+        254,
+        255
+      ],
+      "n_comments": 6,
+      "counts": {
+        "positive": 4,
+        "negative": 0,
+        "neutral": 2,
+        "unlabeled": 0,
+        "n_scored": 6,
+        "n_total": 6
+      },
+      "metrics": {
+        "low_sample": false,
+        "percent_positive": 66.66666666666666,
+        "percent_negative": 0.0,
+        "percent_neutral": 33.33333333333333,
+        "net_sentiment": 0.6666666666666666,
+        "mean_sentiment_confidence": 0.9238173961639404
+      },
+      "source_breakdown": {
+        "semantic": 6
+      },
+      "reply_count": 0,
+      "like_sum": 1,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 9,
+      "bucket_start": 0.45,
+      "bucket_end": 0.5,
+      "segment_ids": [
+        256,
+        257,
+        258,
+        259,
+        260
+      ],
+      "n_comments": 2,
+      "counts": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 2,
+        "n_total": 2
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 2
+      },
+      "reply_count": 0,
+      "like_sum": 1,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 10,
+      "bucket_start": 0.5,
+      "bucket_end": 0.55,
+      "segment_ids": [
+        261,
+        262,
+        263,
+        264,
+        265,
+        266
+      ],
+      "n_comments": 2,
+      "counts": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 2,
+        "n_total": 2
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 2
+      },
+      "reply_count": 0,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 11,
+      "bucket_start": 0.55,
+      "bucket_end": 0.6000000000000001,
+      "segment_ids": [
+        267,
+        268,
+        269,
+        270,
+        271
+      ],
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 12,
+      "bucket_start": 0.6000000000000001,
+      "bucket_end": 0.65,
+      "segment_ids": [
+        272,
+        273,
+        274,
+        275,
+        276,
+        277
+      ],
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 13,
+      "bucket_start": 0.65,
+      "bucket_end": 0.7000000000000001,
+      "segment_ids": [
+        278,
+        279,
+        280,
+        281,
+        282
+      ],
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 14,
+      "bucket_start": 0.7000000000000001,
+      "bucket_end": 0.75,
+      "segment_ids": [
+        283,
+        284,
+        285,
+        286,
+        287
+      ],
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 15,
+      "bucket_start": 0.75,
+      "bucket_end": 0.8,
+      "segment_ids": [
+        288,
+        289,
+        290,
+        291,
+        292,
+        293
+      ],
+      "n_comments": 1,
+      "counts": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 1,
+        "n_total": 1
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 1
+      },
+      "reply_count": 0,
+      "like_sum": 2,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 16,
+      "bucket_start": 0.8,
+      "bucket_end": 0.8500000000000001,
+      "segment_ids": [
+        294,
+        295,
+        296,
+        297,
+        298
+      ],
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 17,
+      "bucket_start": 0.8500000000000001,
+      "bucket_end": 0.9,
+      "segment_ids": [
+        299,
+        300,
+        301,
+        302,
+        303,
+        304
+      ],
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 18,
+      "bucket_start": 0.9,
+      "bucket_end": 0.9500000000000001,
+      "segment_ids": [
+        305,
+        306,
+        307,
+        308,
+        309
+      ],
+      "n_comments": 7,
+      "counts": {
+        "positive": 5,
+        "negative": 0,
+        "neutral": 2,
+        "unlabeled": 0,
+        "n_scored": 7,
+        "n_total": 7
+      },
+      "metrics": {
+        "low_sample": false,
+        "percent_positive": 71.42857142857143,
+        "percent_negative": 0.0,
+        "percent_neutral": 28.57142857142857,
+        "net_sentiment": 0.7142857142857143,
+        "mean_sentiment_confidence": 0.9958536028862
+      },
+      "source_breakdown": {
+        "semantic": 7
+      },
+      "reply_count": 0,
+      "like_sum": 65,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    },
+    {
+      "bucket_index": 19,
+      "bucket_start": 0.9500000000000001,
+      "bucket_end": 1.0,
+      "segment_ids": [
+        310,
+        311,
+        312,
+        313,
+        314,
+        315
+      ],
+      "n_comments": 7,
+      "counts": {
+        "positive": 6,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 7,
+        "n_total": 7
+      },
+      "metrics": {
+        "low_sample": false,
+        "percent_positive": 85.71428571428571,
+        "percent_negative": 0.0,
+        "percent_neutral": 14.285714285714285,
+        "net_sentiment": 0.8571428571428571,
+        "mean_sentiment_confidence": 0.995891409260886
+      },
+      "source_breakdown": {
+        "semantic": 7
+      },
+      "reply_count": 3,
+      "like_sum": 0,
+      "approx_start_seconds": null,
+      "approx_end_seconds": null
+    }
+  ],
+  "include_segments": true,
+  "segments": [
+    {
+      "segment_id": 207,
+      "segment_index": 0,
+      "position_rel_start": 0.0,
+      "position_rel_end": 0.009175842509175842,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 1,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 1,
+        "n_total": 1
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 1
+      },
+      "reply_count": 1,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 208,
+      "segment_index": 1,
+      "position_rel_start": 0.009175842509175842,
+      "position_rel_end": 0.018370222073925777,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 7,
+      "counts": {
+        "positive": 6,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 7,
+        "n_total": 7
+      },
+      "metrics": {
+        "low_sample": false,
+        "percent_positive": 85.71428571428571,
+        "percent_negative": 0.0,
+        "percent_neutral": 14.285714285714285,
+        "net_sentiment": 0.8571428571428571,
+        "mean_sentiment_confidence": 0.9384535891669137
+      },
+      "source_breakdown": {
+        "semantic": 7
+      },
+      "reply_count": 0,
+      "like_sum": 1
+    },
+    {
+      "segment_id": 209,
+      "segment_index": 2,
+      "position_rel_start": 0.018370222073925777,
+      "position_rel_end": 0.027638749860972082,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 210,
+      "segment_index": 3,
+      "position_rel_start": 0.027638749860972082,
+      "position_rel_end": 0.036870203536870205,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 211,
+      "segment_index": 4,
+      "position_rel_start": 0.036870203536870205,
+      "position_rel_end": 0.04606458310162014,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 212,
+      "segment_index": 5,
+      "position_rel_start": 0.04606458310162014,
+      "position_rel_end": 0.05531457383309235,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 213,
+      "segment_index": 6,
+      "position_rel_start": 0.05531457383309235,
+      "position_rel_end": 0.06452749045341638,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 1,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 1,
+        "n_total": 1
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 1
+      },
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 214,
+      "segment_index": 7,
+      "position_rel_start": 0.06452749045341638,
+      "position_rel_end": 0.07379601824046268,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 215,
+      "segment_index": 8,
+      "position_rel_start": 0.07379601824046268,
+      "position_rel_end": 0.08306454602750898,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 216,
+      "segment_index": 9,
+      "position_rel_start": 0.08306454602750898,
+      "position_rel_end": 0.0923145367589812,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 217,
+      "segment_index": 10,
+      "position_rel_start": 0.0923145367589812,
+      "position_rel_end": 0.10150891632373114,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 218,
+      "segment_index": 11,
+      "position_rel_start": 0.10150891632373114,
+      "position_rel_end": 0.11074036999962926,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 219,
+      "segment_index": 12,
+      "position_rel_start": 0.11074036999962926,
+      "position_rel_end": 0.11993474956437919,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 220,
+      "segment_index": 13,
+      "position_rel_start": 0.11993474956437919,
+      "position_rel_end": 0.12914766618470322,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 221,
+      "segment_index": 14,
+      "position_rel_start": 0.12914766618470322,
+      "position_rel_end": 0.13834204574945316,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 222,
+      "segment_index": 15,
+      "position_rel_start": 0.13834204574945316,
+      "position_rel_end": 0.14753642531420308,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 223,
+      "segment_index": 16,
+      "position_rel_start": 0.14753642531420308,
+      "position_rel_end": 0.1568049531012494,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 224,
+      "segment_index": 17,
+      "position_rel_start": 0.1568049531012494,
+      "position_rel_end": 0.16594372149927705,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 225,
+      "segment_index": 18,
+      "position_rel_start": 0.16594372149927705,
+      "position_rel_end": 0.17519371223074925,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 1,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 1,
+        "n_total": 1
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 1
+      },
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 226,
+      "segment_index": 19,
+      "position_rel_start": 0.17519371223074925,
+      "position_rel_end": 0.1843880917954992,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 227,
+      "segment_index": 20,
+      "position_rel_start": 0.1843880917954992,
+      "position_rel_end": 0.19352686019352686,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 228,
+      "segment_index": 21,
+      "position_rel_start": 0.19352686019352686,
+      "position_rel_end": 0.20277685092499909,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 229,
+      "segment_index": 22,
+      "position_rel_start": 0.20277685092499909,
+      "position_rel_end": 0.2120268416564713,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 230,
+      "segment_index": 23,
+      "position_rel_start": 0.2120268416564713,
+      "position_rel_end": 0.2212953694435176,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 231,
+      "segment_index": 24,
+      "position_rel_start": 0.2212953694435176,
+      "position_rel_end": 0.23052682311941572,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 232,
+      "segment_index": 25,
+      "position_rel_start": 0.23052682311941572,
+      "position_rel_end": 0.23977681385088792,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 233,
+      "segment_index": 26,
+      "position_rel_start": 0.23977681385088792,
+      "position_rel_end": 0.24891558224891558,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 234,
+      "segment_index": 27,
+      "position_rel_start": 0.24891558224891558,
+      "position_rel_end": 0.2581470359248137,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 235,
+      "segment_index": 28,
+      "position_rel_start": 0.2581470359248137,
+      "position_rel_end": 0.26741556371186,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 236,
+      "segment_index": 29,
+      "position_rel_start": 0.26741556371186,
+      "position_rel_end": 0.27666555444333224,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 1,
+      "counts": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 1,
+        "n_total": 1
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 1
+      },
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 237,
+      "segment_index": 30,
+      "position_rel_start": 0.27666555444333224,
+      "position_rel_end": 0.28589700811923036,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 238,
+      "segment_index": 31,
+      "position_rel_start": 0.28589700811923036,
+      "position_rel_end": 0.29514699885070256,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 239,
+      "segment_index": 32,
+      "position_rel_start": 0.29514699885070256,
+      "position_rel_end": 0.30430430430430433,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 240,
+      "segment_index": 33,
+      "position_rel_start": 0.30430430430430433,
+      "position_rel_end": 0.31348014681348013,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 241,
+      "segment_index": 34,
+      "position_rel_start": 0.31348014681348013,
+      "position_rel_end": 0.3227486746005265,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 242,
+      "segment_index": 35,
+      "position_rel_start": 0.3227486746005265,
+      "position_rel_end": 0.33201720238757276,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 243,
+      "segment_index": 36,
+      "position_rel_start": 0.33201720238757276,
+      "position_rel_end": 0.3411930448967486,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 2,
+      "counts": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 2,
+        "n_total": 2
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 2
+      },
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 244,
+      "segment_index": 37,
+      "position_rel_start": 0.3411930448967486,
+      "position_rel_end": 0.35040596151707265,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 245,
+      "segment_index": 38,
+      "position_rel_start": 0.35040596151707265,
+      "position_rel_end": 0.35965595224854485,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 246,
+      "segment_index": 39,
+      "position_rel_start": 0.35965595224854485,
+      "position_rel_end": 0.3688688688688689,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 247,
+      "segment_index": 40,
+      "position_rel_start": 0.3688688688688689,
+      "position_rel_end": 0.3781188596003411,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 248,
+      "segment_index": 41,
+      "position_rel_start": 0.3781188596003411,
+      "position_rel_end": 0.38729470210951694,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 249,
+      "segment_index": 42,
+      "position_rel_start": 0.38729470210951694,
+      "position_rel_end": 0.39645200756311866,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 250,
+      "segment_index": 43,
+      "position_rel_start": 0.39645200756311866,
+      "position_rel_end": 0.405720535350165,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 251,
+      "segment_index": 44,
+      "position_rel_start": 0.405720535350165,
+      "position_rel_end": 0.4149519890260631,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 6,
+      "counts": {
+        "positive": 4,
+        "negative": 0,
+        "neutral": 2,
+        "unlabeled": 0,
+        "n_scored": 6,
+        "n_total": 6
+      },
+      "metrics": {
+        "low_sample": false,
+        "percent_positive": 66.66666666666666,
+        "percent_negative": 0.0,
+        "percent_neutral": 33.33333333333333,
+        "net_sentiment": 0.6666666666666666,
+        "mean_sentiment_confidence": 0.9238173961639404
+      },
+      "source_breakdown": {
+        "semantic": 6
+      },
+      "reply_count": 0,
+      "like_sum": 1
+    },
+    {
+      "segment_id": 252,
+      "segment_index": 45,
+      "position_rel_start": 0.4149519890260631,
+      "position_rel_end": 0.42418344270196123,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 253,
+      "segment_index": 46,
+      "position_rel_start": 0.42418344270196123,
+      "position_rel_end": 0.4333778222667112,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 254,
+      "segment_index": 47,
+      "position_rel_start": 0.4333778222667112,
+      "position_rel_end": 0.4426092759426093,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 255,
+      "segment_index": 48,
+      "position_rel_start": 0.4426092759426093,
+      "position_rel_end": 0.4518221925629333,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 256,
+      "segment_index": 49,
+      "position_rel_start": 0.4518221925629333,
+      "position_rel_end": 0.46101657212768327,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 2,
+      "counts": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 2,
+        "n_total": 2
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 2
+      },
+      "reply_count": 0,
+      "like_sum": 1
+    },
+    {
+      "segment_id": 257,
+      "segment_index": 50,
+      "position_rel_start": 0.46101657212768327,
+      "position_rel_end": 0.47022948874800724,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 258,
+      "segment_index": 51,
+      "position_rel_start": 0.47022948874800724,
+      "position_rel_end": 0.4794609424239054,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 259,
+      "segment_index": 52,
+      "position_rel_start": 0.4794609424239054,
+      "position_rel_end": 0.4887109331553776,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 260,
+      "segment_index": 53,
+      "position_rel_start": 0.4887109331553776,
+      "position_rel_end": 0.49786823860897933,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 261,
+      "segment_index": 54,
+      "position_rel_start": 0.49786823860897933,
+      "position_rel_end": 0.5070811552293034,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 262,
+      "segment_index": 55,
+      "position_rel_start": 0.5070811552293034,
+      "position_rel_end": 0.5162569977384792,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 263,
+      "segment_index": 56,
+      "position_rel_start": 0.5162569977384792,
+      "position_rel_end": 0.5254699143588033,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 264,
+      "segment_index": 57,
+      "position_rel_start": 0.5254699143588033,
+      "position_rel_end": 0.5346828309791273,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 1,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 1,
+        "n_total": 1
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 1
+      },
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 265,
+      "segment_index": 58,
+      "position_rel_start": 0.5346828309791273,
+      "position_rel_end": 0.5439513587661736,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 266,
+      "segment_index": 59,
+      "position_rel_start": 0.5439513587661736,
+      "position_rel_end": 0.5532013494976458,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 1,
+      "counts": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 1,
+        "n_total": 1
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 1
+      },
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 267,
+      "segment_index": 60,
+      "position_rel_start": 0.5532013494976458,
+      "position_rel_end": 0.5624698772846921,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 268,
+      "segment_index": 61,
+      "position_rel_start": 0.5624698772846921,
+      "position_rel_end": 0.5716457197938679,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 269,
+      "segment_index": 62,
+      "position_rel_start": 0.5716457197938679,
+      "position_rel_end": 0.5809142475809143,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 270,
+      "segment_index": 63,
+      "position_rel_start": 0.5809142475809143,
+      "position_rel_end": 0.5901827753679606,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 271,
+      "segment_index": 64,
+      "position_rel_start": 0.5901827753679606,
+      "position_rel_end": 0.5993771549327105,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 272,
+      "segment_index": 65,
+      "position_rel_start": 0.5993771549327105,
+      "position_rel_end": 0.6085900715530345,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 273,
+      "segment_index": 66,
+      "position_rel_start": 0.6085900715530345,
+      "position_rel_end": 0.6177288399510622,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 274,
+      "segment_index": 67,
+      "position_rel_start": 0.6177288399510622,
+      "position_rel_end": 0.6269788306825343,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 275,
+      "segment_index": 68,
+      "position_rel_start": 0.6269788306825343,
+      "position_rel_end": 0.6361917473028584,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 276,
+      "segment_index": 69,
+      "position_rel_start": 0.6361917473028584,
+      "position_rel_end": 0.6453675898120342,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 277,
+      "segment_index": 70,
+      "position_rel_start": 0.6453675898120342,
+      "position_rel_end": 0.6545990434879324,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 278,
+      "segment_index": 71,
+      "position_rel_start": 0.6545990434879324,
+      "position_rel_end": 0.6638675712749786,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 279,
+      "segment_index": 72,
+      "position_rel_start": 0.6638675712749786,
+      "position_rel_end": 0.673136099062025,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 280,
+      "segment_index": 73,
+      "position_rel_start": 0.673136099062025,
+      "position_rel_end": 0.6823675527379232,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 281,
+      "segment_index": 74,
+      "position_rel_start": 0.6823675527379232,
+      "position_rel_end": 0.6916360805249694,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 282,
+      "segment_index": 75,
+      "position_rel_start": 0.6916360805249694,
+      "position_rel_end": 0.7007933859785712,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 283,
+      "segment_index": 76,
+      "position_rel_start": 0.7007933859785712,
+      "position_rel_end": 0.7100619137656174,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 284,
+      "segment_index": 77,
+      "position_rel_start": 0.7100619137656174,
+      "position_rel_end": 0.7193304415526638,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 285,
+      "segment_index": 78,
+      "position_rel_start": 0.7193304415526638,
+      "position_rel_end": 0.7283950617283951,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 286,
+      "segment_index": 79,
+      "position_rel_start": 0.7283950617283951,
+      "position_rel_end": 0.7376450524598672,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 287,
+      "segment_index": 80,
+      "position_rel_start": 0.7376450524598672,
+      "position_rel_end": 0.7468208949690431,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 288,
+      "segment_index": 81,
+      "position_rel_start": 0.7468208949690431,
+      "position_rel_end": 0.7560338115893671,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 1,
+      "counts": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 1,
+        "n_total": 1
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 1
+      },
+      "reply_count": 0,
+      "like_sum": 2
+    },
+    {
+      "segment_id": 289,
+      "segment_index": 82,
+      "position_rel_start": 0.7560338115893671,
+      "position_rel_end": 0.7652652652652653,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 290,
+      "segment_index": 83,
+      "position_rel_start": 0.7652652652652653,
+      "position_rel_end": 0.7744781818855893,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 291,
+      "segment_index": 84,
+      "position_rel_start": 0.7744781818855893,
+      "position_rel_end": 0.7836910985059133,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 292,
+      "segment_index": 85,
+      "position_rel_start": 0.7836910985059133,
+      "position_rel_end": 0.7929410892373855,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 293,
+      "segment_index": 86,
+      "position_rel_start": 0.7929410892373855,
+      "position_rel_end": 0.8021725429132837,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 294,
+      "segment_index": 87,
+      "position_rel_start": 0.8021725429132837,
+      "position_rel_end": 0.8113854595336076,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 295,
+      "segment_index": 88,
+      "position_rel_start": 0.8113854595336076,
+      "position_rel_end": 0.8205242279316354,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 296,
+      "segment_index": 89,
+      "position_rel_start": 0.8205242279316354,
+      "position_rel_end": 0.8297371445519593,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 297,
+      "segment_index": 90,
+      "position_rel_start": 0.8297371445519593,
+      "position_rel_end": 0.8389315241167093,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 298,
+      "segment_index": 91,
+      "position_rel_start": 0.8389315241167093,
+      "position_rel_end": 0.8482000519037556,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 299,
+      "segment_index": 92,
+      "position_rel_start": 0.8482000519037556,
+      "position_rel_end": 0.8574315055796538,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 300,
+      "segment_index": 93,
+      "position_rel_start": 0.8574315055796538,
+      "position_rel_end": 0.8667000333667,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 301,
+      "segment_index": 94,
+      "position_rel_start": 0.8667000333667,
+      "position_rel_end": 0.8759129499870241,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 302,
+      "segment_index": 95,
+      "position_rel_start": 0.8759129499870241,
+      "position_rel_end": 0.8851444036629221,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 303,
+      "segment_index": 96,
+      "position_rel_start": 0.8851444036629221,
+      "position_rel_end": 0.8943573202832462,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 304,
+      "segment_index": 97,
+      "position_rel_start": 0.8943573202832462,
+      "position_rel_end": 0.9035887739591443,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 305,
+      "segment_index": 98,
+      "position_rel_start": 0.9035887739591443,
+      "position_rel_end": 0.9127831535238943,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 2,
+      "counts": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 2,
+        "n_total": 2
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 2
+      },
+      "reply_count": 0,
+      "like_sum": 64
+    },
+    {
+      "segment_id": 306,
+      "segment_index": 99,
+      "position_rel_start": 0.9127831535238943,
+      "position_rel_end": 0.9220331442553665,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 1,
+      "counts": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 1,
+        "n_total": 1
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 1
+      },
+      "reply_count": 0,
+      "like_sum": 1
+    },
+    {
+      "segment_id": 307,
+      "segment_index": 100,
+      "position_rel_start": 0.9220331442553665,
+      "position_rel_end": 0.9312831349868387,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 2,
+      "counts": {
+        "positive": 2,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 2,
+        "n_total": 2
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 2
+      },
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 308,
+      "segment_index": 101,
+      "position_rel_start": 0.9312831349868387,
+      "position_rel_end": 0.9405145886627369,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 2,
+      "counts": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 2,
+        "n_total": 2
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 2
+      },
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 309,
+      "segment_index": 102,
+      "position_rel_start": 0.9405145886627369,
+      "position_rel_end": 0.949764579394209,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 310,
+      "segment_index": 103,
+      "position_rel_start": 0.949764579394209,
+      "position_rel_end": 0.9590145701256813,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 1,
+      "counts": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 1,
+        "n_total": 1
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 1
+      },
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 311,
+      "segment_index": 104,
+      "position_rel_start": 0.9590145701256813,
+      "position_rel_end": 0.9682460238015793,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 1,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 1,
+        "unlabeled": 0,
+        "n_scored": 1,
+        "n_total": 1
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {
+        "semantic": 1
+      },
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 312,
+      "segment_index": 105,
+      "position_rel_start": 0.9682460238015793,
+      "position_rel_end": 0.9774960145330516,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 313,
+      "segment_index": 106,
+      "position_rel_start": 0.9774960145330516,
+      "position_rel_end": 0.9867460052645238,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 314,
+      "segment_index": 107,
+      "position_rel_start": 0.9867460052645238,
+      "position_rel_end": 0.9959589218848478,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 0,
+      "counts": {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 0,
+        "n_total": 0
+      },
+      "metrics": {
+        "low_sample": true,
+        "percent_positive": null,
+        "percent_negative": null,
+        "percent_neutral": null,
+        "net_sentiment": null,
+        "mean_sentiment_confidence": null
+      },
+      "source_breakdown": {},
+      "reply_count": 0,
+      "like_sum": 0
+    },
+    {
+      "segment_id": 315,
+      "segment_index": 108,
+      "position_rel_start": 0.9959589218848478,
+      "position_rel_end": 1.0,
+      "start_seconds": null,
+      "end_seconds": null,
+      "timing_source": null,
+      "is_placeable": true,
+      "n_comments": 5,
+      "counts": {
+        "positive": 5,
+        "negative": 0,
+        "neutral": 0,
+        "unlabeled": 0,
+        "n_scored": 5,
+        "n_total": 5
+      },
+      "metrics": {
+        "low_sample": false,
+        "percent_positive": 100.0,
+        "percent_negative": 0.0,
+        "percent_neutral": 0.0,
+        "net_sentiment": 1.0,
+        "mean_sentiment_confidence": 0.9990153908729553
+      },
+      "source_breakdown": {
+        "semantic": 5
+      },
+      "reply_count": 3,
+      "like_sum": 0
+    }
+  ],
+  "totals": {
+    "total_decisions": 205,
+    "aggregated_comments": 38,
+    "not_aggregated": {
+      "excluded": 49,
+      "unmatched": 118
+    },
+    "excluded_breakdown": {
+      "other": 14,
+      "generic_noise": 16,
+      "spam": 19
+    },
+    "unlabeled_sentiment_count": 0,
+    "reply_count": 4,
+    "like_sum": 70,
+    "dropped_no_rank1_match": 0,
+    "dropped_inconsistent_decision": 0,
+    "dropped_unknown_segment_comments": 0,
+    "dropped_unplaceable_comments": 0,
+    "dropped_unplaceable_segments": 0,
+    "run_counters": {
+      "total_comments": 205,
+      "eligible_comments": 156,
+      "matched_comments": 38,
+      "unmatched_comments": 118,
+      "excluded_comments": 49,
+      "failed_comments": 0,
+      "semantic_match_count": 38,
+      "timestamp_match_count": 0,
+      "timestamp_only_match_count": 0,
+      "conflict_count": 0,
+      "accepted_segment_match_count": 75
+    }
+  },
+  "run": {
+    "run_id": 4,
+    "run_status": "semantic_only_completed",
+    "transcript_id": 2,
+    "transcript_version": 1,
+    "selection_mode": "manual",
+    "video_duration_seconds": null,
+    "relevance_gate_enabled": false,
+    "alignment_compatibility_fingerprint": "85081e21543f9437fdebf713a19f7759a881ed68c4452870527dc1641c9dd467",
+    "alignment_algorithm_version": "align-v1.0",
+    "preprocessing_version": "prep-v1.0",
+    "embedding_model_name": "sentence-transformers/all-MiniLM-L6-v2",
+    "embedding_model_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+  },
+  "warnings": [
+    "timeline_mode is 'estimated_relative': positions are relative transcript positions, not real times."
+  ],
+  "reasons": []
+}

@@ -1,0 +1,9 @@
+video_id,timeline_mode,segment_id,segment_index,progress_start_pct,progress_end_pct,timing_source,is_placeable,n_comments,positive,negative,neutral,unlabeled,n_scored,low_sample,net_sentiment,reply_count,like_sum
+RmLj4B4xkfY,estimated_relative,415,0,0.0,13.62,,1,40,14,21,5,0,40,0,-0.175,15,483
+RmLj4B4xkfY,estimated_relative,416,1,13.62,27.3509,,1,1,0,0,1,0,1,1,,1,1
+RmLj4B4xkfY,estimated_relative,417,2,27.3509,41.2205,,1,5,1,2,2,0,5,0,-0.2,2,69
+RmLj4B4xkfY,estimated_relative,418,3,41.2205,55.0347,,1,3,0,2,1,0,3,0,-0.6666666666666666,2,6
+RmLj4B4xkfY,estimated_relative,419,4,55.0347,68.8766,,1,21,3,8,10,0,21,0,-0.23809523809523808,3,75
+RmLj4B4xkfY,estimated_relative,420,5,68.8766,82.663,,1,4,1,2,1,0,4,0,-0.25,2,26
+RmLj4B4xkfY,estimated_relative,421,6,82.663,96.5326,,1,0,0,0,0,0,0,1,,0,0
+RmLj4B4xkfY,estimated_relative,422,7,96.5326,100.0,,1,0,0,0,0,0,0,1,,0,0

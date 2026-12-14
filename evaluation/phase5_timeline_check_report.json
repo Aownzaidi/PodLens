@@ -1,0 +1,1037 @@
+{
+  "generated_at": "2026-12-14T11:34:49.302983+00:00",
+  "machine_environment": {
+    "cpu": "Intel(R) Core(TM) i7-10850H CPU @ 2.70GHz",
+    "cpu_logical_cores": 12,
+    "total_ram_bytes": 16762388480,
+    "total_ram_gb": 15.6,
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.7",
+    "torch": "2.14.1+cpu",
+    "torch_num_threads": 6,
+    "numpy": "2.5.4"
+  },
+  "live_db_before": {
+    "path": "C:\\Users\\ST\\Documents\\GitHub\\PodLens\\podlens.db",
+    "db_sha256": "0f6ae616b68e404e6ae29fca86b6686c0a133d1eebfd9de754c1bddb1b8a65f7",
+    "db_bytes": 802816,
+    "wal_sha256": null,
+    "wal_bytes": null,
+    "shm_sha256": null,
+    "shm_bytes": null
+  },
+  "disposable_db_path": "C:\\Users\\ST\\AppData\\Local\\Temp\\podlens_phase5_m_s0k346\\phase5_timeline.db",
+  "configuration": {
+    "alignment_min_similarity": 0.38,
+    "alignment_relevance_gate_enabled": false,
+    "alignment_algorithm_version": "align-v1.0",
+    "sentiment_timeline_min_sample": 3,
+    "sentiment_timeline_default_bucket_seconds": 60.0,
+    "sentiment_timeline_default_bucket_count": 20,
+    "sentiment_timeline_max_buckets": 200,
+    "video_duration_seconds": "left NULL (as in Part 7B)"
+  },
+  "per_video": {
+    "RR2bORcvzKs": {
+      "transcript_file": "RR2bORcvzKs.txt",
+      "transcript_id": 1,
+      "segment_count": 206,
+      "comment_count": 197,
+      "timeline_mode": "estimated_relative",
+      "bucket_count": 20,
+      "currentness_status_default": "current_unverified",
+      "currentness_status_verified": "current_verified",
+      "parameters_applied": {
+        "bucket_count": 20
+      },
+      "parameters_applied_bucket_seconds_5": {
+        "bucket_count": 20
+      },
+      "buckets_at_bucket_seconds_5": 20,
+      "unlabeled_sentiment_audit": {
+        "comments_without_sentiment_label": 47,
+        "outcome_breakdown": {
+          "excluded": 47
+        },
+        "all_non_accepted": true
+      },
+      "warnings": [
+        "timeline_mode is 'estimated_relative': positions are relative transcript positions, not real times."
+      ],
+      "reasons": [],
+      "totals": {
+        "total_decisions": 197,
+        "aggregated_comments": 52,
+        "not_aggregated": {
+          "excluded": 58,
+          "unmatched": 87
+        },
+        "excluded_breakdown": {
+          "spam": 47,
+          "other": 5,
+          "generic_noise": 6
+        },
+        "unlabeled_sentiment_count": 0,
+        "reply_count": 1,
+        "like_sum": 8,
+        "dropped_no_rank1_match": 0,
+        "dropped_inconsistent_decision": 0,
+        "dropped_unknown_segment_comments": 0,
+        "dropped_unplaceable_comments": 0,
+        "dropped_unplaceable_segments": 0,
+        "run_counters": {
+          "total_comments": 197,
+          "eligible_comments": 139,
+          "matched_comments": 52,
+          "unmatched_comments": 87,
+          "excluded_comments": 58,
+          "failed_comments": 0,
+          "semantic_match_count": 52,
+          "timestamp_match_count": 0,
+          "timestamp_only_match_count": 0,
+          "conflict_count": 0,
+          "accepted_segment_match_count": 114
+        }
+      },
+      "aggregated_sentiment_mix": {
+        "positive": 44,
+        "negative": 2,
+        "neutral": 6,
+        "unlabeled": 0
+      },
+      "run_counters": {
+        "status": "semantic_only_completed",
+        "total_comments": 197,
+        "eligible_comments": 139,
+        "matched_comments": 52,
+        "unmatched_comments": 87,
+        "excluded_comments": 58,
+        "failed_comments": 0,
+        "semantic_match_count": 52,
+        "timestamp_match_count": 0,
+        "timestamp_only_match_count": 0,
+        "conflict_count": 0,
+        "accepted_segment_match_count": 114,
+        "is_degraded": false,
+        "video_duration_seconds": null
+      },
+      "alignment": {
+        "video_id": "RR2bORcvzKs",
+        "transcript_id": 1,
+        "run_id": 2,
+        "lifecycle_status": "completed",
+        "seconds": 4.412,
+        "stage_order": [
+          "resolving_snapshot",
+          "recovering_stale_runs",
+          "checking_cache",
+          "preparing_embeddings",
+          "matching_comments",
+          "persisting_result",
+          "completed"
+        ],
+        "peak_rss_mb": 799.1,
+        "db_size_bytes": 2574816
+      },
+      "reproducibility": {
+        "comments_in_persisted_run": 197,
+        "comments_in_part_7b_path": 197,
+        "comment_ids_only_in_persisted_run": [],
+        "comment_ids_only_in_part_7b_path": [],
+        "differing_comment_count": 0,
+        "differing_comments": [],
+        "outcome_status_breakdown_persisted": {
+          "excluded": 58,
+          "unmatched": 87,
+          "matched_semantic": 52
+        },
+        "outcome_status_breakdown_part_7b_path": {
+          "excluded": 58,
+          "unmatched": 87,
+          "matched_semantic": 52
+        },
+        "identical": true
+      },
+      "consistency_checks": [
+        {
+          "check": "every_decision_accounted_for_exactly_once",
+          "passed": true,
+          "detail": {
+            "total_decisions": 197,
+            "aggregated": 52,
+            "not_aggregated": {
+              "excluded": 58,
+              "unmatched": 87
+            },
+            "dropped": 0,
+            "sum": 197
+          }
+        },
+        {
+          "check": "bucket_comment_sum_equals_aggregated_comments",
+          "passed": true,
+          "detail": {
+            "bucket_sum": 52,
+            "aggregated": 52
+          }
+        },
+        {
+          "check": "timeline_mode_as_expected",
+          "passed": true,
+          "detail": {
+            "actual": "estimated_relative",
+            "expected": "estimated_relative"
+          }
+        },
+        {
+          "check": "unmasked_bucket_percentages_sum_to_100",
+          "passed": true,
+          "detail": []
+        },
+        {
+          "check": "include_segments_changes_no_aggregate",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "include_segments_actually_returns_segments",
+          "passed": true,
+          "detail": {
+            "n_segments": 206
+          }
+        },
+        {
+          "check": "bucket_count_never_exceeds_max_buckets",
+          "passed": true,
+          "detail": {
+            "default_buckets": 20,
+            "bucket_seconds_5_buckets": 20,
+            "max_buckets": 200
+          }
+        },
+        {
+          "check": "verify_currentness_true_is_current_verified",
+          "passed": true,
+          "detail": {
+            "status": "current_verified",
+            "reasons": []
+          }
+        },
+        {
+          "check": "verify_currentness_false_is_current_unverified",
+          "passed": true,
+          "detail": {
+            "status": "current_unverified"
+          }
+        },
+        {
+          "check": "repeated_request_is_byte_identical",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "totals_reconcile_with_run_counters",
+          "passed": true,
+          "detail": {
+            "response_run_counters": {
+              "total_comments": 197,
+              "eligible_comments": 139,
+              "matched_comments": 52,
+              "unmatched_comments": 87,
+              "excluded_comments": 58,
+              "failed_comments": 0,
+              "semantic_match_count": 52,
+              "timestamp_match_count": 0,
+              "timestamp_only_match_count": 0,
+              "conflict_count": 0,
+              "accepted_segment_match_count": 114
+            },
+            "db_run_counters": {
+              "status": "semantic_only_completed",
+              "total_comments": 197,
+              "eligible_comments": 139,
+              "matched_comments": 52,
+              "unmatched_comments": 87,
+              "excluded_comments": 58,
+              "failed_comments": 0,
+              "semantic_match_count": 52,
+              "timestamp_match_count": 0,
+              "timestamp_only_match_count": 0,
+              "conflict_count": 0,
+              "accepted_segment_match_count": 114,
+              "is_degraded": false,
+              "video_duration_seconds": null
+            }
+          }
+        }
+      ],
+      "timings_seconds": {
+        "cold": 0.0847,
+        "warm": 0.0356,
+        "include_segments": 0.0384,
+        "verify_currentness_true": 0.0562
+      },
+      "chart_files": [
+        "RR2bORcvzKs_buckets.csv",
+        "RR2bORcvzKs_segments.csv",
+        "RR2bORcvzKs_timeline.json"
+      ]
+    },
+    "rKpltaOMFdc": {
+      "transcript_file": "rKpltaOMFdc.txt",
+      "transcript_id": 2,
+      "segment_count": 109,
+      "comment_count": 205,
+      "timeline_mode": "estimated_relative",
+      "bucket_count": 20,
+      "currentness_status_default": "current_unverified",
+      "currentness_status_verified": "current_verified",
+      "parameters_applied": {
+        "bucket_count": 20
+      },
+      "parameters_applied_bucket_seconds_5": {
+        "bucket_count": 20
+      },
+      "buckets_at_bucket_seconds_5": 20,
+      "unlabeled_sentiment_audit": {
+        "comments_without_sentiment_label": 19,
+        "outcome_breakdown": {
+          "excluded": 19
+        },
+        "all_non_accepted": true
+      },
+      "warnings": [
+        "timeline_mode is 'estimated_relative': positions are relative transcript positions, not real times."
+      ],
+      "reasons": [],
+      "totals": {
+        "total_decisions": 205,
+        "aggregated_comments": 38,
+        "not_aggregated": {
+          "excluded": 49,
+          "unmatched": 118
+        },
+        "excluded_breakdown": {
+          "other": 14,
+          "generic_noise": 16,
+          "spam": 19
+        },
+        "unlabeled_sentiment_count": 0,
+        "reply_count": 4,
+        "like_sum": 70,
+        "dropped_no_rank1_match": 0,
+        "dropped_inconsistent_decision": 0,
+        "dropped_unknown_segment_comments": 0,
+        "dropped_unplaceable_comments": 0,
+        "dropped_unplaceable_segments": 0,
+        "run_counters": {
+          "total_comments": 205,
+          "eligible_comments": 156,
+          "matched_comments": 38,
+          "unmatched_comments": 118,
+          "excluded_comments": 49,
+          "failed_comments": 0,
+          "semantic_match_count": 38,
+          "timestamp_match_count": 0,
+          "timestamp_only_match_count": 0,
+          "conflict_count": 0,
+          "accepted_segment_match_count": 75
+        }
+      },
+      "aggregated_sentiment_mix": {
+        "positive": 26,
+        "negative": 0,
+        "neutral": 12,
+        "unlabeled": 0
+      },
+      "run_counters": {
+        "status": "semantic_only_completed",
+        "total_comments": 205,
+        "eligible_comments": 156,
+        "matched_comments": 38,
+        "unmatched_comments": 118,
+        "excluded_comments": 49,
+        "failed_comments": 0,
+        "semantic_match_count": 38,
+        "timestamp_match_count": 0,
+        "timestamp_only_match_count": 0,
+        "conflict_count": 0,
+        "accepted_segment_match_count": 75,
+        "is_degraded": false,
+        "video_duration_seconds": null
+      },
+      "alignment": {
+        "video_id": "rKpltaOMFdc",
+        "transcript_id": 2,
+        "run_id": 4,
+        "lifecycle_status": "completed",
+        "seconds": 2.915,
+        "stage_order": [
+          "resolving_snapshot",
+          "recovering_stale_runs",
+          "checking_cache",
+          "preparing_embeddings",
+          "matching_comments",
+          "persisting_result",
+          "completed"
+        ],
+        "peak_rss_mb": 731.9,
+        "db_size_bytes": 3279336
+      },
+      "reproducibility": {
+        "comments_in_persisted_run": 205,
+        "comments_in_part_7b_path": 205,
+        "comment_ids_only_in_persisted_run": [],
+        "comment_ids_only_in_part_7b_path": [],
+        "differing_comment_count": 0,
+        "differing_comments": [],
+        "outcome_status_breakdown_persisted": {
+          "matched_semantic": 38,
+          "excluded": 49,
+          "unmatched": 118
+        },
+        "outcome_status_breakdown_part_7b_path": {
+          "matched_semantic": 38,
+          "excluded": 49,
+          "unmatched": 118
+        },
+        "identical": true
+      },
+      "consistency_checks": [
+        {
+          "check": "every_decision_accounted_for_exactly_once",
+          "passed": true,
+          "detail": {
+            "total_decisions": 205,
+            "aggregated": 38,
+            "not_aggregated": {
+              "excluded": 49,
+              "unmatched": 118
+            },
+            "dropped": 0,
+            "sum": 205
+          }
+        },
+        {
+          "check": "bucket_comment_sum_equals_aggregated_comments",
+          "passed": true,
+          "detail": {
+            "bucket_sum": 38,
+            "aggregated": 38
+          }
+        },
+        {
+          "check": "timeline_mode_as_expected",
+          "passed": true,
+          "detail": {
+            "actual": "estimated_relative",
+            "expected": "estimated_relative"
+          }
+        },
+        {
+          "check": "unmasked_bucket_percentages_sum_to_100",
+          "passed": true,
+          "detail": []
+        },
+        {
+          "check": "include_segments_changes_no_aggregate",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "include_segments_actually_returns_segments",
+          "passed": true,
+          "detail": {
+            "n_segments": 109
+          }
+        },
+        {
+          "check": "bucket_count_never_exceeds_max_buckets",
+          "passed": true,
+          "detail": {
+            "default_buckets": 20,
+            "bucket_seconds_5_buckets": 20,
+            "max_buckets": 200
+          }
+        },
+        {
+          "check": "verify_currentness_true_is_current_verified",
+          "passed": true,
+          "detail": {
+            "status": "current_verified",
+            "reasons": []
+          }
+        },
+        {
+          "check": "verify_currentness_false_is_current_unverified",
+          "passed": true,
+          "detail": {
+            "status": "current_unverified"
+          }
+        },
+        {
+          "check": "repeated_request_is_byte_identical",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "totals_reconcile_with_run_counters",
+          "passed": true,
+          "detail": {
+            "response_run_counters": {
+              "total_comments": 205,
+              "eligible_comments": 156,
+              "matched_comments": 38,
+              "unmatched_comments": 118,
+              "excluded_comments": 49,
+              "failed_comments": 0,
+              "semantic_match_count": 38,
+              "timestamp_match_count": 0,
+              "timestamp_only_match_count": 0,
+              "conflict_count": 0,
+              "accepted_segment_match_count": 75
+            },
+            "db_run_counters": {
+              "status": "semantic_only_completed",
+              "total_comments": 205,
+              "eligible_comments": 156,
+              "matched_comments": 38,
+              "unmatched_comments": 118,
+              "excluded_comments": 49,
+              "failed_comments": 0,
+              "semantic_match_count": 38,
+              "timestamp_match_count": 0,
+              "timestamp_only_match_count": 0,
+              "conflict_count": 0,
+              "accepted_segment_match_count": 75,
+              "is_degraded": false,
+              "video_duration_seconds": null
+            }
+          }
+        }
+      ],
+      "timings_seconds": {
+        "cold": 0.0309,
+        "warm": 0.0337,
+        "include_segments": 0.0333,
+        "verify_currentness_true": 0.0499
+      },
+      "chart_files": [
+        "rKpltaOMFdc_buckets.csv",
+        "rKpltaOMFdc_segments.csv",
+        "rKpltaOMFdc_timeline.json"
+      ]
+    },
+    "oX7OduG1YmI": {
+      "transcript_file": "oX7OduG1YmI.srt",
+      "transcript_id": 3,
+      "segment_count": 99,
+      "comment_count": 199,
+      "timeline_mode": "timestamp",
+      "bucket_count": 47,
+      "currentness_status_default": "current_unverified",
+      "currentness_status_verified": "current_verified",
+      "parameters_applied": {
+        "bucket_seconds": 60.0
+      },
+      "parameters_applied_bucket_seconds_5": {
+        "bucket_seconds": 14.08,
+        "requested_bucket_seconds": 5.0
+      },
+      "buckets_at_bucket_seconds_5": 200,
+      "unlabeled_sentiment_audit": {
+        "comments_without_sentiment_label": 6,
+        "outcome_breakdown": {
+          "excluded": 6
+        },
+        "all_non_accepted": true
+      },
+      "warnings": [],
+      "reasons": [],
+      "totals": {
+        "total_decisions": 199,
+        "aggregated_comments": 32,
+        "not_aggregated": {
+          "unmatched": 116,
+          "excluded": 51
+        },
+        "excluded_breakdown": {
+          "other": 19,
+          "spam": 6,
+          "generic_noise": 26
+        },
+        "unlabeled_sentiment_count": 0,
+        "reply_count": 0,
+        "like_sum": 2,
+        "dropped_no_rank1_match": 0,
+        "dropped_inconsistent_decision": 0,
+        "dropped_unknown_segment_comments": 0,
+        "dropped_unplaceable_comments": 0,
+        "dropped_unplaceable_segments": 0,
+        "run_counters": {
+          "total_comments": 199,
+          "eligible_comments": 148,
+          "matched_comments": 32,
+          "unmatched_comments": 116,
+          "excluded_comments": 51,
+          "failed_comments": 0,
+          "semantic_match_count": 30,
+          "timestamp_match_count": 3,
+          "timestamp_only_match_count": 2,
+          "conflict_count": 0,
+          "accepted_segment_match_count": 63
+        }
+      },
+      "aggregated_sentiment_mix": {
+        "positive": 9,
+        "negative": 3,
+        "neutral": 20,
+        "unlabeled": 0
+      },
+      "run_counters": {
+        "status": "completed",
+        "total_comments": 199,
+        "eligible_comments": 148,
+        "matched_comments": 32,
+        "unmatched_comments": 116,
+        "excluded_comments": 51,
+        "failed_comments": 0,
+        "semantic_match_count": 30,
+        "timestamp_match_count": 3,
+        "timestamp_only_match_count": 2,
+        "conflict_count": 0,
+        "accepted_segment_match_count": 63,
+        "is_degraded": false,
+        "video_duration_seconds": null
+      },
+      "alignment": {
+        "video_id": "oX7OduG1YmI",
+        "transcript_id": 3,
+        "run_id": 6,
+        "lifecycle_status": "completed",
+        "seconds": 3.271,
+        "stage_order": [
+          "resolving_snapshot",
+          "recovering_stale_runs",
+          "checking_cache",
+          "preparing_embeddings",
+          "matching_comments",
+          "persisting_result",
+          "completed"
+        ],
+        "peak_rss_mb": 767.4,
+        "db_size_bytes": 3963256
+      },
+      "reproducibility": {
+        "comments_in_persisted_run": 199,
+        "comments_in_part_7b_path": 199,
+        "comment_ids_only_in_persisted_run": [],
+        "comment_ids_only_in_part_7b_path": [],
+        "differing_comment_count": 0,
+        "differing_comments": [],
+        "outcome_status_breakdown_persisted": {
+          "unmatched": 116,
+          "matched_semantic": 29,
+          "excluded": 51,
+          "matched_semantic_and_timestamp": 1,
+          "matched_timestamp_only": 2
+        },
+        "outcome_status_breakdown_part_7b_path": {
+          "unmatched": 116,
+          "matched_semantic": 29,
+          "excluded": 51,
+          "matched_semantic_and_timestamp": 1,
+          "matched_timestamp_only": 2
+        },
+        "identical": true
+      },
+      "consistency_checks": [
+        {
+          "check": "every_decision_accounted_for_exactly_once",
+          "passed": true,
+          "detail": {
+            "total_decisions": 199,
+            "aggregated": 32,
+            "not_aggregated": {
+              "unmatched": 116,
+              "excluded": 51
+            },
+            "dropped": 0,
+            "sum": 199
+          }
+        },
+        {
+          "check": "bucket_comment_sum_equals_aggregated_comments",
+          "passed": true,
+          "detail": {
+            "bucket_sum": 32,
+            "aggregated": 32
+          }
+        },
+        {
+          "check": "timeline_mode_as_expected",
+          "passed": true,
+          "detail": {
+            "actual": "timestamp",
+            "expected": "timestamp"
+          }
+        },
+        {
+          "check": "unmasked_bucket_percentages_sum_to_100",
+          "passed": true,
+          "detail": []
+        },
+        {
+          "check": "include_segments_changes_no_aggregate",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "include_segments_actually_returns_segments",
+          "passed": true,
+          "detail": {
+            "n_segments": 99
+          }
+        },
+        {
+          "check": "bucket_count_never_exceeds_max_buckets",
+          "passed": true,
+          "detail": {
+            "default_buckets": 47,
+            "bucket_seconds_5_buckets": 200,
+            "max_buckets": 200
+          }
+        },
+        {
+          "check": "verify_currentness_true_is_current_verified",
+          "passed": true,
+          "detail": {
+            "status": "current_verified",
+            "reasons": []
+          }
+        },
+        {
+          "check": "verify_currentness_false_is_current_unverified",
+          "passed": true,
+          "detail": {
+            "status": "current_unverified"
+          }
+        },
+        {
+          "check": "repeated_request_is_byte_identical",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "totals_reconcile_with_run_counters",
+          "passed": true,
+          "detail": {
+            "response_run_counters": {
+              "total_comments": 199,
+              "eligible_comments": 148,
+              "matched_comments": 32,
+              "unmatched_comments": 116,
+              "excluded_comments": 51,
+              "failed_comments": 0,
+              "semantic_match_count": 30,
+              "timestamp_match_count": 3,
+              "timestamp_only_match_count": 2,
+              "conflict_count": 0,
+              "accepted_segment_match_count": 63
+            },
+            "db_run_counters": {
+              "status": "completed",
+              "total_comments": 199,
+              "eligible_comments": 148,
+              "matched_comments": 32,
+              "unmatched_comments": 116,
+              "excluded_comments": 51,
+              "failed_comments": 0,
+              "semantic_match_count": 30,
+              "timestamp_match_count": 3,
+              "timestamp_only_match_count": 2,
+              "conflict_count": 0,
+              "accepted_segment_match_count": 63,
+              "is_degraded": false,
+              "video_duration_seconds": null
+            }
+          }
+        }
+      ],
+      "timings_seconds": {
+        "cold": 0.0346,
+        "warm": 0.0312,
+        "include_segments": 0.0355,
+        "verify_currentness_true": 0.0504
+      },
+      "chart_files": [
+        "oX7OduG1YmI_buckets.csv",
+        "oX7OduG1YmI_segments.csv",
+        "oX7OduG1YmI_timeline.json"
+      ]
+    },
+    "RmLj4B4xkfY": {
+      "transcript_file": "RmLj4B4xkfY.txt",
+      "transcript_id": 4,
+      "segment_count": 8,
+      "comment_count": 200,
+      "timeline_mode": "estimated_relative",
+      "bucket_count": 20,
+      "currentness_status_default": "current_unverified",
+      "currentness_status_verified": "current_verified",
+      "parameters_applied": {
+        "bucket_count": 20
+      },
+      "parameters_applied_bucket_seconds_5": {
+        "bucket_count": 20
+      },
+      "buckets_at_bucket_seconds_5": 20,
+      "unlabeled_sentiment_audit": {
+        "comments_without_sentiment_label": 31,
+        "outcome_breakdown": {
+          "excluded": 31
+        },
+        "all_non_accepted": true
+      },
+      "warnings": [
+        "timeline_mode is 'estimated_relative': positions are relative transcript positions, not real times."
+      ],
+      "reasons": [],
+      "totals": {
+        "total_decisions": 200,
+        "aggregated_comments": 74,
+        "not_aggregated": {
+          "unmatched": 93,
+          "excluded": 33
+        },
+        "excluded_breakdown": {
+          "spam": 31,
+          "other": 1,
+          "generic_noise": 1
+        },
+        "unlabeled_sentiment_count": 0,
+        "reply_count": 25,
+        "like_sum": 660,
+        "dropped_no_rank1_match": 0,
+        "dropped_inconsistent_decision": 0,
+        "dropped_unknown_segment_comments": 0,
+        "dropped_unplaceable_comments": 0,
+        "dropped_unplaceable_segments": 0,
+        "run_counters": {
+          "total_comments": 200,
+          "eligible_comments": 167,
+          "matched_comments": 74,
+          "unmatched_comments": 93,
+          "excluded_comments": 33,
+          "failed_comments": 0,
+          "semantic_match_count": 74,
+          "timestamp_match_count": 0,
+          "timestamp_only_match_count": 0,
+          "conflict_count": 0,
+          "accepted_segment_match_count": 121
+        }
+      },
+      "aggregated_sentiment_mix": {
+        "positive": 19,
+        "negative": 35,
+        "neutral": 20,
+        "unlabeled": 0
+      },
+      "run_counters": {
+        "status": "semantic_only_completed",
+        "total_comments": 200,
+        "eligible_comments": 167,
+        "matched_comments": 74,
+        "unmatched_comments": 93,
+        "excluded_comments": 33,
+        "failed_comments": 0,
+        "semantic_match_count": 74,
+        "timestamp_match_count": 0,
+        "timestamp_only_match_count": 0,
+        "conflict_count": 0,
+        "accepted_segment_match_count": 121,
+        "is_degraded": false,
+        "video_duration_seconds": null
+      },
+      "alignment": {
+        "video_id": "RmLj4B4xkfY",
+        "transcript_id": 4,
+        "run_id": 8,
+        "lifecycle_status": "completed",
+        "seconds": 3.943,
+        "stage_order": [
+          "resolving_snapshot",
+          "recovering_stale_runs",
+          "checking_cache",
+          "preparing_embeddings",
+          "matching_comments",
+          "persisting_result",
+          "completed"
+        ],
+        "peak_rss_mb": 838.1,
+        "db_size_bytes": 7791800
+      },
+      "reproducibility": {
+        "comments_in_persisted_run": 200,
+        "comments_in_part_7b_path": 200,
+        "comment_ids_only_in_persisted_run": [],
+        "comment_ids_only_in_part_7b_path": [],
+        "differing_comment_count": 0,
+        "differing_comments": [],
+        "outcome_status_breakdown_persisted": {
+          "unmatched": 93,
+          "matched_semantic": 74,
+          "excluded": 33
+        },
+        "outcome_status_breakdown_part_7b_path": {
+          "unmatched": 93,
+          "matched_semantic": 74,
+          "excluded": 33
+        },
+        "identical": true
+      },
+      "consistency_checks": [
+        {
+          "check": "every_decision_accounted_for_exactly_once",
+          "passed": true,
+          "detail": {
+            "total_decisions": 200,
+            "aggregated": 74,
+            "not_aggregated": {
+              "unmatched": 93,
+              "excluded": 33
+            },
+            "dropped": 0,
+            "sum": 200
+          }
+        },
+        {
+          "check": "bucket_comment_sum_equals_aggregated_comments",
+          "passed": true,
+          "detail": {
+            "bucket_sum": 74,
+            "aggregated": 74
+          }
+        },
+        {
+          "check": "timeline_mode_as_expected",
+          "passed": true,
+          "detail": {
+            "actual": "estimated_relative",
+            "expected": "estimated_relative"
+          }
+        },
+        {
+          "check": "unmasked_bucket_percentages_sum_to_100",
+          "passed": true,
+          "detail": []
+        },
+        {
+          "check": "include_segments_changes_no_aggregate",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "include_segments_actually_returns_segments",
+          "passed": true,
+          "detail": {
+            "n_segments": 8
+          }
+        },
+        {
+          "check": "bucket_count_never_exceeds_max_buckets",
+          "passed": true,
+          "detail": {
+            "default_buckets": 20,
+            "bucket_seconds_5_buckets": 20,
+            "max_buckets": 200
+          }
+        },
+        {
+          "check": "verify_currentness_true_is_current_verified",
+          "passed": true,
+          "detail": {
+            "status": "current_verified",
+            "reasons": []
+          }
+        },
+        {
+          "check": "verify_currentness_false_is_current_unverified",
+          "passed": true,
+          "detail": {
+            "status": "current_unverified"
+          }
+        },
+        {
+          "check": "repeated_request_is_byte_identical",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "totals_reconcile_with_run_counters",
+          "passed": true,
+          "detail": {
+            "response_run_counters": {
+              "total_comments": 200,
+              "eligible_comments": 167,
+              "matched_comments": 74,
+              "unmatched_comments": 93,
+              "excluded_comments": 33,
+              "failed_comments": 0,
+              "semantic_match_count": 74,
+              "timestamp_match_count": 0,
+              "timestamp_only_match_count": 0,
+              "conflict_count": 0,
+              "accepted_segment_match_count": 121
+            },
+            "db_run_counters": {
+              "status": "semantic_only_completed",
+              "total_comments": 200,
+              "eligible_comments": 167,
+              "matched_comments": 74,
+              "unmatched_comments": 93,
+              "excluded_comments": 33,
+              "failed_comments": 0,
+              "semantic_match_count": 74,
+              "timestamp_match_count": 0,
+              "timestamp_only_match_count": 0,
+              "conflict_count": 0,
+              "accepted_segment_match_count": 121,
+              "is_degraded": false,
+              "video_duration_seconds": null
+            }
+          }
+        }
+      ],
+      "timings_seconds": {
+        "cold": 0.0328,
+        "warm": 0.031,
+        "include_segments": 0.0316,
+        "verify_currentness_true": 0.0558
+      },
+      "chart_files": [
+        "RmLj4B4xkfY_buckets.csv",
+        "RmLj4B4xkfY_segments.csv",
+        "RmLj4B4xkfY_timeline.json"
+      ]
+    }
+  },
+  "copy_counts": {
+    "videos": 4,
+    "comments": 801,
+    "comment_analyses": 801,
+    "with_sentiment": 698
+  },
+  "model_load_seconds": 7.784,
+  "disposable_db_bytes": 7791800,
+  "disposable_db_deleted": true,
+  "live_db_after": {
+    "path": "C:\\Users\\ST\\Documents\\GitHub\\PodLens\\podlens.db",
+    "db_sha256": "0f6ae616b68e404e6ae29fca86b6686c0a133d1eebfd9de754c1bddb1b8a65f7",
+    "db_bytes": 802816,
+    "wal_sha256": null,
+    "wal_bytes": null,
+    "shm_sha256": null,
+    "shm_bytes": null
+  }
+}
