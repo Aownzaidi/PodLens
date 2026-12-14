@@ -18,6 +18,8 @@ change therefore breaks a test instead of the UI.
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -113,27 +115,70 @@ def test_frontend_query_parameters_still_exist(openapi_schema, path, method):
     )
 
 
+# Each interpolation the API client uses, mapped to the FastAPI path parameter it
+# fills. There is deliberately no catch-all: an interpolation that is not listed
+# here fails the test rather than being silently collapsed to a wildcard, so a new
+# or renamed one has to be acknowledged.
+INTERPOLATIONS = {
+    "${vid(videoId)}": "{video_id}",
+    "${encodeURIComponent(videoId)}": "{video_id}",
+    "${encodeURIComponent(commentId)}": "{comment_id}",
+    "${encodeURIComponent(runId)}": "{run_id}",
+    "${analysisId}": "{analysis_id}",
+}
+
+
+def api_paths_in(source: str) -> set[str]:
+    """Every `${BASE}/...` template in `source`, as a FastAPI path template."""
+    templates = re.findall(r"\$\{BASE\}(/[^`?\s]*)", source)
+    assert templates, "no API paths found; the regex or the file changed"
+
+    normalized = set()
+    for template in templates:
+        for literal, parameter in INTERPOLATIONS.items():
+            template = template.replace(literal, parameter)
+        leftover = re.findall(r"\$\{[^}]*\}", template)
+        assert not leftover, (
+            f"unmapped interpolation(s) {leftover} in '{template}'; add them to "
+            "INTERPOLATIONS with the path parameter they fill."
+        )
+        normalized.add("/api" + template)
+    return normalized
+
+
 def test_api_js_only_targets_known_paths(api_js_source):
     """Each `${BASE}/...` template literal in api.js maps to a registered route.
 
     Guards against a typo or a stale path surviving in the client, which the
     browser would only reveal as a 404 at runtime.
     """
-    templates = re.findall(r"\$\{BASE\}(/[^`?\s]*)", api_js_source)
-    assert templates, "no API paths found in api.js; the regex or the file changed"
-
-    # Collapse every interpolation on the client side and every path parameter on
-    # the server side to the same placeholder, so the comparison is about path
-    # structure rather than parameter naming.
-    def collapse(path: str) -> str:
-        return re.sub(r"\$\{[^}]*\}", "{}", re.sub(r"\{[^}]*\}", "{}", path))
-
-    normalized = {collapse("/api" + template) for template in templates}
     # /api/history/{video_id} and friends come from Phase 1-2 and are already
     # covered by their own tests; this only asserts nothing is unroutable.
-    known = {collapse(path) for path in app.openapi()["paths"]}
-    unknown = {path for path in normalized if path not in known}
+    known = set(app.openapi()["paths"])
+    unknown = {path for path in api_paths_in(api_js_source) if path not in known}
     assert not unknown, f"api.js targets paths that are not registered: {sorted(unknown)}"
+
+
+@pytest.mark.parametrize(
+    "mistyped",
+    [
+        "`${BASE}/videos/${vid(videoId)}/comment-alignmnt/matches`",  # dropped letter
+        "`${BASE}/videos/${vid(videoId)}/sentiment_timeline`",  # underscore not hyphen
+        "`${BASE}/video/${vid(videoId)}/comment-alignment`",  # singular collection
+        "`${BASE}/videos/${vid(videoId)}/comment-alignment/match`",  # wrong leaf
+    ],
+)
+def test_the_path_check_still_catches_a_mistyped_module_a_path(mistyped):
+    """Proof that the comparison above is not a wildcard match.
+
+    The original version of test_api_js_only_targets_known_paths collapsed both
+    sides' parameters to the same placeholder, which failed on the Phase 1-2
+    `/api/analysis/{analysis_id}/...` routes. Mapping ${analysisId} to its real
+    parameter name fixed that without loosening anything -- each of these
+    one-character Module A typos must still be reported as unregistered.
+    """
+    known = set(app.openapi()["paths"])
+    assert api_paths_in(mistyped) - known, f"{mistyped} was wrongly accepted as a known path"
 
 
 # ---------------------------------------------------------------------------
@@ -319,10 +364,273 @@ def test_timeline_bucket_bounds_are_mode_dependent():
 # ---------------------------------------------------------------------------
 
 
+HTML_SINKS = ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write")
+
+
+def strip_js_comments(source: str) -> str:
+    """Drop // and /* */ comments so a sink *named* in a comment is not a hit.
+
+    Crude but sufficient here: neither file contains a string or regex literal
+    holding "//" or "/*".
+    """
+    source = re.sub(r"/\*.*?\*/", "", source, flags=re.DOTALL)
+    return re.sub(r"^\s*//.*$", "", source, flags=re.MULTILINE)
+
+
 def test_api_client_never_writes_html(api_js_source):
     """The API client only moves data; rendering (and escaping) happens elsewhere."""
-    for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
-        assert sink not in api_js_source, f"api.js must not use {sink}"
+    code = strip_js_comments(api_js_source)
+    for sink in HTML_SINKS:
+        assert sink not in code, f"api.js must not use {sink}"
+
+
+def test_alignment_module_never_writes_html(alignment_js_source):
+    """The alignment view renders untrusted text with textContent only.
+
+    Video titles, transcript filenames, server messages, warnings and error
+    strings all pass through this module.
+    """
+    code = strip_js_comments(alignment_js_source)
+    for sink in HTML_SINKS:
+        assert sink not in code, f"alignment.js must not use {sink}"
+
+
+# ---------------------------------------------------------------------------
+# 4. Alignment view wiring (Stage F2)
+# ---------------------------------------------------------------------------
+
+# Ids alignment.js reads with getElementById. A rename in index.html must break a
+# test rather than silently turn a control into a no-op.
+ALIGNMENT_VIEW_IDS = [
+    "view-alignment",
+    "alignment-empty-state",
+    "alignment-content-wrap",
+    "alignment-video-title",
+    "alignment-video-id",
+    "alignment-transcript-line",
+    "alignment-message",
+    "alignment-error",
+    "alignment-run-btn",
+    "alignment-force-btn",
+    "alignment-cancel-btn",
+    "alignment-refresh-btn",
+    "alignment-progress",
+    "alignment-progress-text",
+    "alignment-progress-stage",
+    "alignment-currentness",
+    "alignment-timeline",
+    "alignment-matches",
+]
+
+
+@pytest.fixture(scope="module")
+def index_html_source() -> str:
+    return (FRONTEND / "index.html").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def alignment_js_source() -> str:
+    return (FRONTEND / "js" / "alignment.js").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("element_id", ALIGNMENT_VIEW_IDS)
+def test_alignment_view_declares_the_ids_the_module_uses(index_html_source, element_id):
+    assert f'id="{element_id}"' in index_html_source, (
+        f"index.html no longer declares #{element_id}, which alignment.js looks up"
+    )
+
+
+def test_alignment_tab_is_registered(index_html_source):
+    assert 'data-view="view-alignment"' in index_html_source
+    assert 'id="tab-nav-alignment"' in index_html_source
+    assert '<script src="js/alignment.js?v=12"></script>' in index_html_source
+
+
+COMMENT_ALIGNMENT_PY = (
+    Path(__file__).resolve().parents[1] / "app" / "api" / "comment_alignment.py"
+)
+
+
+def backend_lifecycle_statuses() -> set[str]:
+    """Every value `lifecycle_status` can carry, derived from the backend itself.
+
+    Deliberately source-derived rather than enum-derived. The job manager writes
+    its states as bare strings -- ``lifecycle_status: str = "queued"``,
+    ``entry.lifecycle_status = "running"``,
+    ``entry.lifecycle_status = "cancellation_requested"`` -- so enumerating
+    AlignmentLifecycleStatus alone misses the three statuses an in-flight run
+    actually reports. A new literal added to the endpoint therefore fails this
+    test until alignment.js handles it.
+    """
+    from app.models.database_models import CommentAlignmentRunStatus
+    from app.services.alignment_orchestration_service import AlignmentLifecycleStatus
+
+    source = COMMENT_ALIGNMENT_PY.read_text(encoding="utf-8")
+    # Quoted literals assigned to a lifecycle_status field or keyword argument.
+    literals = set(
+        re.findall(r'lifecycle_status(?:\s*:\s*str)?\s*=\s*"([a-z_]+)"', source)
+    )
+    assert {"queued", "running", "cancellation_requested"} <= literals, (
+        "the job manager no longer writes its states as bare strings; "
+        f"found {sorted(literals)} -- review how alignment.js maps them"
+    )
+    return (
+        literals
+        # app/api/comment_alignment.py:1256 passes latest_run.status.value through.
+        | {status.value for status in CommentAlignmentRunStatus}
+        # The job manager records orch_result.lifecycle_status.value on completion.
+        | {status.value for status in AlignmentLifecycleStatus}
+    )
+
+
+def test_every_lifecycle_status_has_a_readable_message(alignment_js_source):
+    """No alignment status may reach the user as a bare enum value."""
+    missing = backend_lifecycle_statuses() - _js_object_keys(
+        alignment_js_source, "LIFECYCLE_MESSAGES"
+    )
+    assert not missing, f"alignment.js has no message for status(es) {sorted(missing)}"
+
+
+def test_the_poller_follows_a_job_by_its_id(alignment_js_source):
+    """Polling must ask the job manager about this job, not the DB for the latest run.
+
+    GET /status without a job_id falls through to the persisted status of the
+    latest run, which is why an in-flight job once read as finished. Only load()
+    may omit it, because on entering the view there is no job id yet.
+    """
+    assert "fetchStatus(videoId, activeJobId)" in alignment_js_source
+    assert "jobId ? { jobId } : {}" in alignment_js_source
+
+
+def test_both_concurrent_outcomes_are_handled(alignment_js_source):
+    """Two tabs hitting Align at once produce one of two outcomes; handle both.
+
+    Measured against a copy of the UI fixture:
+      * both requests force_reprocess=true -> one 202, the other 409 carrying the
+        active job's id in its detail string (submit_or_coalesce refuses to
+        coalesce when either side forces);
+      * both requests plain -> two 202s, one with coalesced=true, sharing a job_id.
+    """
+    # 202 + coalesced=true: show the "already in progress" message, and follow the
+    # job_id the response carries (which is the existing job's).
+    assert "accepted.coalesced" in alignment_js_source
+    assert "LIFECYCLE_MESSAGES.busy_conflict" in alignment_js_source
+    assert "activeJobId = accepted.job_id" in alignment_js_source
+
+    # 409: follow the active job. The job id must be cleared first, or the first
+    # poll asks about the previous, already finished job and stops at once.
+    start = alignment_js_source.index("if (err.status === 409)")
+    window = alignment_js_source[start : start + 900]
+    assert "activeJobId = null;" in window
+    assert "startPolling(videoId);" in window
+    assert "409" in _js_object_keys_numeric(alignment_js_source, "HTTP_MESSAGES")
+
+
+def _js_object_keys_numeric(source: str, name: str) -> set[str]:
+    match = re.search(rf"const {re.escape(name)} = \{{(.*?)\n  \}};", source, re.DOTALL)
+    assert match, f"could not find the {name} object literal in alignment.js"
+    return set(re.findall(r"^\s*(\d+):", match.group(1), re.MULTILINE))
+
+
+def test_cancel_is_offered_from_the_process_response(alignment_js_source):
+    """A warm run takes only a few seconds, so Cancel cannot wait for a poll."""
+    start = alignment_js_source.index("const accepted = await PodLensApi.startCommentAlignment")
+    window = alignment_js_source[start : start + 1200]
+    assert "IN_FLIGHT_STATUSES.has(accepted.lifecycle_status)" in window
+    assert "canCancel: true" in window
+
+
+def test_every_execution_stage_has_a_label(alignment_js_source):
+    from app.services.alignment_orchestration_service import AlignmentExecutionStage
+
+    block = _js_object_keys(alignment_js_source, "STAGE_LABELS")
+    missing = {stage.value for stage in AlignmentExecutionStage} - block
+    assert not missing, f"alignment.js has no label for execution stage(s) {sorted(missing)}"
+
+
+# Statuses that mean a run is still going. "queued", "running" and
+# "cancellation_requested" are the job manager's own; "accepted"/"active" are the
+# orchestrator's non-terminal members; "pending" is the persisted status of a run
+# whose worker is still alive (an abandoned one reports "interrupted_pending").
+EXPECTED_IN_FLIGHT = {
+    "queued",
+    "running",
+    "cancellation_requested",
+    "accepted",
+    "active",
+    "pending",
+}
+
+
+def test_the_poller_only_stays_alive_for_in_flight_statuses(alignment_js_source):
+    """Treating a live status as finished is what broke manual steps 6 and 8.
+
+    The view stopped polling on "running" -- the job manager's own state -- so the
+    progress card and Cancel button vanished while the run was still going. The
+    opposite error polls forever behind the user's back. Both directions are
+    checked against the source-derived status list.
+    """
+    declared = _js_set_members(alignment_js_source, "IN_FLIGHT_STATUSES")
+    assert declared == EXPECTED_IN_FLIGHT
+
+    # Nothing finished may be treated as live ...
+    finished = backend_lifecycle_statuses() - EXPECTED_IN_FLIGHT
+    assert not (declared & finished)
+    # ... and every live status the backend can report must be covered.
+    assert EXPECTED_IN_FLIGHT <= backend_lifecycle_statuses() | {"pending"}
+
+
+def _js_object_keys(source: str, name: str) -> set[str]:
+    """Quoted and bare keys of a top-level `const <name> = { ... };` literal."""
+    match = re.search(rf"const {re.escape(name)} = \{{(.*?)\n  \}};", source, re.DOTALL)
+    assert match, f"could not find the {name} object literal in alignment.js"
+    return set(re.findall(r'^\s*"?([a-z_0-9]+)"?:', match.group(1), re.MULTILINE))
+
+
+def _js_set_members(source: str, name: str) -> set[str]:
+    """String members of a top-level `const <name> = new Set([ ... ]);`."""
+    match = re.search(rf"const {re.escape(name)} = new Set\(\[(.*?)\]\);", source, re.DOTALL)
+    assert match, f"could not find the {name} set in alignment.js"
+    return set(re.findall(r'"([^"]+)"', match.group(1)))
+
+
+def test_alignment_module_polls_with_a_single_interval(alignment_js_source):
+    """One interval at a time, and none left behind on leaving the view."""
+    assert alignment_js_source.count("setInterval(") == 1, (
+        "alignment.js must create its poll interval in exactly one place"
+    )
+    # startPolling clears before setting, so two intervals cannot coexist.
+    start = alignment_js_source.index("function startPolling(")
+    assert "stopPolling();" in alignment_js_source[start : start + 400]
+    teardown = alignment_js_source.index("function teardown(")
+    assert "stopPolling();" in alignment_js_source[teardown : teardown + 300]
+
+
+@pytest.mark.parametrize("script", ["api.js", "app.js", "alignment.js"])
+def test_frontend_scripts_parse(script):
+    """Syntax-check the hand-written frontend modules, if node happens to exist.
+
+    There is no build step and no JS test runner in this project, and none is
+    being added: this uses node only when it is already on PATH, and skips
+    otherwise, so the suite never depends on it.
+    """
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not on PATH; no JavaScript syntax check available")
+    result = subprocess.run(
+        [node, "--check", str(FRONTEND / "js" / script)],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, f"{script} does not parse:\n{result.stderr}"
+
+
+def test_app_js_stops_the_poller_when_leaving_the_alignment_view():
+    source = APP_JS.read_text(encoding="utf-8")
+    assert "PodLensAlignment.teardown()" in source
+    assert "PodLensAlignment.onActiveVideoChanged" in source, (
+        "app.js must notify the alignment view when the active video changes"
+    )
 
 
 def test_active_video_bridge_is_exposed():

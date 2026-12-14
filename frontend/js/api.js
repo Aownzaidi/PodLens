@@ -28,7 +28,11 @@ const PodLensApi = (() => {
       } catch (_) {
         // ignore JSON parse failure, keep generic message
       }
-      throw new Error(detail);
+      const error = new Error(detail);
+      // Callers that must distinguish 409 (a run is already active) from 503 (at
+      // capacity) need the code, which the detail string alone does not carry.
+      error.status = response.status;
+      throw error;
     }
     return response.json();
   }

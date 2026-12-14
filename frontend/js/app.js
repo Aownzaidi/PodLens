@@ -34,8 +34,14 @@ const PodLensApp = (() => {
    * callers as a plain string -- it is never written into innerHTML here.
    */
   function setActiveVideo(videoId, title) {
+    const changed = (videoId || null) !== activeVideoId;
     activeVideoId = videoId || null;
     activeVideoTitle = title || null;
+    if (changed && typeof PodLensAlignment !== "undefined") {
+      // The alignment view may be open, or polling a run for the previous video.
+      // It stops, clears and reloads itself.
+      PodLensAlignment.onActiveVideoChanged(activeVideoId);
+    }
   }
 
   function getActiveVideoId() {
@@ -52,6 +58,12 @@ const PodLensApp = (() => {
 
   // View Navigation
   function navigateTo(viewId) {
+    // Leaving the alignment view must stop its poller before anything else, so a
+    // navigation can never leave an interval running in the background.
+    if (viewId !== "view-alignment" && typeof PodLensAlignment !== "undefined") {
+      PodLensAlignment.teardown();
+    }
+
     document.querySelectorAll(".view").forEach((el) => {
       el.hidden = el.id !== viewId;
     });
@@ -74,6 +86,17 @@ const PodLensApp = (() => {
       if (contentWrap) contentWrap.hidden = !hasData;
       if (hasData) {
         PodLensComments.load();
+      }
+    } else if (viewId === "view-alignment") {
+      // Module A is keyed on video_id, so this view needs an active video rather
+      // than an active analysis.
+      const hasData = !!activeVideoId;
+      const emptyBox = document.getElementById("alignment-empty-state");
+      const contentWrap = document.getElementById("alignment-content-wrap");
+      if (emptyBox) emptyBox.hidden = hasData;
+      if (contentWrap) contentWrap.hidden = !hasData;
+      if (hasData) {
+        PodLensAlignment.load();
       }
     } else if (viewId === "view-report") {
       const hasData = !!currentAnalysisId;
@@ -481,6 +504,7 @@ const PodLensApp = (() => {
 
   document.addEventListener("DOMContentLoaded", () => {
     setupEventListeners();
+    if (typeof PodLensAlignment !== "undefined") PodLensAlignment.init();
     setStatusPanel(false);
     setFormError(null);
     loadQuickHistory();

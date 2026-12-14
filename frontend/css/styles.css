@@ -2470,3 +2470,99 @@ main {
     page-break-inside: avoid !important;
   }
 }
+
+/* ===================================================================
+   Module A: Comment Alignment View (Frontend Stage F2)
+   Uses the existing theme custom properties only; adds no overrides to
+   any pre-existing rule.
+   =================================================================== */
+
+.alignment-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border-dim);
+  border-radius: 10px;
+  padding: 1.5rem;
+}
+
+.alignment-target-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  margin-bottom: 1rem;
+  background: var(--bg-pitch);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.alignment-target-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.alignment-target-title {
+  color: var(--text-bright);
+  font-weight: 600;
+  font-size: 0.98rem;
+  overflow-wrap: anywhere;
+}
+
+.alignment-target-id {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.75rem;
+  color: var(--slate);
+  letter-spacing: 0.04em;
+}
+
+.alignment-transcript-line {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.75rem;
+  color: var(--slate);
+  overflow-wrap: anywhere;
+}
+
+.alignment-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.alignment-action-btn {
+  width: auto;
+  margin: 0;
+  padding: 0.6rem 1.4rem;
+}
+
+.alignment-message {
+  padding: 0.7rem 0.9rem;
+  margin-bottom: 0.85rem;
+  border-left: 3px solid var(--cyan);
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.08);
+  color: var(--text-bright);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* Filled by later stages; collapse while empty so they take no space. */
+#alignment-currentness:empty,
+#alignment-timeline:empty,
+#alignment-matches:empty {
+  display: none;
+}
+
+#alignment-currentness {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.78rem;
+  color: var(--slate);
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+}

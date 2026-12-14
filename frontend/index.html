@@ -52,11 +52,14 @@
       <button type="button" class="nav-tab-btn" data-view="view-comments" role="tab" id="tab-nav-comments">
         <span class="nav-tab-num">[03]</span> COMMENTS
       </button>
+      <button type="button" class="nav-tab-btn" data-view="view-alignment" role="tab" id="tab-nav-alignment">
+        <span class="nav-tab-num">[04]</span> ALIGNMENT
+      </button>
       <button type="button" class="nav-tab-btn" data-view="view-report" role="tab" id="tab-nav-report">
-        <span class="nav-tab-num">[04]</span> REPORT
+        <span class="nav-tab-num">[05]</span> REPORT
       </button>
       <button type="button" class="nav-tab-btn" data-view="view-history" role="tab" id="tab-nav-history">
-        <span class="nav-tab-num">[05]</span> HISTORY
+        <span class="nav-tab-num">[06]</span> HISTORY
       </button>
     </div>
   </div>
@@ -372,7 +375,72 @@
   </section>
 
   <!-- ====================================================================
-       PAGE 4: EXECUTIVE REPORT
+       PAGE 4: COMMENT ALIGNMENT + SENTIMENT TIMELINE (Module A, Phase 4 & 5)
+       ==================================================================== -->
+  <section id="view-alignment" class="view" hidden>
+    <div id="alignment-empty-state" class="empty-state-box" hidden>
+      <div class="empty-state-icon">🎯</div>
+      <div class="empty-state-title">No Podcast Selected</div>
+      <p class="empty-state-desc">
+        Comment alignment maps each audience comment to the moment of the episode it
+        talks about. Load an analysis session first.
+      </p>
+      <button type="button" class="cyber-btn-analyze" style="margin: 0 auto;" onclick="PodLensApp.navigateTo('view-target')">
+        START ANALYSIS
+      </button>
+    </div>
+
+    <div id="alignment-content-wrap" class="alignment-panel">
+      <div class="section-tag">COMMENT ALIGNMENT</div>
+
+      <!-- Active target: title and video id are filled via textContent only. -->
+      <div class="alignment-target-strip">
+        <div class="alignment-target-main">
+          <span id="alignment-video-title" class="alignment-target-title"></span>
+          <span id="alignment-video-id" class="alignment-target-id"></span>
+        </div>
+        <div id="alignment-transcript-line" class="alignment-transcript-line"></div>
+      </div>
+
+      <div id="alignment-message" class="alignment-message" role="status" hidden></div>
+      <div id="alignment-error" class="error-banner" role="alert" hidden></div>
+
+      <!-- Trigger / cancel controls -->
+      <div class="alignment-action-row">
+        <button type="button" id="alignment-run-btn" class="cyber-btn-analyze alignment-action-btn" disabled>
+          ALIGN COMMENTS
+        </button>
+        <button type="button" id="alignment-force-btn" class="cyber-btn-secondary" disabled>
+          Force re-align
+        </button>
+        <button type="button" id="alignment-cancel-btn" class="cyber-btn-del" hidden>
+          Cancel
+        </button>
+        <button type="button" id="alignment-refresh-btn" class="cyber-btn-secondary">
+          Refresh
+        </button>
+      </div>
+
+      <!-- Live progress. Same visual language as the Target page status card. -->
+      <div id="alignment-progress" class="status-card" hidden>
+        <div class="status-header">
+          <div class="cyber-spinner" aria-hidden="true"></div>
+          <div>
+            <p id="alignment-progress-text" class="status-text"></p>
+            <p id="alignment-progress-stage" class="status-warnings"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Filled by later stages; kept here so ids are stable. -->
+      <div id="alignment-currentness"></div>
+      <div id="alignment-timeline"></div>
+      <div id="alignment-matches"></div>
+    </div>
+  </section>
+
+  <!-- ====================================================================
+       PAGE 5: EXECUTIVE REPORT
        ==================================================================== -->
   <section id="view-report" class="view" hidden>
     <div id="report-empty-state" class="empty-state-box" hidden>
@@ -410,7 +478,7 @@
   </section>
 
   <!-- ====================================================================
-       PAGE 5: ARCHIVE & HISTORY
+       PAGE 6: ARCHIVE & HISTORY
        ==================================================================== -->
   <section id="view-history" class="view" hidden>
     <div class="history-container">
@@ -433,6 +501,7 @@
 <script src="js/dashboard.js?v=12"></script>
 <script src="js/comments.js?v=12"></script>
 <script src="js/report.js?v=12"></script>
+<script src="js/alignment.js?v=12"></script>
 <script src="js/app.js?v=12"></script>
 </body>
 </html>
