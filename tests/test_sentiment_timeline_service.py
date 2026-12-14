@@ -45,6 +45,7 @@ from app.services.sentiment_timeline_service import (
     TimelineDecisionRow,
     TimelineMode,
     TimelineRunMeta,
+    apply_estimated_bucket_clamp,
     apply_timestamp_bucket_cap,
     build_segment_aggregates,
     build_timeline,
@@ -1112,3 +1113,78 @@ def test_build_timeline_applies_the_cap_end_to_end():
     assert timeline.parameters.applied["requested_bucket_seconds"] == 5.0
     assert timeline.parameters.applied["bucket_seconds"] == 720.0
     assert any("widened" in w for w in timeline.warnings)
+
+
+# ---------------------------------------------------------------------------
+# Estimated-mode bucket clamp (Stage 5)
+# ---------------------------------------------------------------------------
+
+
+def test_estimated_bucket_count_is_clamped_to_the_placeable_segment_count():
+    params = resolve_bucket_parameters(
+        mode=TimelineMode.ESTIMATED_RELATIVE, bucket_count=20, max_buckets=200
+    )
+    clamped = apply_estimated_bucket_clamp(params, placeable_segment_count=8)
+    assert clamped.applied["bucket_count"] == 8
+    assert clamped.applied["requested_bucket_count"] == 20
+    assert any("structurally empty" in w for w in clamped.warnings)
+
+
+def test_estimated_bucket_clamp_leaves_a_fitting_count_untouched():
+    params = resolve_bucket_parameters(
+        mode=TimelineMode.ESTIMATED_RELATIVE, bucket_count=8, max_buckets=200
+    )
+    assert apply_estimated_bucket_clamp(params, placeable_segment_count=8) is params
+    assert apply_estimated_bucket_clamp(params, placeable_segment_count=99) is params
+
+
+def test_estimated_bucket_clamp_is_a_no_op_in_timestamp_mode():
+    """Timestamp mode keeps empty buckets: an empty minute is real information."""
+    params = resolve_bucket_parameters(
+        mode=TimelineMode.TIMESTAMP, bucket_seconds=60.0, max_buckets=200
+    )
+    assert apply_estimated_bucket_clamp(params, placeable_segment_count=1) is params
+
+
+def test_estimated_bucket_clamp_is_a_no_op_without_placeable_segments():
+    params = resolve_bucket_parameters(
+        mode=TimelineMode.ESTIMATED_RELATIVE, bucket_count=20, max_buckets=200
+    )
+    assert apply_estimated_bucket_clamp(params, placeable_segment_count=0) is params
+
+
+def test_eight_segment_estimated_timeline_has_no_structurally_empty_bucket():
+    """The RmLj4B4xkfY shape: 8 segments, default bucket_count=20."""
+    segments = _untimed_segments(8)
+    rows = [_row(i + 1, segment_id=100 + i) for i in range(8)]
+    timeline = build_timeline(
+        rows=rows,
+        segments=segments,
+        timestamp_available=False,
+        run=TimelineRunMeta(run_id=1, run_status="semantic_only_completed"),
+        bucket_count=20,
+        min_sample=1,
+    )
+    assert len(timeline.buckets) == 8
+    assert timeline.parameters.applied["requested_bucket_count"] == 20
+    assert any("structurally empty" in w for w in timeline.warnings)
+    # Every bucket now holds at least one segment, so an empty bucket could only mean
+    # "no comments landed here", never "no transcript segment exists here".
+    assert all(b.segment_ids for b in timeline.buckets)
+    assert sum(b.n_comments for b in timeline.buckets) == 8
+
+
+def test_estimated_clamp_does_not_lose_any_comment():
+    segments = _untimed_segments(3)
+    rows = [_row(1, segment_id=100), _row(2, segment_id=101), _row(3, segment_id=102)]
+    timeline = build_timeline(
+        rows=rows,
+        segments=segments,
+        timestamp_available=False,
+        run=TimelineRunMeta(run_id=1),
+        bucket_count=50,
+        min_sample=1,
+    )
+    assert len(timeline.buckets) == 3
+    assert sum(b.n_comments for b in timeline.buckets) == 3
+    assert timeline.totals.aggregated_comments == 3

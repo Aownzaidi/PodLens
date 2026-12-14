@@ -353,6 +353,13 @@ def get_sentiment_timeline(
       bucket_seconds)``. When that exceeds ``sentiment_timeline_max_buckets`` the
       width is widened to the smallest one that fits, and both the applied width and
       the requested one appear in ``parameters.applied``.
+    * In ``estimated_relative`` mode ``bucket_count`` is clamped to the number of
+      placeable transcript segments, because no segment midpoint can land in a bucket
+      beyond that -- asking for 20 buckets over an 8-segment transcript would leave 12
+      **structurally empty** buckets that a chart would read as "no comments" rather
+      than "no transcript segment". ``requested_bucket_count`` records the original.
+      ``timestamp`` mode is not clamped: there an empty bucket means "no comments in
+      this stretch of the episode", which is real information.
     * ``verify_currentness`` defaults to the configured value (off). When off, the
       response reports ``current_unverified`` rather than ``current_verified``,
       because stale source data cannot be detected without the check. Neither

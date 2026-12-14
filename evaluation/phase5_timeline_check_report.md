@@ -1,6 +1,6 @@
 # Phase 5 Stage 4 — Sentiment Timeline Consistency & Performance Check
 
-_Generated: 2026-12-14T11:34:49.302983+00:00_
+_Generated: 2026-12-14T11:48:07.503405+00:00_
 
 ## 0. This is NOT an accuracy evaluation
 
@@ -21,7 +21,7 @@ _Generated: 2026-12-14T11:34:49.302983+00:00_
 - RAM: 15.6 GB
 - OS: Windows-11-10.0.26300-SP0
 - Python 3.14.7, torch 2.14.1+cpu (6 threads), numpy 2.5.4
-- Embedding model load: 7.784 s (excluded from all timings below)
+- Embedding model load: 7.843 s (excluded from all timings below)
 
 ## 3. Per-video timeline summary
 
@@ -30,7 +30,7 @@ _Generated: 2026-12-14T11:34:49.302983+00:00_
 | `RR2bORcvzKs` | RR2bORcvzKs.txt | estimated_relative | 206 | 20 | 197 | 52 | 145 | 0 |
 | `rKpltaOMFdc` | rKpltaOMFdc.txt | estimated_relative | 109 | 20 | 205 | 38 | 167 | 0 |
 | `oX7OduG1YmI` | oX7OduG1YmI.srt | timestamp | 99 | 47 | 199 | 32 | 167 | 0 |
-| `RmLj4B4xkfY` | RmLj4B4xkfY.txt | estimated_relative | 8 | 20 | 200 | 74 | 126 | 0 |
+| `RmLj4B4xkfY` | RmLj4B4xkfY.txt | estimated_relative | 8 | 8 | 200 | 74 | 126 | 0 |
 
 `Not aggregated` is excluded + unmatched + any other non-accepted outcome; `Dropped` is the four diagnostic counters combined (no rank-1 match, inconsistent decision, unknown segment, unplaceable). Every column sums to `Decisions` — checked per video in §4.
 
@@ -55,9 +55,41 @@ These are classifier outputs with no gold reference — counts only, not an accu
 
 - `RmLj4B4xkfY`: 31 unlabeled → `{'excluded': 31}` (all non-accepted)
 
+### 3.2 Stage 5 change: the estimated-mode bucket clamp
+
+The first run of this check (before Stage 5) exposed a presentation defect rather than a correctness one. `RmLj4B4xkfY` has 8 transcript segments, but the default `bucket_count` is 20, and in estimated mode a bucket only ever receives a segment whose **midpoint** falls inside it. With 8 midpoints spread over 20 buckets, 12 buckets could never receive a segment at all — yet they were serialised with `n_comments: 0`, which a chart reads as *"no comments here"* when the truth is *"no transcript segment here"*. Two different facts rendered identically.
+
+Stage 5 clamps `bucket_count` in estimated mode to the number of placeable segments, records the original as `requested_bucket_count`, and warns. `timestamp` mode is deliberately **not** clamped: there an empty bucket means "no comments in this stretch of the episode", which is real information. The effect in this run:
+
+| Video | Mode | Requested buckets | Applied buckets | Buckets with no segment |
+| --- | --- | --- | --- | --- |
+| `RR2bORcvzKs` | estimated_relative | 20 | 20 | 0 |
+| `rKpltaOMFdc` | estimated_relative | 20 | 20 | 0 |
+| `oX7OduG1YmI` | timestamp | n/a (width-based) | 60s width | 0 |
+| `RmLj4B4xkfY` | estimated_relative | 20 | 8 | 1 |
+
+Timestamp mode legitimately retains buckets with no segment, so `oX7OduG1YmI` is expected to be non-zero in the last column.
+
+#### The clamp reduces the problem but does not eliminate it
+
+On `RmLj4B4xkfY` the clamp takes structurally empty buckets from **12 of 20 down to 1 of 8** — a real improvement, but **not zero**, and the report says so rather than claiming a clean result. Clamping to the segment count is necessary but not sufficient, because segment midpoints are **unevenly spaced** on the cumulative-text-length progress axis while buckets are equal width. Two midpoints can share one bucket and leave a neighbour with none. The measured positions on this transcript:
+
+| Segment | Progress span | Midpoint | Bucket (width 12.5%) |
+| --- | --- | --- | --- |
+| 0 | 0.00–13.62% | 6.81% | 0 |
+| 1 | 13.62–27.35% | 20.49% | 1 |
+| 2 | 27.35–41.22% | 34.29% | 2 |
+| 3 | 41.22–55.03% | 48.13% | 3 |
+| 4 | 55.03–68.88% | 61.96% | 4 |
+| 5 | 68.88–82.66% | 75.77% | 6 |
+| 6 | 82.66–96.53% | 89.60% | 7 |
+| 7 | 96.53–100.00% | 98.27% | 7 |
+
+Segments 6 and 7 both land in bucket 7 (midpoints 89.60% and 98.27%), so bucket 5 (62.5–75%) receives nothing. Eliminating the residual entirely would require abandoning equal-width buckets for equal-segment-count (quantile) buckets, which changes what a bucket *means*: it would no longer be a fixed slice of episode progress, and bucket widths would vary within one chart. That is a design change beyond this stage's approved scope and is **not** made here. The residual is listed as limitation 7.
+
 ## 4. Consistency checks
 
-**44/44 checks passed — PASS.**
+**48/48 checks passed — PASS.**
 
 ### `RR2bORcvzKs`
 
@@ -72,6 +104,7 @@ These are classifier outputs with no gold reference — counts only, not an accu
 | `bucket_count_never_exceeds_max_buckets` | PASS |
 | `verify_currentness_true_is_current_verified` | PASS |
 | `verify_currentness_false_is_current_unverified` | PASS |
+| `estimated_bucket_count_never_exceeds_placeable_segments` | PASS |
 | `repeated_request_is_byte_identical` | PASS |
 | `totals_reconcile_with_run_counters` | PASS |
 
@@ -88,6 +121,7 @@ These are classifier outputs with no gold reference — counts only, not an accu
 | `bucket_count_never_exceeds_max_buckets` | PASS |
 | `verify_currentness_true_is_current_verified` | PASS |
 | `verify_currentness_false_is_current_unverified` | PASS |
+| `estimated_bucket_count_never_exceeds_placeable_segments` | PASS |
 | `repeated_request_is_byte_identical` | PASS |
 | `totals_reconcile_with_run_counters` | PASS |
 
@@ -104,6 +138,7 @@ These are classifier outputs with no gold reference — counts only, not an accu
 | `bucket_count_never_exceeds_max_buckets` | PASS |
 | `verify_currentness_true_is_current_verified` | PASS |
 | `verify_currentness_false_is_current_unverified` | PASS |
+| `timestamp_mode_exempt_from_the_estimated_bucket_clamp` | PASS |
 | `repeated_request_is_byte_identical` | PASS |
 | `totals_reconcile_with_run_counters` | PASS |
 
@@ -120,6 +155,7 @@ These are classifier outputs with no gold reference — counts only, not an accu
 | `bucket_count_never_exceeds_max_buckets` | PASS |
 | `verify_currentness_true_is_current_verified` | PASS |
 | `verify_currentness_false_is_current_unverified` | PASS |
+| `estimated_bucket_count_never_exceeds_placeable_segments` | PASS |
 | `repeated_request_is_byte_identical` | PASS |
 | `totals_reconcile_with_run_counters` | PASS |
 
@@ -133,7 +169,7 @@ These are classifier outputs with no gold reference — counts only, not an accu
 
 - `oX7OduG1YmI` (timestamp): **widening fired** — requested 5.0s, applied 14.08s, 200 buckets (cap 200).
 
-- `RmLj4B4xkfY` (estimated_relative): `bucket_seconds` ignored by mode; applied `{'bucket_count': 20}` — the cap was never approached, so this row is not evidence about widening.
+- `RmLj4B4xkfY` (estimated_relative): `bucket_seconds` ignored by mode; applied `{'bucket_count': 8, 'requested_bucket_count': 20}` — the cap was never approached, so this row is not evidence about widening.
 
 
 So the timestamp-mode bucket cap is exercised by **1 of 4** videos here, for the same reason as limitation 3: only one evaluation transcript has real timestamps. The unit tests in `tests/test_sentiment_timeline_service.py` cover the widening arithmetic directly, including the floating-point edge where `end/cap` rounds to `cap + 1` buckets.
@@ -142,10 +178,10 @@ So the timestamp-mode bucket cap is exercised by **1 of 4** videos here, for the
 
 | Video | Comments | Segments | Cold (s) | Warm (s) | verify=true (s) | include_segments (s) |
 | --- | --- | --- | --- | --- | --- | --- |
-| `RR2bORcvzKs` | 197 | 206 | 0.0847 | 0.0356 | 0.0562 | 0.0384 |
-| `rKpltaOMFdc` | 205 | 109 | 0.0309 | 0.0337 | 0.0499 | 0.0333 |
-| `oX7OduG1YmI` | 199 | 99 | 0.0346 | 0.0312 | 0.0504 | 0.0355 |
-| `RmLj4B4xkfY` | 200 | 8 | 0.0328 | 0.031 | 0.0558 | 0.0316 |
+| `RR2bORcvzKs` | 197 | 206 | 0.0841 | 0.036 | 0.0633 | 0.0393 |
+| `rKpltaOMFdc` | 205 | 109 | 0.0362 | 0.0363 | 0.0573 | 0.038 |
+| `oX7OduG1YmI` | 199 | 99 | 0.0348 | 0.0357 | 0.0526 | 0.0367 |
+| `RmLj4B4xkfY` | 200 | 8 | 0.0342 | 0.0399 | 0.0636 | 0.0369 |
 
 `verify_currentness=true` is the only O(comments) work on the read path: it re-prepares every comment and recomputes the source and compatibility fingerprints. The gap between the `warm` and `verify=true` columns is the cost of that guarantee. Neither path loads embedding-model weights.
 
@@ -153,10 +189,10 @@ So the timestamp-mode bucket cap is exercised by **1 of 4** videos here, for the
 
 | Video | Alignment (s) | Peak RSS (MB) | Run status |
 | --- | --- | --- | --- |
-| `RR2bORcvzKs` | 4.412 | 799.1 | semantic_only_completed |
-| `rKpltaOMFdc` | 2.915 | 731.9 | semantic_only_completed |
-| `oX7OduG1YmI` | 3.271 | 767.4 | completed |
-| `RmLj4B4xkfY` | 3.943 | 838.1 | semantic_only_completed |
+| `RR2bORcvzKs` | 5.748 | 822.0 | semantic_only_completed |
+| `rKpltaOMFdc` | 3.553 | 730.5 | semantic_only_completed |
+| `oX7OduG1YmI` | 3.42 | 793.8 | completed |
+| `RmLj4B4xkfY` | 4.201 | 857.0 | semantic_only_completed |
 
 The three TXT transcripts finish as `semantic_only_completed`, not `completed`: with no segment timestamps the explicit-timestamp matching leg has nothing to work with, so the run is semantically complete but not timestamp-ready. That is a clean run status (`_SUPPORTED_CLEAN_RUN_STATUSES` includes it), which is why all four timelines are served. It is distinct from `timestamp_only_completed`, the degraded case where *semantic* matching was unavailable — none of these runs hit it, so no "semantic matching was unavailable" warning appears in any response.
 
@@ -191,7 +227,7 @@ The three TXT transcripts finish as `semantic_only_completed`, not `completed`: 
 - Full before SHA-256: `0f6ae616b68e404e6ae29fca86b6686c0a133d1eebfd9de754c1bddb1b8a65f7`
 - Full after SHA-256: `0f6ae616b68e404e6ae29fca86b6686c0a133d1eebfd9de754c1bddb1b8a65f7`
 - Opened read-only as `file:...?mode=ro`; the copy step issues no writes.
-- Disposable database: `C:\Users\ST\AppData\Local\Temp\podlens_phase5_m_s0k346\phase5_timeline.db` (7791800 bytes at end of run), deleted.
+- Disposable database: `C:\Users\ST\AppData\Local\Temp\podlens_phase5_to8tulzo\phase5_timeline.db` (7791800 bytes at end of run), deleted.
 
 - Read-only subset copied: {'videos': 4, 'comments': 801, 'comment_analyses': 801, 'with_sentiment': 698}
 
@@ -214,12 +250,13 @@ Written under `evaluation/phase5_timeline_data/`. Charts are produced outside th
 4. **Estimated mode is an ordering, not a clock.** A 0–100% progress position assumes a roughly constant speech rate across the episode. It is labelled `estimated_relative` in every response and must never be presented as time.
 5. **Alignment quality is inherited.** A timeline can only be as good as the Phase 4 matches under it; Part 7B's precision/recall numbers are the relevant quality evidence, and they are modest.
 6. **Timings exclude model load** and were taken with the embedding model already resident; a cold process pays the load cost once.
-7. **A coarse transcript makes a sparse timeline.** `RmLj4B4xkfY` has 8 segments but the default `bucket_count` is 20, so most buckets are empty and a wide segment's entire comment set lands in the single bucket containing that segment's midpoint — correct per the documented floor rule, but visually misleading. For charting, `bucket_count` should not exceed the segment count; the endpoint does not enforce that, and this report does not propose changing it.
-8. **Spam removal, not sentiment coverage, is why `unlabeled` is 0.** See §3.1: every NULL-sentiment comment is excluded before aggregation. A corpus where non-spam comments lacked sentiment would populate the `unlabeled` column, and that path is covered only by unit tests here.
+7. **Structurally empty buckets are reduced, not eliminated.** The Stage 5 clamp takes `RmLj4B4xkfY` from 12 structurally empty buckets of 20 down to 1 of 8, but equal-width buckets over unevenly spaced segment midpoints cannot reach zero — see §3.2. A chart of an 8-segment transcript can therefore still show one bucket that reads as "no comments" when it means "no segment". Quantile bucketing would fix it at the cost of equal-width progress slices; that trade-off is not taken here.
+8. **A coarse transcript still gives a coarse timeline.** With 8 segments each bucket covers roughly an eighth of the episode. Low segment resolution is inherent to the transcript and no bucketing choice can recover detail that is not there: a comment matched to a 13%-wide segment is localised to 13% of the episode, no better.
+9. **Spam removal, not sentiment coverage, is why `unlabeled` is 0.** See §3.1: every NULL-sentiment comment is excluded before aggregation. A corpus where non-spam comments lacked sentiment would populate the `unlabeled` column, and that path is covered only by unit tests here.
 
 ## 10. Status
 
-- Consistency checks: **44/44 passed** (PASS).
+- Consistency checks: **48/48 passed** (PASS).
 - Reproducibility vs the Part 7B matching path: 4/4 videos identical per comment.
 - `podlens.db` unchanged: yes.
 - No production defaults, embedding model, schema or `podlens.db` rows changed. No packages installed. No network calls. No commit or push.

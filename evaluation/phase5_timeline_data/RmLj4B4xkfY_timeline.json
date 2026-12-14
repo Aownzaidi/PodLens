@@ -18,44 +18,19 @@
   "parameters": {
     "mode": "estimated_relative",
     "applied": {
-      "bucket_count": 20
+      "bucket_count": 8,
+      "requested_bucket_count": 20
     },
     "ignored": {},
-    "warnings": []
+    "warnings": [
+      "bucket_count=20 exceeds the 8 placeable transcript segment(s); clamped to 8 so no bucket is structurally empty."
+    ]
   },
   "buckets": [
     {
       "bucket_index": 0,
       "bucket_start": 0.0,
-      "bucket_end": 0.05,
-      "segment_ids": [],
-      "n_comments": 0,
-      "counts": {
-        "positive": 0,
-        "negative": 0,
-        "neutral": 0,
-        "unlabeled": 0,
-        "n_scored": 0,
-        "n_total": 0
-      },
-      "metrics": {
-        "low_sample": true,
-        "percent_positive": null,
-        "percent_negative": null,
-        "percent_neutral": null,
-        "net_sentiment": null,
-        "mean_sentiment_confidence": null
-      },
-      "source_breakdown": {},
-      "reply_count": 0,
-      "like_sum": 0,
-      "approx_start_seconds": null,
-      "approx_end_seconds": null
-    },
-    {
-      "bucket_index": 1,
-      "bucket_start": 0.05,
-      "bucket_end": 0.1,
+      "bucket_end": 0.125,
       "segment_ids": [
         415
       ],
@@ -85,64 +60,8 @@
       "approx_end_seconds": null
     },
     {
-      "bucket_index": 2,
-      "bucket_start": 0.1,
-      "bucket_end": 0.15000000000000002,
-      "segment_ids": [],
-      "n_comments": 0,
-      "counts": {
-        "positive": 0,
-        "negative": 0,
-        "neutral": 0,
-        "unlabeled": 0,
-        "n_scored": 0,
-        "n_total": 0
-      },
-      "metrics": {
-        "low_sample": true,
-        "percent_positive": null,
-        "percent_negative": null,
-        "percent_neutral": null,
-        "net_sentiment": null,
-        "mean_sentiment_confidence": null
-      },
-      "source_breakdown": {},
-      "reply_count": 0,
-      "like_sum": 0,
-      "approx_start_seconds": null,
-      "approx_end_seconds": null
-    },
-    {
-      "bucket_index": 3,
-      "bucket_start": 0.15000000000000002,
-      "bucket_end": 0.2,
-      "segment_ids": [],
-      "n_comments": 0,
-      "counts": {
-        "positive": 0,
-        "negative": 0,
-        "neutral": 0,
-        "unlabeled": 0,
-        "n_scored": 0,
-        "n_total": 0
-      },
-      "metrics": {
-        "low_sample": true,
-        "percent_positive": null,
-        "percent_negative": null,
-        "percent_neutral": null,
-        "net_sentiment": null,
-        "mean_sentiment_confidence": null
-      },
-      "source_breakdown": {},
-      "reply_count": 0,
-      "like_sum": 0,
-      "approx_start_seconds": null,
-      "approx_end_seconds": null
-    },
-    {
-      "bucket_index": 4,
-      "bucket_start": 0.2,
+      "bucket_index": 1,
+      "bucket_start": 0.125,
       "bucket_end": 0.25,
       "segment_ids": [
         416
@@ -173,37 +92,9 @@
       "approx_end_seconds": null
     },
     {
-      "bucket_index": 5,
+      "bucket_index": 2,
       "bucket_start": 0.25,
-      "bucket_end": 0.30000000000000004,
-      "segment_ids": [],
-      "n_comments": 0,
-      "counts": {
-        "positive": 0,
-        "negative": 0,
-        "neutral": 0,
-        "unlabeled": 0,
-        "n_scored": 0,
-        "n_total": 0
-      },
-      "metrics": {
-        "low_sample": true,
-        "percent_positive": null,
-        "percent_negative": null,
-        "percent_neutral": null,
-        "net_sentiment": null,
-        "mean_sentiment_confidence": null
-      },
-      "source_breakdown": {},
-      "reply_count": 0,
-      "like_sum": 0,
-      "approx_start_seconds": null,
-      "approx_end_seconds": null
-    },
-    {
-      "bucket_index": 6,
-      "bucket_start": 0.30000000000000004,
-      "bucket_end": 0.35000000000000003,
+      "bucket_end": 0.375,
       "segment_ids": [
         417
       ],
@@ -233,64 +124,8 @@
       "approx_end_seconds": null
     },
     {
-      "bucket_index": 7,
-      "bucket_start": 0.35000000000000003,
-      "bucket_end": 0.4,
-      "segment_ids": [],
-      "n_comments": 0,
-      "counts": {
-        "positive": 0,
-        "negative": 0,
-        "neutral": 0,
-        "unlabeled": 0,
-        "n_scored": 0,
-        "n_total": 0
-      },
-      "metrics": {
-        "low_sample": true,
-        "percent_positive": null,
-        "percent_negative": null,
-        "percent_neutral": null,
-        "net_sentiment": null,
-        "mean_sentiment_confidence": null
-      },
-      "source_breakdown": {},
-      "reply_count": 0,
-      "like_sum": 0,
-      "approx_start_seconds": null,
-      "approx_end_seconds": null
-    },
-    {
-      "bucket_index": 8,
-      "bucket_start": 0.4,
-      "bucket_end": 0.45,
-      "segment_ids": [],
-      "n_comments": 0,
-      "counts": {
-        "positive": 0,
-        "negative": 0,
-        "neutral": 0,
-        "unlabeled": 0,
-        "n_scored": 0,
-        "n_total": 0
-      },
-      "metrics": {
-        "low_sample": true,
-        "percent_positive": null,
-        "percent_negative": null,
-        "percent_neutral": null,
-        "net_sentiment": null,
-        "mean_sentiment_confidence": null
-      },
-      "source_breakdown": {},
-      "reply_count": 0,
-      "like_sum": 0,
-      "approx_start_seconds": null,
-      "approx_end_seconds": null
-    },
-    {
-      "bucket_index": 9,
-      "bucket_start": 0.45,
+      "bucket_index": 3,
+      "bucket_start": 0.375,
       "bucket_end": 0.5,
       "segment_ids": [
         418
@@ -321,65 +156,9 @@
       "approx_end_seconds": null
     },
     {
-      "bucket_index": 10,
+      "bucket_index": 4,
       "bucket_start": 0.5,
-      "bucket_end": 0.55,
-      "segment_ids": [],
-      "n_comments": 0,
-      "counts": {
-        "positive": 0,
-        "negative": 0,
-        "neutral": 0,
-        "unlabeled": 0,
-        "n_scored": 0,
-        "n_total": 0
-      },
-      "metrics": {
-        "low_sample": true,
-        "percent_positive": null,
-        "percent_negative": null,
-        "percent_neutral": null,
-        "net_sentiment": null,
-        "mean_sentiment_confidence": null
-      },
-      "source_breakdown": {},
-      "reply_count": 0,
-      "like_sum": 0,
-      "approx_start_seconds": null,
-      "approx_end_seconds": null
-    },
-    {
-      "bucket_index": 11,
-      "bucket_start": 0.55,
-      "bucket_end": 0.6000000000000001,
-      "segment_ids": [],
-      "n_comments": 0,
-      "counts": {
-        "positive": 0,
-        "negative": 0,
-        "neutral": 0,
-        "unlabeled": 0,
-        "n_scored": 0,
-        "n_total": 0
-      },
-      "metrics": {
-        "low_sample": true,
-        "percent_positive": null,
-        "percent_negative": null,
-        "percent_neutral": null,
-        "net_sentiment": null,
-        "mean_sentiment_confidence": null
-      },
-      "source_breakdown": {},
-      "reply_count": 0,
-      "like_sum": 0,
-      "approx_start_seconds": null,
-      "approx_end_seconds": null
-    },
-    {
-      "bucket_index": 12,
-      "bucket_start": 0.6000000000000001,
-      "bucket_end": 0.65,
+      "bucket_end": 0.625,
       "segment_ids": [
         419
       ],
@@ -409,36 +188,8 @@
       "approx_end_seconds": null
     },
     {
-      "bucket_index": 13,
-      "bucket_start": 0.65,
-      "bucket_end": 0.7000000000000001,
-      "segment_ids": [],
-      "n_comments": 0,
-      "counts": {
-        "positive": 0,
-        "negative": 0,
-        "neutral": 0,
-        "unlabeled": 0,
-        "n_scored": 0,
-        "n_total": 0
-      },
-      "metrics": {
-        "low_sample": true,
-        "percent_positive": null,
-        "percent_negative": null,
-        "percent_neutral": null,
-        "net_sentiment": null,
-        "mean_sentiment_confidence": null
-      },
-      "source_breakdown": {},
-      "reply_count": 0,
-      "like_sum": 0,
-      "approx_start_seconds": null,
-      "approx_end_seconds": null
-    },
-    {
-      "bucket_index": 14,
-      "bucket_start": 0.7000000000000001,
+      "bucket_index": 5,
+      "bucket_start": 0.625,
       "bucket_end": 0.75,
       "segment_ids": [],
       "n_comments": 0,
@@ -465,9 +216,9 @@
       "approx_end_seconds": null
     },
     {
-      "bucket_index": 15,
+      "bucket_index": 6,
       "bucket_start": 0.75,
-      "bucket_end": 0.8,
+      "bucket_end": 0.875,
       "segment_ids": [
         420
       ],
@@ -497,96 +248,11 @@
       "approx_end_seconds": null
     },
     {
-      "bucket_index": 16,
-      "bucket_start": 0.8,
-      "bucket_end": 0.8500000000000001,
-      "segment_ids": [],
-      "n_comments": 0,
-      "counts": {
-        "positive": 0,
-        "negative": 0,
-        "neutral": 0,
-        "unlabeled": 0,
-        "n_scored": 0,
-        "n_total": 0
-      },
-      "metrics": {
-        "low_sample": true,
-        "percent_positive": null,
-        "percent_negative": null,
-        "percent_neutral": null,
-        "net_sentiment": null,
-        "mean_sentiment_confidence": null
-      },
-      "source_breakdown": {},
-      "reply_count": 0,
-      "like_sum": 0,
-      "approx_start_seconds": null,
-      "approx_end_seconds": null
-    },
-    {
-      "bucket_index": 17,
-      "bucket_start": 0.8500000000000001,
-      "bucket_end": 0.9,
-      "segment_ids": [
-        421
-      ],
-      "n_comments": 0,
-      "counts": {
-        "positive": 0,
-        "negative": 0,
-        "neutral": 0,
-        "unlabeled": 0,
-        "n_scored": 0,
-        "n_total": 0
-      },
-      "metrics": {
-        "low_sample": true,
-        "percent_positive": null,
-        "percent_negative": null,
-        "percent_neutral": null,
-        "net_sentiment": null,
-        "mean_sentiment_confidence": null
-      },
-      "source_breakdown": {},
-      "reply_count": 0,
-      "like_sum": 0,
-      "approx_start_seconds": null,
-      "approx_end_seconds": null
-    },
-    {
-      "bucket_index": 18,
-      "bucket_start": 0.9,
-      "bucket_end": 0.9500000000000001,
-      "segment_ids": [],
-      "n_comments": 0,
-      "counts": {
-        "positive": 0,
-        "negative": 0,
-        "neutral": 0,
-        "unlabeled": 0,
-        "n_scored": 0,
-        "n_total": 0
-      },
-      "metrics": {
-        "low_sample": true,
-        "percent_positive": null,
-        "percent_negative": null,
-        "percent_neutral": null,
-        "net_sentiment": null,
-        "mean_sentiment_confidence": null
-      },
-      "source_breakdown": {},
-      "reply_count": 0,
-      "like_sum": 0,
-      "approx_start_seconds": null,
-      "approx_end_seconds": null
-    },
-    {
-      "bucket_index": 19,
-      "bucket_start": 0.9500000000000001,
+      "bucket_index": 7,
+      "bucket_start": 0.875,
       "bucket_end": 1.0,
       "segment_ids": [
+        421,
         422
       ],
       "n_comments": 0,
@@ -917,6 +583,7 @@
     "embedding_model_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
   },
   "warnings": [
+    "bucket_count=20 exceeds the 8 placeable transcript segment(s); clamped to 8 so no bucket is structurally empty.",
     "timeline_mode is 'estimated_relative': positions are relative transcript positions, not real times."
   ],
   "reasons": []

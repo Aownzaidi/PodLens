@@ -578,7 +578,9 @@ def test_segments_are_omitted_unless_include_segments_is_requested(tl_env):
 
 def test_estimated_mode_for_untimestamped_transcript(tl_env):
     client, SF, _holder, _e = tl_env
-    _seed(SF, timestamped=False, video_duration_seconds=None)
+    # 6 segments so the requested bucket_count=4 is not clamped to the segment count:
+    # this test is about mode resolution, not about the clamp.
+    _seed(SF, timestamped=False, n_segments=6, video_duration_seconds=None)
     resp = client.get(_ENDPOINT, params={"bucket_count": 4})
     assert resp.status_code == 200, resp.text
     body = resp.json()
@@ -883,7 +885,9 @@ def test_bucket_count_is_ignored_in_timestamp_mode_with_a_warning(tl_env):
 
 def test_bucket_seconds_is_ignored_in_estimated_mode_with_a_warning(tl_env):
     client, SF, _holder, _e = tl_env
-    _seed(SF, timestamped=False, video_duration_seconds=None)
+    # 6 segments so bucket_count=5 survives the segment-count clamp: this test is about
+    # the ignored-parameter echo, not about the clamp.
+    _seed(SF, timestamped=False, n_segments=6, video_duration_seconds=None)
     body = client.get(_ENDPOINT, params={"bucket_seconds": 30, "bucket_count": 5}).json()
     assert body["timeline_mode"] == "estimated_relative"
     assert body["parameters"]["applied"]["bucket_count"] == 5
@@ -1115,3 +1119,58 @@ def test_out_of_bounds_phase5_settings_fail_at_startup(override):
     assert next(iter(override)) in str(exc.value)
 
 
+
+
+# ---------------------------------------------------------------------------
+# Estimated-mode bucket clamp (Stage 5)
+# ---------------------------------------------------------------------------
+
+
+def test_eight_segment_estimated_timeline_is_clamped_to_eight_buckets(tl_env):
+    """The RmLj4B4xkfY shape: more default buckets than segments."""
+    client, SF, holder, _e = tl_env
+    _seed(SF, timestamped=False, n_segments=8, video_duration_seconds=None)
+    default_count = holder["settings"].sentiment_timeline_default_bucket_count
+    assert default_count > 8, "this test needs the default to exceed the segment count"
+
+    body = client.get(_ENDPOINT, params={"min_sample": 1}).json()
+    assert body["timeline_mode"] == "estimated_relative"
+    assert len(body["buckets"]) == 8
+    assert body["parameters"]["applied"]["bucket_count"] == 8
+    assert body["parameters"]["applied"]["requested_bucket_count"] == default_count
+    assert any("structurally empty" in w for w in body["parameters"]["warnings"])
+    # No bucket is structurally empty any more: each one owns at least one segment.
+    assert all(b["segment_ids"] for b in body["buckets"])
+
+
+def test_explicit_bucket_count_above_the_segment_count_is_also_clamped(tl_env):
+    client, SF, _holder, _e = tl_env
+    _seed(SF, timestamped=False, n_segments=3, video_duration_seconds=None)
+    body = client.get(_ENDPOINT, params={"bucket_count": 50, "min_sample": 1}).json()
+    assert len(body["buckets"]) == 3
+    assert body["parameters"]["applied"]["requested_bucket_count"] == 50
+    assert sum(b["n_comments"] for b in body["buckets"]) == body["totals"][
+        "aggregated_comments"
+    ]
+
+
+def test_bucket_count_within_the_segment_count_is_applied_verbatim(tl_env):
+    client, SF, _holder, _e = tl_env
+    _seed(SF, timestamped=False, n_segments=8, video_duration_seconds=None)
+    body = client.get(_ENDPOINT, params={"bucket_count": 4, "min_sample": 1}).json()
+    assert len(body["buckets"]) == 4
+    assert body["parameters"]["applied"]["bucket_count"] == 4
+    assert "requested_bucket_count" not in body["parameters"]["applied"]
+
+
+def test_timestamp_mode_keeps_buckets_with_no_segment(tl_env):
+    """Timestamp mode is unchanged by the clamp: an empty minute is real information."""
+    client, SF, _holder, _e = tl_env
+    # Three 10 s segments on a 180 s episode: with 60 s buckets, buckets 1 and 2 hold
+    # no segment at all and must still be present.
+    _seed(SF, n_segments=3, segment_seconds=10.0, video_duration_seconds=180.0)
+    body = client.get(_ENDPOINT, params={"bucket_seconds": 60, "min_sample": 1}).json()
+    assert body["timeline_mode"] == "timestamp"
+    assert len(body["buckets"]) == 3
+    assert any(not b["segment_ids"] for b in body["buckets"])
+    assert "requested_bucket_count" not in body["parameters"]["applied"]

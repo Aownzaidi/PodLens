@@ -140,7 +140,10 @@ class Settings(BaseSettings):
     force_cpu: bool = False
 
     # App
-    app_host: str = "0.0.0.0"
+    # Loopback by default: PodLens has no authentication layer, so binding 0.0.0.0 would
+    # expose every endpoint to the reachable network. Override with APP_HOST when a
+    # deployment genuinely needs a non-loopback bind.
+    app_host: str = "127.0.0.1"
     app_port: int = 8000
     log_level: str = "INFO"
 

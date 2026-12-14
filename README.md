@@ -131,7 +131,7 @@ Then open `http://127.0.0.1:8000` in a browser. The database file
 (`podlens.db`) is created automatically on first run.
 
 > **Deployment & Safety Notes**
-> - **Prefer `--host 127.0.0.1`:** Binding to loopback keeps the app reachable only from this machine. Binding to `0.0.0.0` exposes all unauthenticated endpoints (including transcript/comment operations and server API usage) to other devices on the reachable network.
+> - **Prefer `--host 127.0.0.1`:** Binding to loopback keeps the app reachable only from this machine. Binding to `0.0.0.0` exposes all unauthenticated endpoints (including transcript/comment operations and server API usage) to other devices on the reachable network. The `APP_HOST` setting defaults to `127.0.0.1` for this reason; set `APP_HOST` explicitly if a deployment genuinely needs a non-loopback bind, and add authentication first. Note that the Uvicorn command line above sets the bind directly — `APP_HOST` is the configured default for any launcher that reads it.
 > - **Public deployment:** Any exposure beyond localhost requires external authentication, authorization, TLS/network security, rate limiting, and abuse protection.
 > - **Single-process only:** Run a single Uvicorn process (`--workers > 1` is unsupported because in-process transcript locking and background job coordination live in memory). Request coalescing and cancellation are in-process guarantees and do not hold across workers.
 > - **Resource footprint (measured):** With the embedding model loaded the process holds **≈0.75–0.85 GB** resident; model load costs **≈10 s** once per process (≈28 s on a cold file cache). Embedding runs **CPU-only** (`torch 2.14.1+cpu`) and is 69–94 % of comment-alignment wall-clock time. See `evaluation/part_7c_benchmark_report.md`.
@@ -362,3 +362,175 @@ Base prefix: `/api/videos/{video_id}/comment-alignment` (`video_id` must be an 1
   "error_message": null
 }
 ```
+
+---
+
+### Module A Phase 5: Audience Sentiment Timeline API
+
+> **No sentiment accuracy claim is made anywhere in this section.** PodLens has no
+> sentiment gold labels: the per-comment sentiment aggregated into these timelines comes
+> from the Phase 1–2 classifier and has never been human-verified against a reference.
+> Everything verified about Phase 5 is *internal consistency* (every comment accounted
+> for exactly once, well-formed percentages, capped buckets, deterministic responses) and
+> *performance*. A timeline is also only as good as the Phase 4 matches beneath it — see
+> `evaluation/part_7b_consolidated_report.md` for the alignment quality evidence, which is
+> modest.
+
+**What it does.** `GET /api/videos/{video_id}/sentiment-timeline` shows *where in an
+episode* the audience reacted and how. It is computed **on read** from the persisted
+Phase 4 alignment results plus the existing Phase 1–2 sentiment labels: no new tables, no
+writes, and no embedding-model load on any code path. Each comment is counted **once**,
+at its rank-1 (top) matched segment; only accepted matches are aggregated, and every
+non-aggregated comment is reported separately so nothing disappears silently.
+
+#### Two modes — and one of them is not time
+
+| `timeline_mode` | When | Bucket axis | Bucket parameter |
+| --- | --- | --- | --- |
+| `timestamp` | The transcript has real segment timestamps (e.g. SRT captions) | **Seconds**, starting at 0 | `bucket_seconds` |
+| `estimated_relative` | The transcript has no timestamps (e.g. an uploaded `.txt`) | **0–100% episode progress**, never time | `bucket_count` |
+
+`estimated_relative` positions come from each segment's cumulative share of the
+transcript's text, on the principle that speech rate is roughly constant. They are an
+**ordering, not a clock**, are labelled as such in every response, and must never be
+presented or charted as seconds. A comment is placed in the bucket containing its top-1
+segment's **midpoint**; a midpoint exactly on a boundary belongs to the later bucket
+(assignment is `floor`), so a segment never shifts between renders.
+
+#### Query parameters
+
+| Parameter | Type | Bounds | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `transcript_id` | int | ≥ 1 | auto-resolved | Must belong to the video, else `422` |
+| `bucket_seconds` | float | 5–1800 | `SENTIMENT_TIMELINE_DEFAULT_BUCKET_SECONDS` (60) | Applied in `timestamp` mode |
+| `bucket_count` | int | 1–200 | `SENTIMENT_TIMELINE_DEFAULT_BUCKET_COUNT` (20) | Applied in `estimated_relative` mode |
+| `min_sample` | int | 1–100 | `SENTIMENT_TIMELINE_MIN_SAMPLE` (3) | Low-sample masking threshold |
+| `position_basis` | str | `cumulative_text_length` \| `segment_index` | `cumulative_text_length` | How estimated positions are derived |
+| `verify_currentness` | bool | — | `SENTIMENT_TIMELINE_VERIFY_CURRENTNESS_DEFAULT` (false) | See below |
+| `include_segments` | bool | — | `false` | Per-segment detail is opt-in |
+
+Lower bounds are not arbitrary: below 5 s a bucket is narrower than a typical transcript
+segment, so every bucket would hold at most one segment; above 30 minutes a timeline is a
+single bar. `bucket_count`'s ceiling matches the shipped `SENTIMENT_TIMELINE_MAX_BUCKETS`
+default, so a value inside the bound can still be reduced further when that setting is
+lowered.
+
+**Passing the parameter that does not match the mode is not an error.** Both are accepted,
+the matching one is applied, and the other is echoed under `parameters.ignored` with a
+warning — a client does not have to know the mode in advance. That tolerance is about
+*relevance*, not *validity*: an out-of-range value of the ignored parameter is still
+rejected with `422`.
+
+**Two automatic corrections**, both recorded in `parameters.applied` so a response never
+implies a value that was not used:
+
+- *Timestamp mode* — the bucket count is `ceil(timeline_end_seconds / bucket_seconds)`.
+  When that exceeds `SENTIMENT_TIMELINE_MAX_BUCKETS` (200), the width is widened to the
+  smallest one that fits and `requested_bucket_seconds` records the original.
+  `bucket_seconds=5` on a 2-hour episode becomes 14.08 s, not 1,440 buckets.
+- *Estimated mode* — `bucket_count` is clamped to the number of placeable segments, with
+  `requested_bucket_count` recording the original. Asking for 20 buckets over an
+  8-segment transcript would otherwise leave buckets that **no segment midpoint can ever
+  reach**, which a chart reads as "no comments here" when it means "no transcript segment
+  here". Timestamp mode is deliberately *not* clamped: there an empty bucket means "no
+  comments in this stretch of the episode", which is real information.
+
+#### Currentness statuses
+
+The timeline is served from the latest clean Phase 4 run. `currentness_status` says how
+much that can be trusted, with `currentness_reasons` giving the evidence:
+
+| Status | Meaning |
+| --- | --- |
+| `current_verified` | Verification ran **and passed**: source comments, spam states, segments, topics and model revision all still match the run. |
+| `current_unverified` | `verify_currentness=false`, so staleness **could not be detected**. Returned with the reason `source_currentness_not_verified`. |
+| `stale` | The run no longer matches the current source data, or a newer failed/degraded attempt supersedes it. |
+| `processing` | An alignment job or a transient `PENDING` attempt is active for this transcript. |
+| `unavailable` | No alignment run exists at all. |
+| `compatibility_unverified` | The immutable embedding-model revision could not be resolved without loading weights. |
+
+Two rules worth stating plainly:
+
+- **`current_verified` is only ever returned when verification actually ran and passed.**
+  Without the check the endpoint cannot see stale source data, so it says
+  `current_unverified` instead of implying currency it has not established.
+- **A `processing` or `stale` timeline is still served.** `timeline_available` is `true`
+  whenever a clean run exists — a stale timeline is the best available answer and the
+  status says so. It is `false` only when there is no clean run, and then `buckets` and
+  `segments` are both empty rather than zero-filled, because zero-filled buckets would
+  read as "no comments" rather than "not analysed".
+
+`verify_currentness=true` is the only `O(comments)` work on the read path and costs
+roughly 17–22 ms per video at this corpus size. **Neither setting loads model weights**;
+the revision is resolved with `allow_model_load=False`.
+
+#### Low-sample masking
+
+Sentiment percentages are statistically meaningless on two or three comments, so any
+bucket or segment with fewer than `min_sample` comments is marked `low_sample: true` and
+its `percent_*`, `net_sentiment` and `mean_sentiment_confidence` are `null`. **Raw counts
+are never masked** — the response always says how many comments are there.
+
+Masking is presentational only. Each segment carries an internal *unmasked* confidence
+pool that is merged into its bucket, so three masked two-comment segments in one bucket
+produce a bucket mean over all six comments rather than `null`. The raw pool is never
+serialised.
+
+#### Response shape
+
+`buckets` (the render unit) and, with `include_segments=true`, `segments` (the unit
+buckets are derived from). Both carry `counts` (`positive` / `negative` / `neutral` /
+`unlabeled` / `n_scored` / `n_total`), `metrics` (`low_sample`, percentages,
+`net_sentiment` ∈ [-1, 1], `mean_sentiment_confidence`), `source_breakdown`
+(semantic vs explicit-timestamp), `reply_count` and `like_sum`. Replies count exactly like
+top-level comments; likes are reported as an unweighted `like_sum` and never used to
+weight sentiment.
+
+`totals` is a full accounting of every decision row in the run:
+`aggregated_comments`, `not_aggregated` (by outcome), `excluded_breakdown` (spam / gated /
+generic noise / other) and four diagnostics — `dropped_no_rank1_match`,
+`dropped_inconsistent_decision`, `dropped_unknown_segment_comments`,
+`dropped_unplaceable_comments`. These sum to `total_decisions`, which is asserted per
+video in the Stage 4 check.
+
+**Example request:**
+```
+GET /api/videos/dQw4w9WgXcQ/sentiment-timeline?bucket_seconds=60&include_segments=true
+```
+
+#### Configuration
+
+```env
+SENTIMENT_TIMELINE_MIN_SAMPLE=3
+SENTIMENT_TIMELINE_DEFAULT_BUCKET_SECONDS=60.0
+SENTIMENT_TIMELINE_DEFAULT_BUCKET_COUNT=20
+SENTIMENT_TIMELINE_MAX_BUCKETS=200
+SENTIMENT_TIMELINE_VERIFY_CURRENTNESS_DEFAULT=false
+```
+
+All five are bounds-validated at startup, and **none of them enters the alignment
+compatibility fingerprint**: changing a Phase 5 setting re-renders already-persisted Phase
+4 results and never invalidates a cached alignment run. A regression test pins that.
+
+#### Verified behaviour (Stage 4 check)
+
+`evaluation/run_phase5_timeline_check.py` runs the endpoint over the four evaluation
+transcripts on a disposable database, with Phase 4 aligned at the shipped defaults (0.38,
+gate OFF). Full results in `evaluation/phase5_timeline_check_report.md`; chart-ready
+CSV/JSON per video in `evaluation/phase5_timeline_data/`.
+
+- **48/48 consistency checks passed** across the four videos (12 each).
+- **4/4 videos reproduce the Part 7B matching path exactly, per comment** — all 801
+  comments agree on outcome status, `is_matched` and rank-1 segment.
+- Endpoint latency **33–82 ms** warm per video (197–205 comments, 8–206 segments);
+  `verify_currentness=true` adds ~17–22 ms.
+- One transcript is `timestamp` mode (`oX7OduG1YmI`, SRT); the other three are
+  `estimated_relative`, so the timestamp bucketing path is exercised by one real
+  transcript and by unit tests.
+- `podlens.db` is opened read-only and verified byte-identical before and after.
+
+Known residual, stated rather than hidden: on the 8-segment transcript the estimated-mode
+clamp reduces structurally empty buckets from 12 of 20 to **1 of 8**, not to zero. Equal-
+width buckets over unevenly spaced segment midpoints cannot reach zero; eliminating it
+would require quantile bucketing, which would give up fixed-width progress slices. That
+trade-off has not been taken. See §3.2 and limitation 7 of the Stage 4 report.

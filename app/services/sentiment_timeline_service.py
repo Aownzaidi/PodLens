@@ -823,6 +823,48 @@ def resolve_bucket_parameters(
     )
 
 
+def apply_estimated_bucket_clamp(
+    parameters: AppliedBucketParameters,
+    *,
+    placeable_segment_count: int,
+) -> AppliedBucketParameters:
+    """Clamp ``bucket_count`` to the number of placeable segments.
+
+    In ``ESTIMATED_RELATIVE`` mode each segment is placed by its midpoint on the 0-1
+    progress axis, so at most ``placeable_segment_count`` buckets can ever receive a
+    segment. Asking for more produces **structurally empty** buckets: a chart then reads
+    "no comments here" where the truth is "no transcript segment here". An 8-segment
+    transcript at the default ``bucket_count=20`` leaves 12 such buckets.
+
+    Clamping down is safe -- it only merges neighbouring progress ranges -- and the
+    requested value is recorded in ``applied`` so the response never implies it was used.
+    ``TIMESTAMP`` mode is deliberately untouched: there the axis is real time, so an
+    empty bucket genuinely means "no comments in this minute", which is information.
+    """
+    if parameters.mode is not TimelineMode.ESTIMATED_RELATIVE:
+        return parameters
+    placeable = int(placeable_segment_count)
+    if placeable < 1:
+        return parameters
+    requested = int(parameters.applied.get("bucket_count", 0))
+    if requested <= placeable:
+        return parameters
+
+    applied = dict(parameters.applied)
+    applied["bucket_count"] = placeable
+    applied["requested_bucket_count"] = requested
+    return AppliedBucketParameters(
+        mode=parameters.mode,
+        applied=applied,
+        ignored=dict(parameters.ignored),
+        warnings=parameters.warnings
+        + (
+            f"bucket_count={requested} exceeds the {placeable} placeable transcript "
+            f"segment(s); clamped to {placeable} so no bucket is structurally empty.",
+        ),
+    )
+
+
 def apply_timestamp_bucket_cap(
     parameters: AppliedBucketParameters,
     *,
@@ -1093,10 +1135,17 @@ def build_timeline(
         if mode is TimelineMode.TIMESTAMP
         else None
     )
-    # The timestamp-mode bucket count depends on the time axis, so the cap can only be
-    # applied once end_seconds is known.
+    # Both corrections depend on something only known after aggregation: the timestamp
+    # cap on the resolved time axis, the estimated clamp on how many segments can
+    # actually be placed. Each is a no-op in the other mode.
     parameters = apply_timestamp_bucket_cap(
         parameters, timeline_end_seconds=end_seconds, max_buckets=max_buckets
+    )
+    parameters = apply_estimated_bucket_clamp(
+        parameters,
+        placeable_segment_count=sum(
+            1 for s in aggregation.segments if s.is_placeable
+        ),
     )
     buckets = bucket_aggregates(
         aggregation.segments,

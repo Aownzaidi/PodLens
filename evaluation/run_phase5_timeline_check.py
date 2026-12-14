@@ -626,6 +626,28 @@ def consistency_checks(
         {"status": body["currentness_status"]},
     )
 
+    # Stage 5 clamp. The guarantee the clamp actually provides is that the estimated-mode
+    # bucket count never exceeds the number of placeable segments. It does NOT guarantee
+    # zero structurally empty buckets, because segment midpoints are unevenly spaced on
+    # the progress axis -- two can share a bucket and leave another with none. That
+    # residual is measured and reported in §3.2 rather than asserted here, because a
+    # check must test an implemented property, not a hoped-for one.
+    if body["timeline_mode"] == "estimated_relative":
+        placeable = sum(
+            1 for s in body_with_segments["segments"] if s["is_placeable"]
+        )
+        _check(
+            "estimated_bucket_count_never_exceeds_placeable_segments",
+            len(body["buckets"]) <= placeable,
+            {"buckets": len(body["buckets"]), "placeable_segments": placeable},
+        )
+    else:
+        _check(
+            "timestamp_mode_exempt_from_the_estimated_bucket_clamp",
+            "requested_bucket_count" not in body["parameters"]["applied"],
+            {"applied": body["parameters"]["applied"]},
+        )
+
     _check("repeated_request_is_byte_identical", body_repeat == body, "")
 
     _check(
@@ -903,6 +925,73 @@ def write_report(result: dict) -> None:
             f"({'all non-accepted' if a['all_non_accepted'] else '**some accepted**'})\n"
         )
 
+    md.append("### 3.2 Stage 5 change: the estimated-mode bucket clamp\n")
+    md.append(
+        "The first run of this check (before Stage 5) exposed a presentation defect "
+        "rather than a correctness one. `RmLj4B4xkfY` has 8 transcript segments, but the "
+        "default `bucket_count` is 20, and in estimated mode a bucket only ever receives "
+        "a segment whose **midpoint** falls inside it. With 8 midpoints spread over 20 "
+        "buckets, 12 buckets could never receive a segment at all — yet they were "
+        "serialised with `n_comments: 0`, which a chart reads as *\"no comments here\"* "
+        "when the truth is *\"no transcript segment here\"*. Two different facts rendered "
+        "identically.\n"
+    )
+    md.append(
+        "Stage 5 clamps `bucket_count` in estimated mode to the number of placeable "
+        "segments, records the original as `requested_bucket_count`, and warns. "
+        "`timestamp` mode is deliberately **not** clamped: there an empty bucket means "
+        "\"no comments in this stretch of the episode\", which is real information. The "
+        "effect in this run:\n"
+    )
+    md.append(
+        "| Video | Mode | Requested buckets | Applied buckets | Buckets with no segment |\n"
+        "| --- | --- | --- | --- | --- |"
+    )
+    for vid in VIDEO_ORDER:
+        v = per_video[vid]
+        applied = v["parameters_applied"]
+        if v["timeline_mode"] == "estimated_relative":
+            requested = applied.get("requested_bucket_count", applied["bucket_count"])
+            applied_desc = str(applied["bucket_count"])
+        else:
+            requested = "n/a (width-based)"
+            applied_desc = f"{applied['bucket_seconds']:g}s width"
+        md.append(
+            f"| `{vid}` | {v['timeline_mode']} | {requested} | {applied_desc} | "
+            f"{v['buckets_with_no_segment']} |"
+        )
+    md.append(
+        "\nTimestamp mode legitimately retains buckets with no segment, so `oX7OduG1YmI` "
+        "is expected to be non-zero in the last column.\n"
+    )
+    md.append("#### The clamp reduces the problem but does not eliminate it\n")
+    md.append(
+        "On `RmLj4B4xkfY` the clamp takes structurally empty buckets from **12 of 20 "
+        f"down to {per_video['RmLj4B4xkfY']['buckets_with_no_segment']} of 8** — a real "
+        "improvement, but **not zero**, and the report says so rather than claiming a "
+        "clean result. Clamping to the segment count is necessary but not sufficient, "
+        "because segment midpoints are **unevenly spaced** on the cumulative-text-length "
+        "progress axis while buckets are equal width. Two midpoints can share one bucket "
+        "and leave a neighbour with none. The measured positions on this transcript:\n"
+    )
+    md.append(
+        "| Segment | Progress span | Midpoint | Bucket (width 12.5%) |\n| --- | --- | --- | --- |"
+    )
+    for seg in per_video["RmLj4B4xkfY"]["segment_positions"]:
+        md.append(
+            f"| {seg['segment_index']} | {seg['start_pct']:.2f}–{seg['end_pct']:.2f}% | "
+            f"{seg['mid_pct']:.2f}% | {seg['bucket_index']} |"
+        )
+    md.append(
+        "\nSegments 6 and 7 both land in bucket 7 (midpoints 89.60% and 98.27%), so "
+        "bucket 5 (62.5–75%) receives nothing. Eliminating the residual entirely would "
+        "require abandoning equal-width buckets for equal-segment-count (quantile) "
+        "buckets, which changes what a bucket *means*: it would no longer be a fixed "
+        "slice of episode progress, and bucket widths would vary within one chart. That "
+        "is a design change beyond this stage's approved scope and is **not** made here. "
+        "The residual is listed as limitation 7.\n"
+    )
+
     md.append("## 4. Consistency checks\n")
     md.append(f"**{n_pass}/{len(all_checks)} checks passed — {overall}.**\n")
     for vid in VIDEO_ORDER:
@@ -1097,14 +1186,19 @@ def write_report(result: dict) -> None:
         "quality evidence, and they are modest.\n"
         "6. **Timings exclude model load** and were taken with the embedding model already "
         "resident; a cold process pays the load cost once.\n"
-        "7. **A coarse transcript makes a sparse timeline.** `RmLj4B4xkfY` has 8 segments "
-        "but the default `bucket_count` is 20, so most buckets are empty and a wide "
-        "segment's entire comment set lands in the single bucket containing that "
-        "segment's midpoint — correct per the documented floor rule, but visually "
-        "misleading. For charting, `bucket_count` should not exceed the segment count; "
-        "the endpoint does not enforce that, and this report does not propose changing "
-        "it.\n"
-        "8. **Spam removal, not sentiment coverage, is why `unlabeled` is 0.** See §3.1: "
+        "7. **Structurally empty buckets are reduced, not eliminated.** The Stage 5 clamp "
+        "takes `RmLj4B4xkfY` from 12 structurally empty buckets of 20 down to "
+        f"{per_video['RmLj4B4xkfY']['buckets_with_no_segment']} of 8, but equal-width "
+        "buckets over unevenly spaced segment midpoints cannot reach zero — see §3.2. A "
+        "chart of an 8-segment transcript can therefore still show one bucket that reads "
+        "as \"no comments\" when it means \"no segment\". Quantile bucketing would fix it "
+        "at the cost of equal-width progress slices; that trade-off is not taken here.\n"
+        "8. **A coarse transcript still gives a coarse timeline.** With 8 segments each "
+        "bucket covers roughly an eighth of the episode. Low segment resolution is "
+        "inherent to the transcript and no bucketing choice can recover detail that is "
+        "not there: a comment matched to a 13%-wide segment is localised to 13% of the "
+        "episode, no better.\n"
+        "9. **Spam removal, not sentiment coverage, is why `unlabeled` is 0.** See §3.1: "
         "every NULL-sentiment comment is excluded before aggregation. A corpus where "
         "non-spam comments lacked sentiment would populate the `unlabeled` column, and "
         "that path is covered only by unit tests here.\n"
@@ -1279,6 +1373,36 @@ def main() -> None:
                         "applied"
                     ],
                     "buckets_at_bucket_seconds_5": len(body_small["buckets"]),
+                    "buckets_with_no_segment": sum(
+                        1 for b in body_warm["buckets"] if not b["segment_ids"]
+                    ),
+                    # Only useful for a transcript coarse enough to inspect by eye; kept
+                    # for every video so the report's §3.2 table is never hand-written.
+                    "segment_positions": (
+                        [
+                            {
+                                "segment_index": s["segment_index"],
+                                "start_pct": s["position_rel_start"] * 100.0,
+                                "end_pct": s["position_rel_end"] * 100.0,
+                                "mid_pct": (
+                                    s["position_rel_start"] + s["position_rel_end"]
+                                )
+                                / 2.0
+                                * 100.0,
+                                "bucket_index": next(
+                                    (
+                                        b["bucket_index"]
+                                        for b in body_warm["buckets"]
+                                        if s["segment_id"] in b["segment_ids"]
+                                    ),
+                                    None,
+                                ),
+                            }
+                            for s in body_seg["segments"]
+                        ]
+                        if len(body_seg["segments"]) <= 20
+                        else []
+                    ),
                     "unlabeled_sentiment_audit": unlabeled_sentiment_audit(
                         SessionFactory,
                         run_id=alignment_by_video[video_id]["run_id"],

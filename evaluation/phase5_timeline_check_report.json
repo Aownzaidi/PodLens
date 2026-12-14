@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-14T11:34:49.302983+00:00",
+  "generated_at": "2026-12-14T11:48:07.503405+00:00",
   "machine_environment": {
     "cpu": "Intel(R) Core(TM) i7-10850H CPU @ 2.70GHz",
     "cpu_logical_cores": 12,
@@ -20,7 +20,7 @@
     "shm_sha256": null,
     "shm_bytes": null
   },
-  "disposable_db_path": "C:\\Users\\ST\\AppData\\Local\\Temp\\podlens_phase5_m_s0k346\\phase5_timeline.db",
+  "disposable_db_path": "C:\\Users\\ST\\AppData\\Local\\Temp\\podlens_phase5_to8tulzo\\phase5_timeline.db",
   "configuration": {
     "alignment_min_similarity": 0.38,
     "alignment_relevance_gate_enabled": false,
@@ -48,6 +48,8 @@
         "bucket_count": 20
       },
       "buckets_at_bucket_seconds_5": 20,
+      "buckets_with_no_segment": 0,
+      "segment_positions": [],
       "unlabeled_sentiment_audit": {
         "comments_without_sentiment_label": 47,
         "outcome_breakdown": {
@@ -120,7 +122,7 @@
         "transcript_id": 1,
         "run_id": 2,
         "lifecycle_status": "completed",
-        "seconds": 4.412,
+        "seconds": 5.748,
         "stage_order": [
           "resolving_snapshot",
           "recovering_stale_runs",
@@ -130,7 +132,7 @@
           "persisting_result",
           "completed"
         ],
-        "peak_rss_mb": 799.1,
+        "peak_rss_mb": 822.0,
         "db_size_bytes": 2574816
       },
       "reproducibility": {
@@ -225,6 +227,14 @@
           }
         },
         {
+          "check": "estimated_bucket_count_never_exceeds_placeable_segments",
+          "passed": true,
+          "detail": {
+            "buckets": 20,
+            "placeable_segments": 206
+          }
+        },
+        {
           "check": "repeated_request_is_byte_identical",
           "passed": true,
           "detail": ""
@@ -266,10 +276,10 @@
         }
       ],
       "timings_seconds": {
-        "cold": 0.0847,
-        "warm": 0.0356,
-        "include_segments": 0.0384,
-        "verify_currentness_true": 0.0562
+        "cold": 0.0841,
+        "warm": 0.036,
+        "include_segments": 0.0393,
+        "verify_currentness_true": 0.0633
       },
       "chart_files": [
         "RR2bORcvzKs_buckets.csv",
@@ -293,6 +303,8 @@
         "bucket_count": 20
       },
       "buckets_at_bucket_seconds_5": 20,
+      "buckets_with_no_segment": 0,
+      "segment_positions": [],
       "unlabeled_sentiment_audit": {
         "comments_without_sentiment_label": 19,
         "outcome_breakdown": {
@@ -365,7 +377,7 @@
         "transcript_id": 2,
         "run_id": 4,
         "lifecycle_status": "completed",
-        "seconds": 2.915,
+        "seconds": 3.553,
         "stage_order": [
           "resolving_snapshot",
           "recovering_stale_runs",
@@ -375,7 +387,7 @@
           "persisting_result",
           "completed"
         ],
-        "peak_rss_mb": 731.9,
+        "peak_rss_mb": 730.5,
         "db_size_bytes": 3279336
       },
       "reproducibility": {
@@ -470,6 +482,14 @@
           }
         },
         {
+          "check": "estimated_bucket_count_never_exceeds_placeable_segments",
+          "passed": true,
+          "detail": {
+            "buckets": 20,
+            "placeable_segments": 109
+          }
+        },
+        {
           "check": "repeated_request_is_byte_identical",
           "passed": true,
           "detail": ""
@@ -511,10 +531,10 @@
         }
       ],
       "timings_seconds": {
-        "cold": 0.0309,
-        "warm": 0.0337,
-        "include_segments": 0.0333,
-        "verify_currentness_true": 0.0499
+        "cold": 0.0362,
+        "warm": 0.0363,
+        "include_segments": 0.038,
+        "verify_currentness_true": 0.0573
       },
       "chart_files": [
         "rKpltaOMFdc_buckets.csv",
@@ -539,6 +559,8 @@
         "requested_bucket_seconds": 5.0
       },
       "buckets_at_bucket_seconds_5": 200,
+      "buckets_with_no_segment": 0,
+      "segment_positions": [],
       "unlabeled_sentiment_audit": {
         "comments_without_sentiment_label": 6,
         "outcome_breakdown": {
@@ -609,7 +631,7 @@
         "transcript_id": 3,
         "run_id": 6,
         "lifecycle_status": "completed",
-        "seconds": 3.271,
+        "seconds": 3.42,
         "stage_order": [
           "resolving_snapshot",
           "recovering_stale_runs",
@@ -619,7 +641,7 @@
           "persisting_result",
           "completed"
         ],
-        "peak_rss_mb": 767.4,
+        "peak_rss_mb": 793.8,
         "db_size_bytes": 3963256
       },
       "reproducibility": {
@@ -718,6 +740,15 @@
           }
         },
         {
+          "check": "timestamp_mode_exempt_from_the_estimated_bucket_clamp",
+          "passed": true,
+          "detail": {
+            "applied": {
+              "bucket_seconds": 60.0
+            }
+          }
+        },
+        {
           "check": "repeated_request_is_byte_identical",
           "passed": true,
           "detail": ""
@@ -759,10 +790,10 @@
         }
       ],
       "timings_seconds": {
-        "cold": 0.0346,
-        "warm": 0.0312,
-        "include_segments": 0.0355,
-        "verify_currentness_true": 0.0504
+        "cold": 0.0348,
+        "warm": 0.0357,
+        "include_segments": 0.0367,
+        "verify_currentness_true": 0.0526
       },
       "chart_files": [
         "oX7OduG1YmI_buckets.csv",
@@ -776,16 +807,77 @@
       "segment_count": 8,
       "comment_count": 200,
       "timeline_mode": "estimated_relative",
-      "bucket_count": 20,
+      "bucket_count": 8,
       "currentness_status_default": "current_unverified",
       "currentness_status_verified": "current_verified",
       "parameters_applied": {
-        "bucket_count": 20
+        "bucket_count": 8,
+        "requested_bucket_count": 20
       },
       "parameters_applied_bucket_seconds_5": {
-        "bucket_count": 20
+        "bucket_count": 8,
+        "requested_bucket_count": 20
       },
-      "buckets_at_bucket_seconds_5": 20,
+      "buckets_at_bucket_seconds_5": 8,
+      "buckets_with_no_segment": 1,
+      "segment_positions": [
+        {
+          "segment_index": 0,
+          "start_pct": 0.0,
+          "end_pct": 13.61997226074896,
+          "mid_pct": 6.80998613037448,
+          "bucket_index": 0
+        },
+        {
+          "segment_index": 1,
+          "start_pct": 13.61997226074896,
+          "end_pct": 27.350901525658806,
+          "mid_pct": 20.485436893203886,
+          "bucket_index": 1
+        },
+        {
+          "segment_index": 2,
+          "start_pct": 27.350901525658806,
+          "end_pct": 41.220527045769764,
+          "mid_pct": 34.285714285714285,
+          "bucket_index": 2
+        },
+        {
+          "segment_index": 3,
+          "start_pct": 41.220527045769764,
+          "end_pct": 55.03467406380028,
+          "mid_pct": 48.12760055478502,
+          "bucket_index": 3
+        },
+        {
+          "segment_index": 4,
+          "start_pct": 55.03467406380028,
+          "end_pct": 68.87656033287102,
+          "mid_pct": 61.955617198335645,
+          "bucket_index": 4
+        },
+        {
+          "segment_index": 5,
+          "start_pct": 68.87656033287102,
+          "end_pct": 82.6629680998613,
+          "mid_pct": 75.76976421636617,
+          "bucket_index": 6
+        },
+        {
+          "segment_index": 6,
+          "start_pct": 82.6629680998613,
+          "end_pct": 96.53259361997226,
+          "mid_pct": 89.59778085991678,
+          "bucket_index": 7
+        },
+        {
+          "segment_index": 7,
+          "start_pct": 96.53259361997226,
+          "end_pct": 100.0,
+          "mid_pct": 98.26629680998613,
+          "bucket_index": 7
+        }
+      ],
       "unlabeled_sentiment_audit": {
         "comments_without_sentiment_label": 31,
         "outcome_breakdown": {
@@ -794,6 +886,7 @@
         "all_non_accepted": true
       },
       "warnings": [
+        "bucket_count=20 exceeds the 8 placeable transcript segment(s); clamped to 8 so no bucket is structurally empty.",
         "timeline_mode is 'estimated_relative': positions are relative transcript positions, not real times."
       ],
       "reasons": [],
@@ -858,7 +951,7 @@
         "transcript_id": 4,
         "run_id": 8,
         "lifecycle_status": "completed",
-        "seconds": 3.943,
+        "seconds": 4.201,
         "stage_order": [
           "resolving_snapshot",
           "recovering_stale_runs",
@@ -868,7 +961,7 @@
           "persisting_result",
           "completed"
         ],
-        "peak_rss_mb": 838.1,
+        "peak_rss_mb": 857.0,
         "db_size_bytes": 7791800
       },
       "reproducibility": {
@@ -942,8 +1035,8 @@
           "check": "bucket_count_never_exceeds_max_buckets",
           "passed": true,
           "detail": {
-            "default_buckets": 20,
-            "bucket_seconds_5_buckets": 20,
+            "default_buckets": 8,
+            "bucket_seconds_5_buckets": 8,
             "max_buckets": 200
           }
         },
@@ -960,6 +1053,14 @@
           "passed": true,
           "detail": {
             "status": "current_unverified"
+          }
+        },
+        {
+          "check": "estimated_bucket_count_never_exceeds_placeable_segments",
+          "passed": true,
+          "detail": {
+            "buckets": 8,
+            "placeable_segments": 8
           }
         },
         {
@@ -1004,10 +1105,10 @@
         }
       ],
       "timings_seconds": {
-        "cold": 0.0328,
-        "warm": 0.031,
-        "include_segments": 0.0316,
-        "verify_currentness_true": 0.0558
+        "cold": 0.0342,
+        "warm": 0.0399,
+        "include_segments": 0.0369,
+        "verify_currentness_true": 0.0636
       },
       "chart_files": [
         "RmLj4B4xkfY_buckets.csv",
@@ -1022,7 +1123,7 @@
     "comment_analyses": 801,
     "with_sentiment": 698
   },
-  "model_load_seconds": 7.784,
+  "model_load_seconds": 7.843,
   "disposable_db_bytes": 7791800,
   "disposable_db_deleted": true,
   "live_db_after": {
