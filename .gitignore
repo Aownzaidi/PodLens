@@ -25,6 +25,11 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 
+# Disposable evaluation DBs and scratch analysis scripts (never deliverables)
+evaluation/_*.db
+evaluation/_scratch_*.py
+*.log
+
 .vscode/
 .idea/
 *.swp
@@ -36,7 +41,7 @@ model_artifacts/spam_bert_tiny/*
 !model_artifacts/spam_bert_tiny/README.md
 
 # External/local fine-tuned models
-Models/
+/Models/
 
 .DS_Store
 Thumbs.db

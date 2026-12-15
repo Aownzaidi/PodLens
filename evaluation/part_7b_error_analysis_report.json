@@ -1,0 +1,1373 @@
+{
+  "methodology_note": "Ranking is computed once per comment from raw MiniLM cosine similarity (gate/threshold independent). Per-config outcome comes from the real CommentAlignmentItem produced by CommentAlignmentService.match_prepared_inputs at each frozen config; it is not simulated from the ranking alone. The error-type label is a RULE-BASED HEURISTIC label (rank/word-count rules in _error_type_label -- NOT derived by reading the comment/segment texts) and is PENDING USER REVIEW -- it uses the A1 (gate-OFF, 0.58) outcome as the reference miss. Comment and top-1 segment texts are kept below so the labels can be checked against them.",
+  "config_thresholds": {
+    "a1_gate_off_0.58": 0.58,
+    "a2_gate_on_0.54": 0.54,
+    "default_0.38_gate_off": 0.38
+  },
+  "unresolved_gold_rows_no_ranking_possible": [
+    {
+      "video_id": "rKpltaOMFdc",
+      "comment_id": 306,
+      "category": "direct_semantic"
+    },
+    {
+      "video_id": "RR2bORcvzKs",
+      "comment_id": 51,
+      "category": "explicit_timestamp"
+    },
+    {
+      "video_id": "RR2bORcvzKs",
+      "comment_id": 57,
+      "category": "explicit_timestamp"
+    },
+    {
+      "video_id": "RR2bORcvzKs",
+      "comment_id": 26,
+      "category": "explicit_timestamp"
+    },
+    {
+      "video_id": "rKpltaOMFdc",
+      "comment_id": 229,
+      "category": "explicit_timestamp"
+    },
+    {
+      "video_id": "rKpltaOMFdc",
+      "comment_id": 362,
+      "category": "paraphrased"
+    }
+  ],
+  "resolved_segment_bearing_rows": [
+    {
+      "video_id": "RR2bORcvzKs",
+      "comment_id": 107,
+      "category": "direct_semantic",
+      "gold_segment_ids": [
+        202
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          1
+        ],
+        "gold_scores": [
+          0.4313252261892242
+        ],
+        "best_rank": 1,
+        "top1_segment_id": 202,
+        "top1_score": 0.4313252261892242,
+        "top1_text": "Thank you for working through like everything to make this happen and there's a lot of good that you are doing in the world and I want you to get louder. >> Thank you so much. >> You are a fellow lig...",
+        "rank2_segment_id": 206,
+        "rank2_score": 0.4100501563239686,
+        "rank2_text": "Number two, please comment and tell us what did you like about this episode and what you didn't like about this episode. And who are the kind of guests who you want to see? Please give us those sugge...",
+        "comment_text": "The best part of the podcast was towards the end, the manner in which Ma'am appreciated u. When she said become more louder, u r the lighthouse , it felt that she was telling to me. I had the goosebu..."
+      },
+      "rank_bucket": "1",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "default_0.38_gate_off": {
+          "outcome": "rejected",
+          "reason": "ambiguous_semantic_match",
+          "alignment_source": null
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.4313252261892242,
+          "score_clears_threshold": false
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.4313252261892242,
+          "score_clears_threshold": false
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.4313252261892242,
+          "score_clears_threshold": true
+        }
+      },
+      "error_type_rule_based_pending_user_review": "close_but_below_threshold",
+      "explicit_timestamp_outcome_driver": null
+    },
+    {
+      "video_id": "RmLj4B4xkfY",
+      "comment_id": 741,
+      "category": "paraphrased",
+      "gold_segment_ids": [
+        420
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          1
+        ],
+        "gold_scores": [
+          0.7595101724469384
+        ],
+        "best_rank": 1,
+        "top1_segment_id": 420,
+        "top1_score": 0.7595101724469384,
+        "top1_text": "take their hands off him nobody can drag me down [Music] liam who was the last to go solo with his ep in 2018 says it was difficult to write his own music but it's his comments about his debut single...",
+        "rank2_segment_id": 419,
+        "rank2_score": 0.46178568769060846,
+        "rank2_text": "then conversation shifts to one direction as a whole specifically how liam almost came to blows with the bandmate there was one moment where there was an argument backstage and someone one member in...",
+        "comment_text": "Liam wrote almost all of the songs so it was def hard to go solo for him"
+      },
+      "rank_bucket": "1",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "semantic"
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "semantic"
+        },
+        "default_0.38_gate_off": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "semantic"
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.7595101724469384,
+          "score_clears_threshold": true
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.7595101724469384,
+          "score_clears_threshold": true
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.7595101724469384,
+          "score_clears_threshold": true
+        }
+      },
+      "error_type_rule_based_pending_user_review": null,
+      "explicit_timestamp_outcome_driver": null
+    },
+    {
+      "video_id": "rKpltaOMFdc",
+      "comment_id": 245,
+      "category": "paraphrased",
+      "gold_segment_ids": [
+        255,
+        265
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          10,
+          14
+        ],
+        "gold_scores": [
+          0.39954354332954556,
+          0.3827653370772391
+        ],
+        "best_rank": 10,
+        "top1_segment_id": 251,
+        "top1_score": 0.58658656257799,
+        "top1_text": "that you're doing now that's something you're helping other people achieve and I think it's such a powerful thing I mean as a podcast host I know the power of my voice in learning in communicating in...",
+        "rank2_segment_id": 266,
+        "rank2_score": 0.5687367080967844,
+        "rank2_text": "voices around you okay so who does make you feel good who does enhance your voice and then that started to beef out the skeleton a bit of of what it is that's truly me and I think that that's what fi...",
+        "comment_text": "I'm glad i came across this podcast. I love that phrase finding your voice. And also detaching from so many voices"
+      },
+      "rank_bucket": "4-10",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "wrong_segment",
+          "reason": "accepted_wrong_segment",
+          "alignment_source": "semantic"
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "wrong_segment",
+          "reason": "accepted_wrong_segment",
+          "alignment_source": "semantic"
+        },
+        "default_0.38_gate_off": {
+          "outcome": "wrong_segment",
+          "reason": "accepted_wrong_segment",
+          "alignment_source": "semantic"
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.39954354332954556,
+          "score_clears_threshold": false
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.39954354332954556,
+          "score_clears_threshold": false
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.39954354332954556,
+          "score_clears_threshold": true
+        }
+      },
+      "error_type_rule_based_pending_user_review": "multi_topic_comment",
+      "explicit_timestamp_outcome_driver": null
+    },
+    {
+      "video_id": "RR2bORcvzKs",
+      "comment_id": 103,
+      "category": "explicit_timestamp",
+      "gold_segment_ids": [
+        186
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          1
+        ],
+        "gold_scores": [
+          0.4231430920361596
+        ],
+        "best_rank": 1,
+        "top1_segment_id": 186,
+        "top1_score": 0.4231430920361596,
+        "top1_text": "So um I think the let them theory is very important because when you say and again the let them theory is basically teaches you what's in your control and not in your control. It's it's two boundarie...",
+        "rank2_segment_id": 59,
+        "rank2_score": 0.4126916276989604,
+        "rank2_text": "And the reason why this works, so let's say you got to exercise. You're sitting on the couch, you're flipping through channels, you know, you got to go for a walk because you've heard the experts on...",
+        "comment_text": "The \"Let Them\" section at 12:03 landed for me \u2014 letting go of what you can't control so you can actually move. Paired with the 5-second rule, it's a simple reset I'm going to use when I feel stuck."
+      },
+      "rank_bucket": "1",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "default_0.38_gate_off": {
+          "outcome": "rejected",
+          "reason": "ambiguous_semantic_match",
+          "alignment_source": null
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.4231430920361596,
+          "score_clears_threshold": false
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.4231430920361596,
+          "score_clears_threshold": false
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.4231430920361596,
+          "score_clears_threshold": true
+        }
+      },
+      "error_type_rule_based_pending_user_review": "close_but_below_threshold",
+      "explicit_timestamp_outcome_driver": null
+    },
+    {
+      "video_id": "RR2bORcvzKs",
+      "comment_id": 166,
+      "category": "explicit_timestamp",
+      "gold_segment_ids": [
+        42
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          59
+        ],
+        "gold_scores": [
+          0.24700875477748296
+        ],
+        "best_rank": 59,
+        "top1_segment_id": 16,
+        "top1_score": 0.4264929506158294,
+        "top1_text": "And if you don't get out of your own way and get started, you will never experience the magic that is contained within your lifetime because you will have talked yourself out of even doing the things...",
+        "rank2_segment_id": 24,
+        "rank2_score": 0.4174168575792875,
+        "rank2_text": "And my hope and mission and intention for being here is to encourage you and to inspire you to wake up and to recognize that the time that you have left on this planet is a gift. and that you have th...",
+        "comment_text": "I loved your podcast that helps me a alot . Now i had a question on this point 22:26 that ma\u2019am says that i have to find out that what you really want is the main intention but i read somewhere that..."
+      },
+      "rank_bucket": ">10",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "default_0.38_gate_off": {
+          "outcome": "rejected",
+          "reason": "ambiguous_semantic_match",
+          "alignment_source": null
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.24700875477748296,
+          "score_clears_threshold": false
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.24700875477748296,
+          "score_clears_threshold": false
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.24700875477748296,
+          "score_clears_threshold": false
+        }
+      },
+      "error_type_rule_based_pending_user_review": "wrong_topic",
+      "explicit_timestamp_outcome_driver": null
+    },
+    {
+      "video_id": "rKpltaOMFdc",
+      "comment_id": 220,
+      "category": "explicit_timestamp",
+      "gold_segment_ids": [
+        275
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          19
+        ],
+        "gold_scores": [
+          0.2596946363640171
+        ],
+        "best_rank": 19,
+        "top1_segment_id": 243,
+        "top1_score": 0.4126655833451526,
+        "top1_text": "something I instantly am aware that my mind's going to kick in any second and I need to like hold that piece I need to hold that core gut gut feeling I'm getting I need to hold on to that and I would...",
+        "rank2_segment_id": 253,
+        "rank2_score": 0.3497861782492968,
+        "rank2_text": "to then legacy mode I went to mode of what am I leaving behind what am I sharing with people around me that I have learned from my journey that they can you know that can help them along theirs and t...",
+        "comment_text": "32:23 i agree, to go and relearning yourself after doing a mental tradition."
+      },
+      "rank_bucket": ">10",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "default_0.38_gate_off": {
+          "outcome": "wrong_segment",
+          "reason": "accepted_wrong_segment",
+          "alignment_source": "semantic"
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.2596946363640171,
+          "score_clears_threshold": false
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.2596946363640171,
+          "score_clears_threshold": false
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.2596946363640171,
+          "score_clears_threshold": false
+        }
+      },
+      "error_type_rule_based_pending_user_review": "wrong_topic",
+      "explicit_timestamp_outcome_driver": null
+    },
+    {
+      "video_id": "oX7OduG1YmI",
+      "comment_id": 535,
+      "category": "explicit_timestamp",
+      "gold_segment_ids": [
+        319
+      ],
+      "rank_info": {
+        "rank_computed": false,
+        "not_computed_reason": null,
+        "gold_ranks": [],
+        "best_rank": null,
+        "top1_segment_id": null,
+        "top1_score": null,
+        "top1_text": null,
+        "comment_text": "1:13\ud83d\ude02"
+      },
+      "rank_bucket": ">10",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "explicit_timestamp"
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "explicit_timestamp"
+        },
+        "default_0.38_gate_off": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "explicit_timestamp"
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": null,
+          "score_clears_threshold": null
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": null,
+          "score_clears_threshold": null
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": null,
+          "score_clears_threshold": null
+        }
+      },
+      "error_type_rule_based_pending_user_review": null,
+      "explicit_timestamp_outcome_driver": "explicit_timestamp"
+    },
+    {
+      "video_id": "oX7OduG1YmI",
+      "comment_id": 485,
+      "category": "explicit_timestamp",
+      "gold_segment_ids": [
+        410
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          1
+        ],
+        "gold_scores": [
+          0.3880870204554538
+        ],
+        "best_rank": 1,
+        "top1_segment_id": 410,
+        "top1_score": 0.3880870204554538,
+        "top1_text": "we can plan to scale even further and there's just an interesting question of how far that goes. It's totally possible that at some point we just like hit a limit and just like previous systems there...",
+        "rank2_segment_id": 319,
+        "rank2_score": 0.20528222196887622,
+        "rank2_text": "out what that future really looks like. To paint a picture of the future Mark Zuckerberg is trying to build so that you can decide for yourself what you think of it. Welcome to the first episode of o...",
+        "comment_text": "@45:01...You can't do it forever because economics.The limit is probably closer than what your models predict.Because your models are incomplete."
+      },
+      "rank_bucket": "1",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "explicit_timestamp"
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "explicit_timestamp"
+        },
+        "default_0.38_gate_off": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "semantic"
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.3880870204554538,
+          "score_clears_threshold": false
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.3880870204554538,
+          "score_clears_threshold": false
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.3880870204554538,
+          "score_clears_threshold": true
+        }
+      },
+      "error_type_rule_based_pending_user_review": null,
+      "explicit_timestamp_outcome_driver": "explicit_timestamp"
+    },
+    {
+      "video_id": "oX7OduG1YmI",
+      "comment_id": 542,
+      "category": "explicit_timestamp",
+      "gold_segment_ids": [
+        331
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          72
+        ],
+        "gold_scores": [
+          0.037399827488933196
+        ],
+        "best_rank": 72,
+        "top1_segment_id": 414,
+        "top1_score": 0.2627327364754614,
+        "top1_text": "don't know! Awesome. We're good. Amazing yeah thank you so much for doing this. Yeah no thank you...",
+        "rank2_segment_id": 382,
+        "rank2_score": 0.23958023153058533,
+        "rank2_text": "like you that's all valuable and interesting stuff to get into but then I don't know at the same time we only have so many hours in the day so people need to prioritize what they're going to learn an...",
+        "comment_text": "Who wants to fly for USA??? 7:15 7:15 \ud83c\udf89"
+      },
+      "rank_bucket": ">10",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "explicit_timestamp"
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "explicit_timestamp"
+        },
+        "default_0.38_gate_off": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "explicit_timestamp"
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.037399827488933196,
+          "score_clears_threshold": false
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.037399827488933196,
+          "score_clears_threshold": false
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.037399827488933196,
+          "score_clears_threshold": false
+        }
+      },
+      "error_type_rule_based_pending_user_review": null,
+      "explicit_timestamp_outcome_driver": "explicit_timestamp"
+    },
+    {
+      "video_id": "RmLj4B4xkfY",
+      "comment_id": 737,
+      "category": "explicit_timestamp",
+      "gold_segment_ids": [
+        421,
+        422
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          1,
+          7
+        ],
+        "gold_scores": [
+          0.26916833114910327,
+          0.11919649067560513
+        ],
+        "best_rank": 1,
+        "top1_segment_id": 421,
+        "top1_score": 0.26916833114910327,
+        "top1_text": "projects liam says he has a newfound appreciation for the band's success and reveals his one regret until the dusk clears it's like you don't appreciate it for what it is and and regrettably so actua...",
+        "rank2_segment_id": 419,
+        "rank2_score": 0.2665827214109533,
+        "rank2_text": "then conversation shifts to one direction as a whole specifically how liam almost came to blows with the bandmate there was one moment where there was an argument backstage and someone one member in...",
+        "comment_text": "3:01 He unfortunately plunged to his death with that regret. RIP, Midlander."
+      },
+      "rank_bucket": "1",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "default_0.38_gate_off": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.26916833114910327,
+          "score_clears_threshold": false
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.26916833114910327,
+          "score_clears_threshold": false
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.26916833114910327,
+          "score_clears_threshold": false
+        }
+      },
+      "error_type_rule_based_pending_user_review": "close_but_below_threshold",
+      "explicit_timestamp_outcome_driver": null
+    },
+    {
+      "video_id": "RmLj4B4xkfY",
+      "comment_id": 736,
+      "category": "explicit_timestamp",
+      "gold_segment_ids": [
+        419
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          1
+        ],
+        "gold_scores": [
+          0.5975429045468179
+        ],
+        "best_rank": 1,
+        "top1_segment_id": 419,
+        "top1_score": 0.5975429045468179,
+        "top1_text": "then conversation shifts to one direction as a whole specifically how liam almost came to blows with the bandmate there was one moment where there was an argument backstage and someone one member in...",
+        "rank2_segment_id": 420,
+        "rank2_score": 0.4450495238794455,
+        "rank2_text": "take their hands off him nobody can drag me down [Music] liam who was the last to go solo with his ep in 2018 says it was difficult to write his own music but it's his comments about his debut single...",
+        "comment_text": "2:05 Now Ironically it's Liam who will never be using his hands again..."
+      },
+      "rank_bucket": "1",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "semantic"
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "semantic"
+        },
+        "default_0.38_gate_off": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "semantic"
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.5975429045468179,
+          "score_clears_threshold": true
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.5975429045468179,
+          "score_clears_threshold": true
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.5975429045468179,
+          "score_clears_threshold": true
+        }
+      },
+      "error_type_rule_based_pending_user_review": null,
+      "explicit_timestamp_outcome_driver": "semantic"
+    },
+    {
+      "video_id": "RR2bORcvzKs",
+      "comment_id": 125,
+      "category": "multiple_relevant_segments",
+      "gold_segment_ids": [
+        3,
+        2,
+        34
+      ],
+      "rank_info": {
+        "rank_computed": false,
+        "not_computed_reason": "confirmed_spam",
+        "gold_ranks": [],
+        "best_rank": null,
+        "top1_segment_id": null,
+        "top1_score": null,
+        "top1_text": null,
+        "comment_text": "i learn how grateful in worst situation 2: rule of 5 sec 3: i am the way of my success 4: believe myself i am now whats i want to became thank you so this podcat"
+      },
+      "rank_bucket": ">10",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "excluded_before_matching",
+          "reason": "confirmed_spam",
+          "alignment_source": null
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "excluded_before_matching",
+          "reason": "confirmed_spam",
+          "alignment_source": null
+        },
+        "default_0.38_gate_off": {
+          "outcome": "excluded_before_matching",
+          "reason": "confirmed_spam",
+          "alignment_source": null
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": null,
+          "score_clears_threshold": null
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": null,
+          "score_clears_threshold": null
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": null,
+          "score_clears_threshold": null
+        }
+      },
+      "error_type_rule_based_pending_user_review": "excluded_before_matching_no_label",
+      "explicit_timestamp_outcome_driver": null
+    },
+    {
+      "video_id": "RmLj4B4xkfY",
+      "comment_id": 750,
+      "category": "paraphrased",
+      "gold_segment_ids": [
+        416
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          2
+        ],
+        "gold_scores": [
+          0.21225398102474236
+        ],
+        "best_rank": 2,
+        "top1_segment_id": 418,
+        "top1_score": 0.22476701147304368,
+        "top1_text": "in their life the person on the other end of the phone wants to receive the help that you're willing to give them liam also references when zane got into an altercation with logan's younger brother j...",
+        "rank2_segment_id": 416,
+        "rank2_score": 0.21225398102474236,
+        "rank2_text": "empathizes with how zane was raised if i had had to go through what he went through through his gr his growth and whatever else my parents are overly supportive to the point where it's annoying at ti...",
+        "comment_text": "It's a DETERMINISTIC universe.  ZM couldn't help himself.  It was the way he was brought up.  Now, LP has 'unalived' himself (thanks for stupid English, YOUTUBE!!!), Rebecca Ferguson is asking \"What..."
+      },
+      "rank_bucket": "2-3",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "default_0.38_gate_off": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.21225398102474236,
+          "score_clears_threshold": false
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.21225398102474236,
+          "score_clears_threshold": false
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.21225398102474236,
+          "score_clears_threshold": false
+        }
+      },
+      "error_type_rule_based_pending_user_review": "close_but_below_threshold",
+      "explicit_timestamp_outcome_driver": null
+    },
+    {
+      "video_id": "rKpltaOMFdc",
+      "comment_id": 277,
+      "category": "direct_semantic",
+      "gold_segment_ids": [
+        275
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          4
+        ],
+        "gold_scores": [
+          0.2979131061453121
+        ],
+        "best_rank": 4,
+        "top1_segment_id": 315,
+        "top1_score": 0.4089812540043729,
+        "top1_text": "for your time and I'm so looking forward to seeing what then this year and Beyond brings for you thank you so much for having me and I've absolutely loved this conversation thank you for your time my...",
+        "rank2_segment_id": 226,
+        "rank2_score": 0.31636140341918084,
+        "rank2_text": "different I you could tell I'm like super rushed and super anxious and I didn't really know what I was doing it was going out to like a thousand people in my local town and then 5 months later I move...",
+        "comment_text": "Really enjoyed this chat. Its so true that we often just regress when were around people who knew us years ago."
+      },
+      "rank_bucket": "4-10",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "default_0.38_gate_off": {
+          "outcome": "wrong_segment",
+          "reason": "accepted_wrong_segment",
+          "alignment_source": "semantic"
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.2979131061453121,
+          "score_clears_threshold": false
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.2979131061453121,
+          "score_clears_threshold": false
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.2979131061453121,
+          "score_clears_threshold": false
+        }
+      },
+      "error_type_rule_based_pending_user_review": "wrong_topic",
+      "explicit_timestamp_outcome_driver": null
+    },
+    {
+      "video_id": "oX7OduG1YmI",
+      "comment_id": 546,
+      "category": "direct_semantic",
+      "gold_segment_ids": [
+        363
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          1
+        ],
+        "gold_scores": [
+          0.433095612938587
+        ],
+        "best_rank": 1,
+        "top1_segment_id": 363,
+        "top1_score": 0.433095612938587,
+        "top1_text": "you get is is that going to replace the physical connection and my answer to that especially in the case of something like this is that no because people already don't have as much connection as they...",
+        "rank2_segment_id": 361,
+        "rank2_score": 0.3885899543326523,
+        "rank2_text": "matter so much maybe there's a future where that's actually fine but there's also data that suggest that we're struggling somewhat. The number of Americans who say that they don't have a single close...",
+        "comment_text": "2 or 3 friends ....really how about none. If you have 2 or 3 friends I think your definition of friend is very different from mine. Oh another one ai is not going to make poverty"
+      },
+      "rank_bucket": "1",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "default_0.38_gate_off": {
+          "outcome": "correct_top1",
+          "reason": null,
+          "alignment_source": "semantic"
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.433095612938587,
+          "score_clears_threshold": false
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.433095612938587,
+          "score_clears_threshold": false
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.433095612938587,
+          "score_clears_threshold": true
+        }
+      },
+      "error_type_rule_based_pending_user_review": "close_but_below_threshold",
+      "explicit_timestamp_outcome_driver": null
+    },
+    {
+      "video_id": "RR2bORcvzKs",
+      "comment_id": 167,
+      "category": "direct_semantic",
+      "gold_segment_ids": [
+        52
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          2
+        ],
+        "gold_scores": [
+          0.4503180029213607
+        ],
+        "best_rank": 2,
+        "top1_segment_id": 53,
+        "top1_score": 0.48390331382885293,
+        "top1_text": "What time do you wake up? What does your new morning routine look like in 2030? If you're this person who feels present, if you're proud of yourself, if you're doing something with your time, if you'...",
+        "rank2_segment_id": 52,
+        "rank2_score": 0.4503180029213607,
+        "rank2_text": "Can I imagine having a better relationship with my kids or parents? Can I imagine seeing my friends more? Give yourself permission to time travel to the future you. And think about how you want your...",
+        "comment_text": "Give yourself permission to time travel .. dream.. dream and dream my dear friend who is reading this"
+      },
+      "rank_bucket": "2-3",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "default_0.38_gate_off": {
+          "outcome": "gold_at_rank_2_3",
+          "reason": "accepted_wrong_segment",
+          "alignment_source": "semantic"
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.4503180029213607,
+          "score_clears_threshold": false
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.4503180029213607,
+          "score_clears_threshold": false
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.4503180029213607,
+          "score_clears_threshold": true
+        }
+      },
+      "error_type_rule_based_pending_user_review": "off_by_one_adjacent_segment",
+      "explicit_timestamp_outcome_driver": null
+    },
+    {
+      "video_id": "RmLj4B4xkfY",
+      "comment_id": 664,
+      "category": "paraphrased",
+      "gold_segment_ids": [
+        415
+      ],
+      "rank_info": {
+        "rank_computed": true,
+        "not_computed_reason": null,
+        "gold_ranks": [
+          6
+        ],
+        "gold_scores": [
+          0.20219158838707918
+        ],
+        "best_rank": 6,
+        "top1_segment_id": 420,
+        "top1_score": 0.4464590984299037,
+        "top1_text": "take their hands off him nobody can drag me down [Music] liam who was the last to go solo with his ep in 2018 says it was difficult to write his own music but it's his comments about his debut single...",
+        "rank2_segment_id": 419,
+        "rank2_score": 0.4118753474752031,
+        "rank2_text": "then conversation shifts to one direction as a whole specifically how liam almost came to blows with the bandmate there was one moment where there was an argument backstage and someone one member in...",
+        "comment_text": "the boys no longer wanted to be a band at that point they wanted to go solo"
+      },
+      "rank_bucket": "4-10",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "rejected",
+          "reason": "below_similarity_threshold",
+          "alignment_source": null
+        },
+        "default_0.38_gate_off": {
+          "outcome": "wrong_segment",
+          "reason": "accepted_wrong_segment",
+          "alignment_source": "semantic"
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": 0.20219158838707918,
+          "score_clears_threshold": false
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": 0.20219158838707918,
+          "score_clears_threshold": false
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": 0.20219158838707918,
+          "score_clears_threshold": false
+        }
+      },
+      "error_type_rule_based_pending_user_review": "wrong_topic",
+      "explicit_timestamp_outcome_driver": null
+    },
+    {
+      "video_id": "RR2bORcvzKs",
+      "comment_id": 48,
+      "category": "multiple_relevant_segments",
+      "gold_segment_ids": [
+        166,
+        2
+      ],
+      "rank_info": {
+        "rank_computed": false,
+        "not_computed_reason": "confirmed_spam",
+        "gold_ranks": [],
+        "best_rank": null,
+        "top1_segment_id": null,
+        "top1_score": null,
+        "top1_text": null,
+        "comment_text": "I wasn't familiar with Mel Robbins at first, and honestly, I thought you were speaking directly to me! \ud83d\ude02\r \r I create content on my channel, but no one around me really understands what I'm trying to..."
+      },
+      "rank_bucket": ">10",
+      "outcomes_by_config": {
+        "a1_gate_off_0.58": {
+          "outcome": "excluded_before_matching",
+          "reason": "confirmed_spam",
+          "alignment_source": null
+        },
+        "a2_gate_on_0.54": {
+          "outcome": "excluded_before_matching",
+          "reason": "confirmed_spam",
+          "alignment_source": null
+        },
+        "default_0.38_gate_off": {
+          "outcome": "excluded_before_matching",
+          "reason": "confirmed_spam",
+          "alignment_source": null
+        }
+      },
+      "threshold_comparison_by_config": {
+        "a1_gate_off_0.58": {
+          "threshold": 0.58,
+          "gold_best_rank_score": null,
+          "score_clears_threshold": null
+        },
+        "a2_gate_on_0.54": {
+          "threshold": 0.54,
+          "gold_best_rank_score": null,
+          "score_clears_threshold": null
+        },
+        "default_0.38_gate_off": {
+          "threshold": 0.38,
+          "gold_best_rank_score": null,
+          "score_clears_threshold": null
+        }
+      },
+      "error_type_rule_based_pending_user_review": "excluded_before_matching_no_label",
+      "explicit_timestamp_outcome_driver": null
+    }
+  ],
+  "held_out_false_positives_at_a2_0.54": [
+    {
+      "comment_id": 706,
+      "category": "hard_negatives",
+      "comment_text": "Liam and Louis didn\u2019t really get along.",
+      "matched_segment_id": 419,
+      "matched_segment_score": 0.5413159336929579,
+      "matched_segment_text": "then conversation shifts to one direction as a whole specifically how liam almost came to blows with the bandmate there was one moment where there was an argument backstage and someone one member in...",
+      "gate_rule_fired": null
+    },
+    {
+      "comment_id": 715,
+      "category": "off_topic",
+      "comment_text": "Zayn fans are insufferable",
+      "matched_segment_id": 415,
+      "matched_segment_score": 0.5844392995864691,
+      "matched_segment_text": "there's many reasons why i i dislike zayn and there's many reasons why i'll always always be on his side liam payne is giving one direction fans all the teams including why he dislikes zayn malik aft...",
+      "gate_rule_fired": null
+    },
+    {
+      "comment_id": 774,
+      "category": "off_topic",
+      "comment_text": "shut up. No one cares what you think.  Zayn is great, Harry is great, Louis is great, Liam and Niall everyone is great!",
+      "matched_segment_id": 415,
+      "matched_segment_score": 0.5470358199195655,
+      "matched_segment_text": "there's many reasons why i i dislike zayn and there's many reasons why i'll always always be on his side liam payne is giving one direction fans all the teams including why he dislikes zayn malik aft...",
+      "gate_rule_fired": null
+    },
+    {
+      "comment_id": 789,
+      "category": "hard_negatives",
+      "comment_text": "I don't like zayn hate him",
+      "matched_segment_id": 415,
+      "matched_segment_score": 0.6608817318580384,
+      "matched_segment_text": "there's many reasons why i i dislike zayn and there's many reasons why i'll always always be on his side liam payne is giving one direction fans all the teams including why he dislikes zayn malik aft...",
+      "gate_rule_fired": null
+    }
+  ],
+  "per_video_breakdown": {
+    "RR2bORcvzKs": {
+      "segment_granularity": {
+        "transcript_type": "TXT",
+        "segment_count": 206,
+        "mean_chars": 433.7,
+        "median_chars": 459.0
+      },
+      "resolved_segment_bearing_comment_count": 6,
+      "gold_rank_distribution": {
+        "1": 2,
+        "2-3": 1,
+        "4-10": 0,
+        ">10": 3
+      },
+      "outcome_counts_by_config": {
+        "a1_gate_off_0.58": {
+          "rejected": 4,
+          "excluded_before_matching": 2
+        },
+        "a2_gate_on_0.54": {
+          "rejected": 4,
+          "excluded_before_matching": 2
+        },
+        "default_0.38_gate_off": {
+          "rejected": 3,
+          "excluded_before_matching": 2,
+          "gold_at_rank_2_3": 1
+        }
+      }
+    },
+    "rKpltaOMFdc": {
+      "segment_granularity": {
+        "transcript_type": "TXT",
+        "segment_count": 109,
+        "mean_chars": 494.9,
+        "median_chars": 498
+      },
+      "resolved_segment_bearing_comment_count": 3,
+      "gold_rank_distribution": {
+        "1": 0,
+        "2-3": 0,
+        "4-10": 2,
+        ">10": 1
+      },
+      "outcome_counts_by_config": {
+        "a1_gate_off_0.58": {
+          "wrong_segment": 1,
+          "rejected": 2
+        },
+        "a2_gate_on_0.54": {
+          "wrong_segment": 1,
+          "rejected": 2
+        },
+        "default_0.38_gate_off": {
+          "wrong_segment": 3
+        }
+      }
+    },
+    "oX7OduG1YmI": {
+      "segment_granularity": {
+        "transcript_type": "SRT",
+        "segment_count": 99,
+        "mean_chars": 459.3,
+        "median_chars": 476
+      },
+      "resolved_segment_bearing_comment_count": 4,
+      "gold_rank_distribution": {
+        "1": 2,
+        "2-3": 0,
+        "4-10": 0,
+        ">10": 2
+      },
+      "outcome_counts_by_config": {
+        "a1_gate_off_0.58": {
+          "correct_top1": 3,
+          "rejected": 1
+        },
+        "a2_gate_on_0.54": {
+          "correct_top1": 3,
+          "rejected": 1
+        },
+        "default_0.38_gate_off": {
+          "correct_top1": 4
+        }
+      }
+    },
+    "RmLj4B4xkfY": {
+      "segment_granularity": {
+        "transcript_type": "TXT",
+        "segment_count": 8,
+        "mean_chars": 450.6,
+        "median_chars": 497.5
+      },
+      "resolved_segment_bearing_comment_count": 5,
+      "gold_rank_distribution": {
+        "1": 3,
+        "2-3": 1,
+        "4-10": 1,
+        ">10": 0
+      },
+      "outcome_counts_by_config": {
+        "a1_gate_off_0.58": {
+          "correct_top1": 2,
+          "rejected": 3
+        },
+        "a2_gate_on_0.54": {
+          "correct_top1": 2,
+          "rejected": 3
+        },
+        "default_0.38_gate_off": {
+          "correct_top1": 2,
+          "rejected": 2,
+          "wrong_segment": 1
+        }
+      }
+    }
+  },
+  "spam_filter_finding": {
+    "total_gold_rows": 132,
+    "total_segment_bearing_gold_rows": 24,
+    "segment_bearing_rows_excluded_as_confirmed_spam": [
+      {
+        "video_id": "RR2bORcvzKs",
+        "comment_id": 26,
+        "category": "explicit_timestamp",
+        "comment_text": "@melrobbins YOU have NO idea how big of an impact you have made in my life \ud83d\udc9e\ud83d\udc4c\ud83c\udffb\ud83d\udc8e\u263a\ufe0f to have you on my show is on my bucket list \ud83e\udd1e\ud83c\udffbI hope someday we can co-create impact \ud83d\ude4f\ud83c\udffb\ud83d\udcab\ud83d\udcc8 so be it! 8:20"
+      },
+      {
+        "video_id": "RR2bORcvzKs",
+        "comment_id": 125,
+        "category": "multiple_relevant_segments",
+        "comment_text": "i learn how grateful in worst situation 2: rule of 5 sec 3: i am the way of my success 4: believe myself i am now whats i want to became thank you so this podcat"
+      },
+      {
+        "video_id": "RR2bORcvzKs",
+        "comment_id": 48,
+        "category": "multiple_relevant_segments",
+        "comment_text": "I wasn't familiar with Mel Robbins at first, and honestly, I thought you were speaking directly to me! \ud83d\ude02\r \r I create content on my channel, but no one around me really understands what I'm trying to..."
+      }
+    ],
+    "segment_bearing_spam_excluded_count": 3,
+    "multiple_relevant_segments_total": 2,
+    "multiple_relevant_segments_spam_excluded_count": 2,
+    "note": "Diagnostic only; the spam module was not changed. All 2 multiple_relevant_segments gold rows were excluded as confirmed_spam before alignment, which fully explains that category's recall of 0 in earlier reports -- the alignment system never saw these comments. Spam-model false positives directly reduce measured alignment recall for whichever categories they happen to hit."
+  },
+  "candidate_bugs_investigation_only_no_fix": [
+    {
+      "video_id": "oX7OduG1YmI",
+      "comment_id": 535,
+      "comment_text": "1:13\ud83d\ude02",
+      "semantic_eligible": false,
+      "timestamp_eligible": true,
+      "exclusion_reason": null,
+      "usable_timestamps": [
+        {
+          "raw_text": "1:13",
+          "seconds": 73.0,
+          "usable_for_alignment": true
+        }
+      ],
+      "actual_outcome": "matched_timestamp_only",
+      "matched_segment_id": 319,
+      "matched_segment_span_seconds": [
+        65.0,
+        99.0
+      ],
+      "gold_segment_id": 319,
+      "matched_segment_is_gold_segment": true,
+      "explanation": "CORRECTION to the Stage A4 draft: comment 535 was wrongly reported there as 'excluded_before_matching'. That was a bug in the error-analysis script itself (run_part_7b_error_analysis.py's _config_outcome previously short-circuited to 'excluded' whenever semantic_eligible was False, without checking whether the comment was still timestamp_eligible) -- it is NOT a production bug. The comment IS timestamp_eligible=True (its '1:13' token parses to a usable, non-ambiguous timestamp at 73s on this SRT video) and exclusion_reason is None. Preprocessing correctly keeps it eligible for the timestamp path even though its semantic_text is empty after stripping the timestamp and the trailing emoji (so semantic_eligible=False). The real CommentAlignmentItem is outcome_status='matched_timestamp_only', matched via explicit_timestamp evidence, and (per 'matched_segment_is_gold_segment' above) that match is the correct gold segment. This stage's error-analysis script has been fixed and re-run; the corrected outcome is reflected in resolved_segment_bearing_rows above (comment 535 -> correct_top1 at all three configs).",
+      "is_production_bug": false,
+      "is_analysis_script_bug_now_fixed": true
+    }
+  ]
+}

@@ -21,8 +21,49 @@ const PodLensApp = (() => {
   let analysisStartTime = null;
   let lastProcessingTime = null;
 
+  // Module A (Phase 4 alignment, Phase 5 timeline) endpoints are keyed on the
+  // YouTube video_id, while Phases 1-2 are keyed on analysis_id. Keep both for
+  // the active selection so the alignment view never has to guess or re-derive
+  // one from the other.
+  let activeVideoId = null;
+  let activeVideoTitle = null;
+
+  /**
+   * Record which video the Module A views should operate on.
+   * `title` is untrusted (it comes from YouTube) and is only ever handed back to
+   * callers as a plain string -- it is never written into innerHTML here.
+   */
+  function setActiveVideo(videoId, title) {
+    const changed = (videoId || null) !== activeVideoId;
+    activeVideoId = videoId || null;
+    activeVideoTitle = title || null;
+    if (changed && typeof PodLensAlignment !== "undefined") {
+      // The alignment view may be open, or polling a run for the previous video.
+      // It stops, clears and reloads itself.
+      PodLensAlignment.onActiveVideoChanged(activeVideoId);
+    }
+  }
+
+  function getActiveVideoId() {
+    return activeVideoId;
+  }
+
+  function getActiveVideoTitle() {
+    return activeVideoTitle;
+  }
+
+  function getActiveAnalysisId() {
+    return currentAnalysisId;
+  }
+
   // View Navigation
   function navigateTo(viewId) {
+    // Leaving the alignment view must stop its poller before anything else, so a
+    // navigation can never leave an interval running in the background.
+    if (viewId !== "view-alignment" && typeof PodLensAlignment !== "undefined") {
+      PodLensAlignment.teardown();
+    }
+
     document.querySelectorAll(".view").forEach((el) => {
       el.hidden = el.id !== viewId;
     });
@@ -45,6 +86,17 @@ const PodLensApp = (() => {
       if (contentWrap) contentWrap.hidden = !hasData;
       if (hasData) {
         PodLensComments.load();
+      }
+    } else if (viewId === "view-alignment") {
+      // Module A is keyed on video_id, so this view needs an active video rather
+      // than an active analysis.
+      const hasData = !!activeVideoId;
+      const emptyBox = document.getElementById("alignment-empty-state");
+      const contentWrap = document.getElementById("alignment-content-wrap");
+      if (emptyBox) emptyBox.hidden = hasData;
+      if (contentWrap) contentWrap.hidden = !hasData;
+      if (hasData) {
+        PodLensAlignment.load();
       }
     } else if (viewId === "view-report") {
       const hasData = !!currentAnalysisId;
@@ -128,6 +180,10 @@ const PodLensApp = (() => {
       const dashboardData = await PodLensApi.getDashboard(analysisId);
       activeVideoData = dashboardData;
       currentAnalysisId = analysisId;
+      setActiveVideo(
+        dashboardData.video ? dashboardData.video.video_id : null,
+        dashboardData.video ? dashboardData.video.title : null
+      );
       setStatusPanel(false);
 
       // Update Top Header Active Video Pill
@@ -253,6 +309,7 @@ const PodLensApp = (() => {
         mainDiv.onclick = () => {
           if (item.analysis_id) {
             currentAnalysisId = item.analysis_id;
+            setActiveVideo(item.video_id, item.title);
             loadResults(item.analysis_id);
           } else {
             document.getElementById("url-input").value = item.url;
@@ -278,6 +335,11 @@ const PodLensApp = (() => {
             delBtn.disabled = true;
             delBtn.textContent = "...";
             await PodLensApi.deleteHistory(item.video_id);
+            if (activeVideoId && activeVideoId === item.video_id) {
+              // The active selection no longer exists; Module A views must not
+              // keep polling or querying a deleted video.
+              setActiveVideo(null, null);
+            }
             row.remove();
             loadQuickHistory();
             loadFullHistory();
@@ -333,6 +395,7 @@ const PodLensApp = (() => {
         mainDiv.onclick = () => {
           if (item.analysis_id) {
             currentAnalysisId = item.analysis_id;
+            setActiveVideo(item.video_id, item.title);
             loadResults(item.analysis_id);
           }
         };
@@ -347,6 +410,7 @@ const PodLensApp = (() => {
         viewBtn.onclick = () => {
           if (item.analysis_id) {
             currentAnalysisId = item.analysis_id;
+            setActiveVideo(item.video_id, item.title);
             loadResults(item.analysis_id);
           }
         };
@@ -363,6 +427,11 @@ const PodLensApp = (() => {
           try {
             delBtn.disabled = true;
             await PodLensApi.deleteHistory(item.video_id);
+            if (activeVideoId && activeVideoId === item.video_id) {
+              // The active selection no longer exists; Module A views must not
+              // keep polling or querying a deleted video.
+              setActiveVideo(null, null);
+            }
             row.remove();
             loadQuickHistory();
             loadFullHistory();
@@ -435,11 +504,19 @@ const PodLensApp = (() => {
 
   document.addEventListener("DOMContentLoaded", () => {
     setupEventListeners();
+    if (typeof PodLensAlignment !== "undefined") PodLensAlignment.init();
     setStatusPanel(false);
     setFormError(null);
     loadQuickHistory();
     navigateTo("view-target");
   });
 
-  return { navigateTo, loadResults };
+  return {
+    navigateTo,
+    loadResults,
+    setActiveVideo,
+    getActiveVideoId,
+    getActiveVideoTitle,
+    getActiveAnalysisId,
+  };
 })();

@@ -1,0 +1,221 @@
+[
+ {
+  "comment_id": 107,
+  "video_id": "RR2bORcvzKs",
+  "transcript_file": "6f4d0f38-15.txt",
+  "category": "direct_semantic",
+  "confidence": "high",
+  "anchors": [
+   {"anchor": "i want you to get louder", "position_pct": 97.5, "time_window_s": null},
+   {"anchor": "you are a fellow lighthouse", "position_pct": 97.6, "time_window_s": null}
+  ],
+  "note": "end of episode: guest tells host to get louder and calls him a lighthouse"
+ },
+ {
+  "comment_id": 741,
+  "video_id": "RmLj4B4xkfY",
+  "transcript_file": "8397c754-13.txt",
+  "category": "paraphrased",
+  "confidence": "medium",
+  "anchors": [
+   {"anchor": "so what can i write songs about", "position_pct": 80.6, "time_window_s": null},
+   {"anchor": "says it was difficult to write his own music", "position_pct": 71.9, "time_window_s": null}
+  ],
+  "note": "going solo was hard for Liam; passage about difficulty writing his own music"
+ },
+ {
+  "comment_id": 245,
+  "video_id": "rKpltaOMFdc",
+  "transcript_file": "cb32f4b8-14.txt",
+  "category": "paraphrased",
+  "confidence": "high",
+  "anchors": [
+   {"anchor": "voice layer theory", "position_pct": 44.8, "time_window_s": null},
+   {"anchor": "isolating my voice and then evaluating all the voices around me", "position_pct": 54.2, "time_window_s": null}
+  ],
+  "note": "finding your voice and detaching from other voices: voice layer theory"
+ },
+ {
+  "comment_id": 103,
+  "video_id": "RR2bORcvzKs",
+  "transcript_file": "6f4d0f38-15.txt",
+  "category": "explicit_timestamp",
+  "confidence": "high",
+  "anchors": [
+   {"anchor": "the let them theory is very important", "position_pct": 89.2, "time_window_s": null},
+   {"anchor": "5second window between thinking and doing", "position_pct": 27.7, "time_window_s": null}
+  ],
+  "note": "12:03 timestamp unusable (TXT); semantic: Let Them theory plus 5-second window"
+ },
+ {
+  "comment_id": 166,
+  "video_id": "RR2bORcvzKs",
+  "transcript_file": "6f4d0f38-15.txt",
+  "category": "explicit_timestamp",
+  "confidence": "high",
+  "anchors": [
+   {"anchor": "what do i really want and why", "position_pct": 20.3, "time_window_s": null}
+  ],
+  "note": "22:26 timestamp unusable (TXT); semantic: what do I really want and why / intention"
+ },
+ {
+  "comment_id": 26,
+  "video_id": "RR2bORcvzKs",
+  "transcript_file": "6f4d0f38-15.txt",
+  "category": "explicit_timestamp",
+  "confidence": "low",
+  "anchors": [
+   {"anchor": "i'm excited to co-create this with you", "position_pct": 7.9, "time_window_s": null},
+   {"anchor": "you have no idea how big of an impact you can make in somebody's life", "position_pct": 7.3, "time_window_s": null}
+  ],
+  "note": "8:20 timestamp unusable (TXT); semantic echo of co-create and impact lines early in the episode"
+ },
+ {
+  "comment_id": 220,
+  "video_id": "rKpltaOMFdc",
+  "transcript_file": "cb32f4b8-14.txt",
+  "category": "explicit_timestamp",
+  "confidence": "medium",
+  "anchors": [
+   {"anchor": "i have to almost relearn myself", "position_pct": 63.3, "time_window_s": null}
+  ],
+  "note": "32:23 timestamp unusable (TXT); semantic: relearning yourself after being away"
+ },
+ {
+  "comment_id": 535,
+  "video_id": "oX7OduG1YmI",
+  "transcript_file": "12cc9c04-12.txt",
+  "category": "explicit_timestamp",
+  "confidence": "medium",
+  "anchors": [
+   {"anchor": "welcome to the first episode of our new series, huge conversations", "position_pct": 2.7, "time_window_s": [70, 82]}
+  ],
+  "note": "1:13 falls in the intro: new series Huge Conversations"
+ },
+ {
+  "comment_id": 485,
+  "video_id": "oX7OduG1YmI",
+  "transcript_file": "12cc9c04-12.txt",
+  "category": "explicit_timestamp",
+  "confidence": "high",
+  "anchors": [
+   {"anchor": "totally possible that at some point we just like hit a limit", "position_pct": 95.8, "time_window_s": [2706, 2713]}
+  ],
+  "note": "45:01 falls inside the passage about a possible scaling limit"
+ },
+ {
+  "comment_id": 542,
+  "video_id": "oX7OduG1YmI",
+  "transcript_file": "12cc9c04-12.txt",
+  "category": "explicit_timestamp",
+  "confidence": "medium",
+  "anchors": [
+   {"anchor": "thinking of the snapchat spectacles that they just announced", "position_pct": 15.4, "time_window_s": [430, 443]}
+  ],
+  "note": "7:15 falls in the passage mentioning Snapchat Spectacles; comment meaning unclear"
+ },
+ {
+  "comment_id": 737,
+  "video_id": "RmLj4B4xkfY",
+  "transcript_file": "8397c754-13.txt",
+  "category": "explicit_timestamp",
+  "confidence": "medium",
+  "anchors": [
+   {"anchor": "i wish i'd understood it more while i was in the middle of it", "position_pct": 88.5, "time_window_s": null},
+   {"anchor": "we never got time to celebrate", "position_pct": 97.2, "time_window_s": null}
+  ],
+  "note": "3:01 timestamp unusable (TXT); semantic: regret about not appreciating the band"
+ },
+ {
+  "comment_id": 736,
+  "video_id": "RmLj4B4xkfY",
+  "transcript_file": "8397c754-13.txt",
+  "category": "explicit_timestamp",
+  "confidence": "high",
+  "anchors": [
+   {"anchor": "if you don't remove those hands it's a high likelihood you'll never use them again", "position_pct": 61.8, "time_window_s": null}
+  ],
+  "note": "2:05 timestamp unusable (TXT); semantic: never use hands again line"
+ },
+ {
+  "comment_id": 702,
+  "video_id": "RmLj4B4xkfY",
+  "transcript_file": "8397c754-13.txt",
+  "category": "ambiguous_sarcastic_multilingual",
+  "confidence": "high",
+  "anchors": [
+   {"anchor": "there's many reasons why i i dislike zayn", "position_pct": 0.0, "time_window_s": null}
+  ],
+  "note": "sarcastic reply quoting the opening line"
+ },
+ {
+  "comment_id": 125,
+  "video_id": "RR2bORcvzKs",
+  "transcript_file": "6f4d0f38-15.txt",
+  "category": "multiple_relevant_segments",
+  "confidence": "medium",
+  "anchors": [
+   {"anchor": "start a small practice of gratitude", "position_pct": 1.2, "time_window_s": null},
+   {"anchor": "you count backwards", "position_pct": 0.6, "time_window_s": null},
+   {"anchor": "i can rescue myself", "position_pct": 16.1, "time_window_s": null}
+  ],
+  "note": "summarises gratitude, 5-second rule and self-belief; multiple passages"
+ },
+ {
+  "comment_id": 277,
+  "video_id": "rKpltaOMFdc",
+  "transcript_file": "cb32f4b8-14.txt",
+  "category": "direct_semantic",
+  "confidence": "high",
+  "anchors": [
+   {"anchor": "you regress almost you you literally go back to that little girl", "position_pct": 62.9, "time_window_s": null}
+  ],
+  "note": "regress around people who knew the old you"
+ },
+ {
+  "comment_id": 546,
+  "video_id": "oX7OduG1YmI",
+  "transcript_file": "12cc9c04-12.txt",
+  "category": "direct_semantic",
+  "confidence": "high",
+  "anchors": [
+   {"anchor": "the average person would like to have 10 friends and they have two right or three", "position_pct": 48.1, "time_window_s": [1350, 1364]}
+  ],
+  "note": "friends claim: average person would like 10 friends and has two or three; AI poverty part has no passage"
+ },
+ {
+  "comment_id": 167,
+  "video_id": "RR2bORcvzKs",
+  "transcript_file": "6f4d0f38-15.txt",
+  "category": "direct_semantic",
+  "confidence": "high",
+  "anchors": [
+   {"anchor": "give yourself permission to time travel to the future you", "position_pct": 25.0, "time_window_s": null}
+  ],
+  "note": "echoes permission to time travel to the future you"
+ },
+ {
+  "comment_id": 664,
+  "video_id": "RmLj4B4xkfY",
+  "transcript_file": "8397c754-13.txt",
+  "category": "paraphrased",
+  "confidence": "low",
+  "anchors": [
+   {"anchor": "took an indefinite hiatus", "position_pct": 6.0, "time_window_s": null},
+   {"anchor": "have all released solo projects", "position_pct": 82.0, "time_window_s": null}
+  ],
+  "note": "weak match: hiatus and solo projects passages"
+ },
+ {
+  "comment_id": 48,
+  "video_id": "RR2bORcvzKs",
+  "transcript_file": "6f4d0f38-15.txt",
+  "category": "multiple_relevant_segments",
+  "confidence": "medium",
+  "anchors": [
+   {"anchor": "defending or explaining yourself", "position_pct": 79.8, "time_window_s": null},
+   {"anchor": "you count backwards", "position_pct": 0.6, "time_window_s": null}
+  ],
+  "note": "stop explaining yourself plus 5 Second Rule; multiple passages"
+ }
+]

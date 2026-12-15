@@ -1,0 +1,2727 @@
+{
+  "leakage_rule": "Split strictly by PODCAST (video_id), never by comment. Held-out test podcast annotations must NEVER be inspected, queried, or referenced during threshold grid search, error analysis, or calibration on the dev set. Only after freezing the recommended configuration on dev podcasts is the held-out set evaluated once.",
+  "dev_videos": [
+    "RR2bORcvzKs",
+    "rKpltaOMFdc",
+    "oX7OduG1YmI"
+  ],
+  "held_out_videos": [
+    "RmLj4B4xkfY"
+  ],
+  "grid_search_on_dev_only": [
+    {
+      "alignment_min_similarity": 0.3,
+      "precision": 0.2619047619047619,
+      "recall": 0.8461538461538461,
+      "f1": 0.4
+    },
+    {
+      "alignment_min_similarity": 0.34,
+      "precision": 0.3333333333333333,
+      "recall": 0.8461538461538461,
+      "f1": 0.47826086956521735
+    },
+    {
+      "alignment_min_similarity": 0.38,
+      "precision": 0.3076923076923077,
+      "recall": 0.6153846153846154,
+      "f1": 0.4102564102564103
+    },
+    {
+      "alignment_min_similarity": 0.42,
+      "precision": 0.3157894736842105,
+      "recall": 0.46153846153846156,
+      "f1": 0.37499999999999994
+    },
+    {
+      "alignment_min_similarity": 0.46,
+      "precision": 0.45454545454545453,
+      "recall": 0.38461538461538464,
+      "f1": 0.41666666666666663
+    },
+    {
+      "alignment_min_similarity": 0.5,
+      "precision": 0.5,
+      "recall": 0.3076923076923077,
+      "f1": 0.380952380952381
+    },
+    {
+      "alignment_min_similarity": 0.54,
+      "precision": 0.6666666666666666,
+      "recall": 0.3076923076923077,
+      "f1": 0.42105263157894735
+    },
+    {
+      "alignment_min_similarity": 0.58,
+      "precision": 0.8,
+      "recall": 0.3076923076923077,
+      "f1": 0.4444444444444444
+    }
+  ],
+  "frozen_config": {
+    "alignment_algorithm_version": "align-v1.0",
+    "alignment_min_similarity": 0.34,
+    "alignment_secondary_min_similarity": 0.31,
+    "alignment_secondary_ratio_threshold": 0.85,
+    "alignment_max_matches_per_comment": 3,
+    "alignment_min_background_margin": 0.08,
+    "alignment_ambiguity_margin": 0.03,
+    "alignment_neighbor_window_weight": 0.0,
+    "alignment_explicit_ts_gap_tolerance_seconds": 10.0,
+    "alignment_explicit_ts_semantic_floor": 0.15,
+    "alignment_explicit_ts_disagree_margin": 0.25,
+    "alignment_similarity_batch_size": 64
+  },
+  "default_config": {
+    "alignment_algorithm_version": "align-v1.0",
+    "alignment_min_similarity": 0.38,
+    "alignment_secondary_min_similarity": 0.35,
+    "alignment_secondary_ratio_threshold": 0.85,
+    "alignment_max_matches_per_comment": 3,
+    "alignment_min_background_margin": 0.08,
+    "alignment_ambiguity_margin": 0.03,
+    "alignment_neighbor_window_weight": 0.0,
+    "alignment_explicit_ts_gap_tolerance_seconds": 10.0,
+    "alignment_explicit_ts_semantic_floor": 0.15,
+    "alignment_explicit_ts_disagree_margin": 0.25,
+    "alignment_similarity_batch_size": 64
+  },
+  "dev_report_default_config": {
+    "overall": {
+      "count": 103,
+      "comment_level": {
+        "tp": 8,
+        "fp": 18,
+        "fn": 5,
+        "tn": 72,
+        "precision": 0.3076923076923077,
+        "recall": 0.6153846153846154,
+        "f1": 0.4102564102564103,
+        "false_match_rate": 0.2,
+        "coverage": 0.2714285714285714
+      },
+      "segment_level": {
+        "precision_at_1": {
+          "mean": 0.3076923076923077,
+          "ci_low": 0.07692307692307693,
+          "ci_high": 0.6153846153846154,
+          "n_samples": 13
+        },
+        "precision_at_3": {
+          "mean": 0.2948717948717949,
+          "ci_low": 0.10256410256410256,
+          "ci_high": 0.5387820512820509,
+          "n_samples": 13
+        },
+        "recall_at_1": {
+          "mean": 0.3076923076923077,
+          "ci_low": 0.07692307692307693,
+          "ci_high": 0.6153846153846154,
+          "n_samples": 13
+        },
+        "recall_at_3": {
+          "mean": 0.38461538461538464,
+          "ci_low": 0.15384615384615385,
+          "ci_high": 0.6923076923076923,
+          "n_samples": 13
+        },
+        "hit_at_1": {
+          "mean": 0.3076923076923077,
+          "ci_low": 0.07692307692307693,
+          "ci_high": 0.6153846153846154,
+          "n_samples": 13
+        },
+        "hit_at_3": {
+          "mean": 0.38461538461538464,
+          "ci_low": 0.15384615384615385,
+          "ci_high": 0.6923076923076923,
+          "n_samples": 13
+        },
+        "mrr": {
+          "mean": 0.34615384615384615,
+          "ci_low": 0.11538461538461539,
+          "ci_high": 0.6153846153846154,
+          "n_samples": 13
+        },
+        "adjacent_near_hit_at_1": {
+          "mean": 0.07692307692307693,
+          "ci_low": 0.0,
+          "ci_high": 0.23076923076923078,
+          "n_samples": 13
+        },
+        "adjacent_near_hit_at_3": {
+          "mean": 0.15384615384615385,
+          "ci_low": 0.0,
+          "ci_high": 0.38461538461538464,
+          "n_samples": 13
+        }
+      },
+      "topic_attribution": {
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      "timestamp_hit_rate": 0.3,
+      "txt_timestamp_fabrication_rate": 0.0,
+      "spam_exclusion_correctness": 0.36363636363636365
+    },
+    "per_category": {
+      "ambiguous_sarcastic_multilingual": {
+        "count": 4,
+        "comment_level": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 4,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.0,
+          "coverage": 0.0
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "direct_semantic": {
+        "count": 5,
+        "comment_level": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 1,
+          "tn": 1,
+          "precision": 1.0,
+          "recall": 0.75,
+          "f1": 0.8571428571428571,
+          "false_match_rate": 0.0,
+          "coverage": 0.6
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.25,
+            "ci_low": 0.0,
+            "ci_high": 0.75,
+            "n_samples": 4
+          },
+          "precision_at_3": {
+            "mean": 0.20833333333333331,
+            "ci_low": 0.0,
+            "ci_high": 0.41666666666666663,
+            "n_samples": 4
+          },
+          "recall_at_1": {
+            "mean": 0.25,
+            "ci_low": 0.0,
+            "ci_high": 0.75,
+            "n_samples": 4
+          },
+          "recall_at_3": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 4
+          },
+          "hit_at_1": {
+            "mean": 0.25,
+            "ci_low": 0.0,
+            "ci_high": 0.75,
+            "n_samples": 4
+          },
+          "hit_at_3": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 4
+          },
+          "mrr": {
+            "mean": 0.375,
+            "ci_low": 0.0,
+            "ci_high": 0.75,
+            "n_samples": 4
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.25,
+            "ci_low": 0.0,
+            "ci_high": 0.75,
+            "n_samples": 4
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.25,
+            "ci_low": 0.0,
+            "ci_high": 0.75,
+            "n_samples": 4
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "explicit_timestamp": {
+        "count": 10,
+        "comment_level": {
+          "tp": 4,
+          "fp": 1,
+          "fn": 2,
+          "tn": 3,
+          "precision": 0.8,
+          "recall": 0.6666666666666666,
+          "f1": 0.7272727272727272,
+          "false_match_rate": 0.25,
+          "coverage": 0.5
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.5,
+            "ci_low": 0.16666666666666666,
+            "ci_high": 0.8333333333333334,
+            "n_samples": 6
+          },
+          "precision_at_3": {
+            "mean": 0.5,
+            "ci_low": 0.16666666666666666,
+            "ci_high": 0.8333333333333334,
+            "n_samples": 6
+          },
+          "recall_at_1": {
+            "mean": 0.5,
+            "ci_low": 0.16666666666666666,
+            "ci_high": 0.8333333333333334,
+            "n_samples": 6
+          },
+          "recall_at_3": {
+            "mean": 0.5,
+            "ci_low": 0.16666666666666666,
+            "ci_high": 0.8333333333333334,
+            "n_samples": 6
+          },
+          "hit_at_1": {
+            "mean": 0.5,
+            "ci_low": 0.16666666666666666,
+            "ci_high": 0.8333333333333334,
+            "n_samples": 6
+          },
+          "hit_at_3": {
+            "mean": 0.5,
+            "ci_low": 0.16666666666666666,
+            "ci_high": 0.8333333333333334,
+            "n_samples": 6
+          },
+          "mrr": {
+            "mean": 0.5,
+            "ci_low": 0.16666666666666666,
+            "ci_high": 0.8333333333333334,
+            "n_samples": 6
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 6
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 6
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": 0.3,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "generic": {
+        "count": 43,
+        "comment_level": {
+          "tp": 0,
+          "fp": 13,
+          "fn": 0,
+          "tn": 30,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.3023255813953488,
+          "coverage": 0.4
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": 0.42857142857142855
+      },
+      "hard_negatives": {
+        "count": 3,
+        "comment_level": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 0,
+          "tn": 2,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.3333333333333333,
+          "coverage": 0.3333333333333333
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "multiple_relevant_segments": {
+        "count": 2,
+        "comment_level": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "tn": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.0,
+          "coverage": 0.0
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "off_topic": {
+        "count": 32,
+        "comment_level": {
+          "tp": 0,
+          "fp": 2,
+          "fn": 0,
+          "tn": 30,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.0625,
+          "coverage": 0.06896551724137931
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": 0.0
+      },
+      "paraphrased": {
+        "count": 2,
+        "comment_level": {
+          "tp": 1,
+          "fp": 1,
+          "fn": 0,
+          "tn": 0,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "false_match_rate": 1.0,
+          "coverage": 1.0
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "spam": {
+        "count": 2,
+        "comment_level": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 2,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.0,
+          "coverage": 0.0
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": 0.0
+      }
+    },
+    "small_sample_note": "Bootstrap 95% CIs reflect sampling variability only and may be wide on small category slices."
+  },
+  "dev_report_frozen_config": {
+    "overall": {
+      "count": 103,
+      "comment_level": {
+        "tp": 11,
+        "fp": 22,
+        "fn": 2,
+        "tn": 68,
+        "precision": 0.3333333333333333,
+        "recall": 0.8461538461538461,
+        "f1": 0.47826086956521735,
+        "false_match_rate": 0.24444444444444444,
+        "coverage": 0.37142857142857144
+      },
+      "segment_level": {
+        "precision_at_1": {
+          "mean": 0.46153846153846156,
+          "ci_low": 0.23076923076923078,
+          "ci_high": 0.6942307692307674,
+          "n_samples": 13
+        },
+        "precision_at_3": {
+          "mean": 0.3461538461538461,
+          "ci_low": 0.15384615384615385,
+          "ci_high": 0.5769230769230769,
+          "n_samples": 13
+        },
+        "recall_at_1": {
+          "mean": 0.46153846153846156,
+          "ci_low": 0.23076923076923078,
+          "ci_high": 0.6942307692307674,
+          "n_samples": 13
+        },
+        "recall_at_3": {
+          "mean": 0.5384615384615384,
+          "ci_low": 0.3076923076923077,
+          "ci_high": 0.8461538461538461,
+          "n_samples": 13
+        },
+        "hit_at_1": {
+          "mean": 0.46153846153846156,
+          "ci_low": 0.23076923076923078,
+          "ci_high": 0.6942307692307674,
+          "n_samples": 13
+        },
+        "hit_at_3": {
+          "mean": 0.5384615384615384,
+          "ci_low": 0.3076923076923077,
+          "ci_high": 0.8461538461538461,
+          "n_samples": 13
+        },
+        "mrr": {
+          "mean": 0.5,
+          "ci_low": 0.23076923076923078,
+          "ci_high": 0.7692307692307693,
+          "n_samples": 13
+        },
+        "adjacent_near_hit_at_1": {
+          "mean": 0.07692307692307693,
+          "ci_low": 0.0,
+          "ci_high": 0.23076923076923078,
+          "n_samples": 13
+        },
+        "adjacent_near_hit_at_3": {
+          "mean": 0.15384615384615385,
+          "ci_low": 0.0,
+          "ci_high": 0.38461538461538464,
+          "n_samples": 13
+        }
+      },
+      "topic_attribution": {
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      "timestamp_hit_rate": 0.3,
+      "txt_timestamp_fabrication_rate": 0.0,
+      "spam_exclusion_correctness": 0.36363636363636365
+    },
+    "per_category": {
+      "ambiguous_sarcastic_multilingual": {
+        "count": 4,
+        "comment_level": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 4,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.0,
+          "coverage": 0.0
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "direct_semantic": {
+        "count": 5,
+        "comment_level": {
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "tn": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "false_match_rate": 0.0,
+          "coverage": 0.8
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 4
+          },
+          "precision_at_3": {
+            "mean": 0.29166666666666663,
+            "ci_low": 0.125,
+            "ci_high": 0.4583333333333333,
+            "n_samples": 4
+          },
+          "recall_at_1": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 4
+          },
+          "recall_at_3": {
+            "mean": 0.75,
+            "ci_low": 0.25,
+            "ci_high": 1.0,
+            "n_samples": 4
+          },
+          "hit_at_1": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 4
+          },
+          "hit_at_3": {
+            "mean": 0.75,
+            "ci_low": 0.25,
+            "ci_high": 1.0,
+            "n_samples": 4
+          },
+          "mrr": {
+            "mean": 0.625,
+            "ci_low": 0.25,
+            "ci_high": 1.0,
+            "n_samples": 4
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.25,
+            "ci_low": 0.0,
+            "ci_high": 0.75,
+            "n_samples": 4
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.25,
+            "ci_low": 0.0,
+            "ci_high": 0.75,
+            "n_samples": 4
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "explicit_timestamp": {
+        "count": 10,
+        "comment_level": {
+          "tp": 6,
+          "fp": 1,
+          "fn": 0,
+          "tn": 3,
+          "precision": 0.8571428571428571,
+          "recall": 1.0,
+          "f1": 0.923076923076923,
+          "false_match_rate": 0.25,
+          "coverage": 0.7
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.6666666666666666,
+            "ci_low": 0.3333333333333333,
+            "ci_high": 1.0,
+            "n_samples": 6
+          },
+          "precision_at_3": {
+            "mean": 0.5555555555555555,
+            "ci_low": 0.16666666666666666,
+            "ci_high": 0.888888888888889,
+            "n_samples": 6
+          },
+          "recall_at_1": {
+            "mean": 0.6666666666666666,
+            "ci_low": 0.3333333333333333,
+            "ci_high": 1.0,
+            "n_samples": 6
+          },
+          "recall_at_3": {
+            "mean": 0.6666666666666666,
+            "ci_low": 0.3333333333333333,
+            "ci_high": 1.0,
+            "n_samples": 6
+          },
+          "hit_at_1": {
+            "mean": 0.6666666666666666,
+            "ci_low": 0.3333333333333333,
+            "ci_high": 1.0,
+            "n_samples": 6
+          },
+          "hit_at_3": {
+            "mean": 0.6666666666666666,
+            "ci_low": 0.3333333333333333,
+            "ci_high": 1.0,
+            "n_samples": 6
+          },
+          "mrr": {
+            "mean": 0.6666666666666666,
+            "ci_low": 0.3333333333333333,
+            "ci_high": 1.0,
+            "n_samples": 6
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 6
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 6
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": 0.3,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "generic": {
+        "count": 43,
+        "comment_level": {
+          "tp": 0,
+          "fp": 14,
+          "fn": 0,
+          "tn": 29,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.32558139534883723,
+          "coverage": 0.4666666666666667
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": 0.42857142857142855
+      },
+      "hard_negatives": {
+        "count": 3,
+        "comment_level": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 0,
+          "tn": 2,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.3333333333333333,
+          "coverage": 0.3333333333333333
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "multiple_relevant_segments": {
+        "count": 2,
+        "comment_level": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "tn": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.0,
+          "coverage": 0.0
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "off_topic": {
+        "count": 32,
+        "comment_level": {
+          "tp": 0,
+          "fp": 5,
+          "fn": 0,
+          "tn": 27,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.15625,
+          "coverage": 0.1724137931034483
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": 0.0
+      },
+      "paraphrased": {
+        "count": 2,
+        "comment_level": {
+          "tp": 1,
+          "fp": 1,
+          "fn": 0,
+          "tn": 0,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "false_match_rate": 1.0,
+          "coverage": 1.0
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "spam": {
+        "count": 2,
+        "comment_level": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 2,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.0,
+          "coverage": 0.0
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": 0.0
+      }
+    },
+    "small_sample_note": "Bootstrap 95% CIs reflect sampling variability only and may be wide on small category slices."
+  },
+  "held_out_report_default_config": {
+    "overall": {
+      "count": 29,
+      "comment_level": {
+        "tp": 4,
+        "fp": 8,
+        "fn": 2,
+        "tn": 15,
+        "precision": 0.3333333333333333,
+        "recall": 0.6666666666666666,
+        "f1": 0.4444444444444444,
+        "false_match_rate": 0.34782608695652173,
+        "coverage": 0.42857142857142855
+      },
+      "segment_level": {
+        "precision_at_1": {
+          "mean": 0.5,
+          "ci_low": 0.16666666666666666,
+          "ci_high": 0.8333333333333334,
+          "n_samples": 6
+        },
+        "precision_at_3": {
+          "mean": 0.5,
+          "ci_low": 0.16666666666666666,
+          "ci_high": 0.8333333333333334,
+          "n_samples": 6
+        },
+        "recall_at_1": {
+          "mean": 0.5,
+          "ci_low": 0.16666666666666666,
+          "ci_high": 0.8333333333333334,
+          "n_samples": 6
+        },
+        "recall_at_3": {
+          "mean": 0.5,
+          "ci_low": 0.16666666666666666,
+          "ci_high": 0.8333333333333334,
+          "n_samples": 6
+        },
+        "hit_at_1": {
+          "mean": 0.5,
+          "ci_low": 0.16666666666666666,
+          "ci_high": 0.8333333333333334,
+          "n_samples": 6
+        },
+        "hit_at_3": {
+          "mean": 0.5,
+          "ci_low": 0.16666666666666666,
+          "ci_high": 0.8333333333333334,
+          "n_samples": 6
+        },
+        "mrr": {
+          "mean": 0.5,
+          "ci_low": 0.16666666666666666,
+          "ci_high": 0.8333333333333334,
+          "n_samples": 6
+        },
+        "adjacent_near_hit_at_1": {
+          "mean": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "n_samples": 6
+        },
+        "adjacent_near_hit_at_3": {
+          "mean": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "n_samples": 6
+        }
+      },
+      "topic_attribution": {
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      "timestamp_hit_rate": 0.0,
+      "txt_timestamp_fabrication_rate": 0.0,
+      "spam_exclusion_correctness": 1.0
+    },
+    "per_category": {
+      "ambiguous_sarcastic_multilingual": {
+        "count": 1,
+        "comment_level": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "false_match_rate": 0.0,
+          "coverage": 1.0
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          },
+          "precision_at_3": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          },
+          "recall_at_1": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          },
+          "recall_at_3": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          },
+          "hit_at_1": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          },
+          "hit_at_3": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          },
+          "mrr": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "explicit_timestamp": {
+        "count": 2,
+        "comment_level": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "tn": 0,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "false_match_rate": 0.0,
+          "coverage": 0.5
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 2
+          },
+          "precision_at_3": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 2
+          },
+          "recall_at_1": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 2
+          },
+          "recall_at_3": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 2
+          },
+          "hit_at_1": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 2
+          },
+          "hit_at_3": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 2
+          },
+          "mrr": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 2
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": 0.0,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "generic": {
+        "count": 1,
+        "comment_level": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.0,
+          "coverage": 0.0
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": 1.0
+      },
+      "hard_negatives": {
+        "count": 5,
+        "comment_level": {
+          "tp": 0,
+          "fp": 2,
+          "fn": 0,
+          "tn": 3,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.4,
+          "coverage": 0.4
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "off_topic": {
+        "count": 17,
+        "comment_level": {
+          "tp": 0,
+          "fp": 6,
+          "fn": 0,
+          "tn": 11,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.35294117647058826,
+          "coverage": 0.35294117647058826
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "paraphrased": {
+        "count": 3,
+        "comment_level": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 1,
+          "tn": 0,
+          "precision": 1.0,
+          "recall": 0.6666666666666666,
+          "f1": 0.8,
+          "false_match_rate": 0.0,
+          "coverage": 0.6666666666666666
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.3333333333333333,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 3
+          },
+          "precision_at_3": {
+            "mean": 0.3333333333333333,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 3
+          },
+          "recall_at_1": {
+            "mean": 0.3333333333333333,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 3
+          },
+          "recall_at_3": {
+            "mean": 0.3333333333333333,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 3
+          },
+          "hit_at_1": {
+            "mean": 0.3333333333333333,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 3
+          },
+          "hit_at_3": {
+            "mean": 0.3333333333333333,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 3
+          },
+          "mrr": {
+            "mean": 0.3333333333333333,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 3
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 3
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 3
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      }
+    },
+    "small_sample_note": "Bootstrap 95% CIs reflect sampling variability only and may be wide on small category slices."
+  },
+  "held_out_report_frozen_config_SINGLE_LOOK": {
+    "overall": {
+      "count": 29,
+      "comment_level": {
+        "tp": 4,
+        "fp": 9,
+        "fn": 2,
+        "tn": 14,
+        "precision": 0.3076923076923077,
+        "recall": 0.6666666666666666,
+        "f1": 0.42105263157894735,
+        "false_match_rate": 0.391304347826087,
+        "coverage": 0.4642857142857143
+      },
+      "segment_level": {
+        "precision_at_1": {
+          "mean": 0.5,
+          "ci_low": 0.16666666666666666,
+          "ci_high": 0.8333333333333334,
+          "n_samples": 6
+        },
+        "precision_at_3": {
+          "mean": 0.5,
+          "ci_low": 0.16666666666666666,
+          "ci_high": 0.8333333333333334,
+          "n_samples": 6
+        },
+        "recall_at_1": {
+          "mean": 0.5,
+          "ci_low": 0.16666666666666666,
+          "ci_high": 0.8333333333333334,
+          "n_samples": 6
+        },
+        "recall_at_3": {
+          "mean": 0.5,
+          "ci_low": 0.16666666666666666,
+          "ci_high": 0.8333333333333334,
+          "n_samples": 6
+        },
+        "hit_at_1": {
+          "mean": 0.5,
+          "ci_low": 0.16666666666666666,
+          "ci_high": 0.8333333333333334,
+          "n_samples": 6
+        },
+        "hit_at_3": {
+          "mean": 0.5,
+          "ci_low": 0.16666666666666666,
+          "ci_high": 0.8333333333333334,
+          "n_samples": 6
+        },
+        "mrr": {
+          "mean": 0.5,
+          "ci_low": 0.16666666666666666,
+          "ci_high": 0.8333333333333334,
+          "n_samples": 6
+        },
+        "adjacent_near_hit_at_1": {
+          "mean": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "n_samples": 6
+        },
+        "adjacent_near_hit_at_3": {
+          "mean": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "n_samples": 6
+        }
+      },
+      "topic_attribution": {
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      "timestamp_hit_rate": 0.0,
+      "txt_timestamp_fabrication_rate": 0.0,
+      "spam_exclusion_correctness": 1.0
+    },
+    "per_category": {
+      "ambiguous_sarcastic_multilingual": {
+        "count": 1,
+        "comment_level": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "tn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "false_match_rate": 0.0,
+          "coverage": 1.0
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          },
+          "precision_at_3": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          },
+          "recall_at_1": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          },
+          "recall_at_3": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          },
+          "hit_at_1": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          },
+          "hit_at_3": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          },
+          "mrr": {
+            "mean": 1.0,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "n_samples": 1
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 1
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "explicit_timestamp": {
+        "count": 2,
+        "comment_level": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "tn": 0,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "false_match_rate": 0.0,
+          "coverage": 0.5
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 2
+          },
+          "precision_at_3": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 2
+          },
+          "recall_at_1": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 2
+          },
+          "recall_at_3": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 2
+          },
+          "hit_at_1": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 2
+          },
+          "hit_at_3": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 2
+          },
+          "mrr": {
+            "mean": 0.5,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 2
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 2
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": 0.0,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "generic": {
+        "count": 1,
+        "comment_level": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.0,
+          "coverage": 0.0
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": 1.0
+      },
+      "hard_negatives": {
+        "count": 5,
+        "comment_level": {
+          "tp": 0,
+          "fp": 2,
+          "fn": 0,
+          "tn": 3,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.4,
+          "coverage": 0.4
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "off_topic": {
+        "count": 17,
+        "comment_level": {
+          "tp": 0,
+          "fp": 7,
+          "fn": 0,
+          "tn": 10,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_match_rate": 0.4117647058823529,
+          "coverage": 0.4117647058823529
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "precision_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "recall_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "mrr": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 0
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      },
+      "paraphrased": {
+        "count": 3,
+        "comment_level": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 1,
+          "tn": 0,
+          "precision": 1.0,
+          "recall": 0.6666666666666666,
+          "f1": 0.8,
+          "false_match_rate": 0.0,
+          "coverage": 0.6666666666666666
+        },
+        "segment_level": {
+          "precision_at_1": {
+            "mean": 0.3333333333333333,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 3
+          },
+          "precision_at_3": {
+            "mean": 0.3333333333333333,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 3
+          },
+          "recall_at_1": {
+            "mean": 0.3333333333333333,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 3
+          },
+          "recall_at_3": {
+            "mean": 0.3333333333333333,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 3
+          },
+          "hit_at_1": {
+            "mean": 0.3333333333333333,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 3
+          },
+          "hit_at_3": {
+            "mean": 0.3333333333333333,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 3
+          },
+          "mrr": {
+            "mean": 0.3333333333333333,
+            "ci_low": 0.0,
+            "ci_high": 1.0,
+            "n_samples": 3
+          },
+          "adjacent_near_hit_at_1": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 3
+          },
+          "adjacent_near_hit_at_3": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "n_samples": 3
+          }
+        },
+        "topic_attribution": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timestamp_hit_rate": null,
+        "txt_timestamp_fabrication_rate": 0.0,
+        "spam_exclusion_correctness": null
+      }
+    },
+    "small_sample_note": "Bootstrap 95% CIs reflect sampling variability only and may be wide on small category slices."
+  }
+}

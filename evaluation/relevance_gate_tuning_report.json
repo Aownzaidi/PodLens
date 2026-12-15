@@ -1,0 +1,225 @@
+{
+  "dev_video_ids": [
+    "RR2bORcvzKs",
+    "rKpltaOMFdc",
+    "oX7OduG1YmI"
+  ],
+  "held_out_video_ids_never_queried": [
+    "RmLj4B4xkfY"
+  ],
+  "candidate_population_size": 442,
+  "grid_search": [
+    {
+      "near_empty_max_tokens": 0,
+      "min_shared_rare_tokens": 1,
+      "should_gate_total": 58,
+      "should_gate_hit": 9,
+      "should_gate_recall": 0.15517241379310345,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    },
+    {
+      "near_empty_max_tokens": 0,
+      "min_shared_rare_tokens": 2,
+      "should_gate_total": 58,
+      "should_gate_hit": 11,
+      "should_gate_recall": 0.1896551724137931,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    },
+    {
+      "near_empty_max_tokens": 0,
+      "min_shared_rare_tokens": 3,
+      "should_gate_total": 58,
+      "should_gate_hit": 11,
+      "should_gate_recall": 0.1896551724137931,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    },
+    {
+      "near_empty_max_tokens": 0,
+      "min_shared_rare_tokens": 4,
+      "should_gate_total": 58,
+      "should_gate_hit": 11,
+      "should_gate_recall": 0.1896551724137931,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    },
+    {
+      "near_empty_max_tokens": 0,
+      "min_shared_rare_tokens": 5,
+      "should_gate_total": 58,
+      "should_gate_hit": 11,
+      "should_gate_recall": 0.1896551724137931,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    },
+    {
+      "near_empty_max_tokens": 1,
+      "min_shared_rare_tokens": 1,
+      "should_gate_total": 58,
+      "should_gate_hit": 10,
+      "should_gate_recall": 0.1724137931034483,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    },
+    {
+      "near_empty_max_tokens": 1,
+      "min_shared_rare_tokens": 2,
+      "should_gate_total": 58,
+      "should_gate_hit": 13,
+      "should_gate_recall": 0.22413793103448276,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    },
+    {
+      "near_empty_max_tokens": 1,
+      "min_shared_rare_tokens": 3,
+      "should_gate_total": 58,
+      "should_gate_hit": 13,
+      "should_gate_recall": 0.22413793103448276,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    },
+    {
+      "near_empty_max_tokens": 1,
+      "min_shared_rare_tokens": 4,
+      "should_gate_total": 58,
+      "should_gate_hit": 13,
+      "should_gate_recall": 0.22413793103448276,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    },
+    {
+      "near_empty_max_tokens": 1,
+      "min_shared_rare_tokens": 5,
+      "should_gate_total": 58,
+      "should_gate_hit": 13,
+      "should_gate_recall": 0.22413793103448276,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    },
+    {
+      "near_empty_max_tokens": 2,
+      "min_shared_rare_tokens": 1,
+      "should_gate_total": 58,
+      "should_gate_hit": 14,
+      "should_gate_recall": 0.2413793103448276,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    },
+    {
+      "near_empty_max_tokens": 2,
+      "min_shared_rare_tokens": 2,
+      "should_gate_total": 58,
+      "should_gate_hit": 19,
+      "should_gate_recall": 0.3275862068965517,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    },
+    {
+      "near_empty_max_tokens": 2,
+      "min_shared_rare_tokens": 3,
+      "should_gate_total": 58,
+      "should_gate_hit": 19,
+      "should_gate_recall": 0.3275862068965517,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    },
+    {
+      "near_empty_max_tokens": 2,
+      "min_shared_rare_tokens": 4,
+      "should_gate_total": 58,
+      "should_gate_hit": 19,
+      "should_gate_recall": 0.3275862068965517,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    },
+    {
+      "near_empty_max_tokens": 2,
+      "min_shared_rare_tokens": 5,
+      "should_gate_total": 58,
+      "should_gate_hit": 19,
+      "should_gate_recall": 0.3275862068965517,
+      "must_not_gate_total": 14,
+      "must_not_gate_wrongly_blocked": 0,
+      "false_block_rate": 0.0,
+      "wrongly_blocked_examples": []
+    }
+  ],
+  "frozen_config": {
+    "near_empty_max_tokens": 2,
+    "min_shared_rare_tokens": 2
+  },
+  "guard_rescues": {
+    "explicit_timestamp_guard": {
+      "count": 0,
+      "examples": []
+    },
+    "shared_rare_token_guard": {
+      "count": 18,
+      "examples": [
+        "RR2bORcvzKs/17: 'Raj please bring elon musk, \ud83e\udee1 im sending you lots of positive vibrations so that you could make it happen\u2728\ufe0f' (gold=None)",
+        "RR2bORcvzKs/67: \"Wow... great conversation it's like dreams come true... already I saw in a dream that you do a podcast with Mel Robbins \u2764\" (gold=off_topic)",
+        "RR2bORcvzKs/81: 'Hey Raj, once again excellent content by you and your team. Next time when you bring a Psychologist, or a Neurologist on your show please do talk about the issue of Maladaptive day dreaming, how does one get addicted, what do people say when they had got recovered from it, what causes one to get into that state..?' (gold=None)",
+        "RR2bORcvzKs/84: 'Bro please bring James Clear' (gold=None)",
+        "RR2bORcvzKs/147: 'You guys must bring Acharya Prashant.He is teacher world needs today specially India.' (gold=None)",
+        "rKpltaOMFdc/246: 'Glad you enjoyed it! :)' (gold=None)",
+        "rKpltaOMFdc/298: \"\ud83d\ude02 I'm here to improve my English speaking, pronunciation etc.\" (gold=None)",
+        "rKpltaOMFdc/300: \"I'm here to improve my listening and pronunciation\ud83d\ude02\" (gold=None)",
+        "rKpltaOMFdc/305: \"I'm here to improve my english and be confidence too as a woman\" (gold=None)",
+        "rKpltaOMFdc/318: 'i am sure to improve my english talk' (gold=None)"
+      ]
+    },
+    "quote_overlap_guard": {
+      "count": 0,
+      "examples": []
+    }
+  },
+  "separate_category_report": {
+    "txt_transcript": {
+      "total": 0,
+      "gated": 0
+    },
+    "hard_negatives": {
+      "total": 1,
+      "gated": 0
+    },
+    "ambiguous_sarcastic_multilingual": {
+      "total": 4,
+      "gated": 0
+    }
+  },
+  "limitations": {
+    "zero_false_block_sample_size": 14,
+    "note": "Zero false blocks at the frozen config was measured on only 14 must-not-gate dev comments. This is a small sample; the guarantee should be read as 'no false blocks observed on this sample', not as a population-level zero false-block rate."
+  }
+}

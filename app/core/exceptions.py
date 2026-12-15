@@ -53,3 +53,59 @@ class AnalysisNotFoundError(PodLensError):
 
 class NotAPodcastError(PodLensError):
     """Raised when the submitted video is classified as non-podcast content."""
+
+
+class InvalidTranscriptSelectionError(PodLensError, ValueError):
+    """Raised when a manual transcript selection is missing, invalid, or unavailable."""
+
+
+class TranscriptUnavailableError(PodLensError):
+    """Raised when no transcript is available for a requested video or operation."""
+
+
+class TranscriptAuthorizationError(PodLensError):
+    """Raised when caption retrieval lacks required YouTube OAuth authorization."""
+
+
+class InvalidTranscriptFormatError(PodLensError, ValueError):
+    """Raised when an uploaded TXT, SRT, or VTT transcript fails validation or parsing."""
+
+
+class InvalidAudioFileError(PodLensError, ValueError):
+    """Raised when an uploaded audio file is empty, unsupported, oversized, or corrupted."""
+
+
+class WhisperNotConfiguredError(PodLensError):
+    """Raised when Groq Whisper transcription is requested without a configured API key."""
+
+
+class WhisperTranscriptionError(PodLensError):
+    """Raised when Groq Whisper transcription fails (rate limit, timeout, API error)."""
+
+
+class AlignmentPersistenceError(PodLensError):
+    """Base error for Phase 4 Stage 4 alignment persistence, caching, and reconstruction."""
+
+
+class StaleAlignmentSnapshotError(AlignmentPersistenceError):
+    """Raised when source video/transcript/comment/topic state changed before atomic commit."""
+
+
+class HistoricalAlignmentIncompleteError(AlignmentPersistenceError):
+    """Raised when stored historical alignment runs or decisions are missing deleted child rows."""
+
+
+class CorruptedAlignmentPersistenceError(AlignmentPersistenceError):
+    """Raised when persisted alignment JSON or invariants are malformed or unsupported."""
+
+
+class ConcurrentAlignmentError(PodLensError):
+    """Raised when comment alignment is already active for the same database/transcript."""
+
+
+class AlignmentCancelledError(PodLensError):
+    """Raised when an active comment alignment orchestration run is cooperatively cancelled."""
+
+
+class AlignmentBusyError(AlignmentPersistenceError):
+    """Raised when SQLite write lock acquisition fails due to concurrent write contention."""
