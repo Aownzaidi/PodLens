@@ -502,7 +502,16 @@ const PodLensApp = (() => {
     }
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
+  document.addEventListener("DOMContentLoaded", async () => {
+    // Resolve who is signed in before any /api/* call. init() returns false when
+    // it has already redirected to the sign-in page or shown the waiting-for-
+    // approval screen, in which case loading workspace data would only produce
+    // 401s and 403s.
+    if (typeof PodLensAuth !== "undefined") {
+      const mayProceed = await PodLensAuth.init();
+      if (!mayProceed) return;
+    }
+
     setupEventListeners();
     if (typeof PodLensAlignment !== "undefined") PodLensAlignment.init();
     setStatusPanel(false);

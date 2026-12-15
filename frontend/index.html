@@ -8,9 +8,9 @@
      browser which ignores these tags and asks for /favicon.ico anyway gets a
      file instead of a 404. Both are served by the StaticFiles mount, so no
      route and no backend change is involved. -->
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=13" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=14" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
-<link rel="stylesheet" href="css/styles.css?v=13" />
+<link rel="stylesheet" href="css/styles.css?v=14" />
 <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
 </head>
 <body>
@@ -39,6 +39,8 @@
         <span class="pill-dot"></span>
         <span id="active-video-title-pill" class="pill-text">Loaded Video</span>
       </div>
+      <!-- Filled in by js/auth.js once /auth/me answers: signed-in name + Sign out. -->
+      <div id="auth-header-slot" class="auth-header-slot"></div>
       <span class="version-pill">v1.0</span>
     </div>
   </div>
@@ -504,14 +506,16 @@
 </main>
 
 <!-- Frontend Scripts (Cache-busted) -->
-<script src="js/api.js?v=13"></script>
-<script src="js/dashboard.js?v=13"></script>
-<script src="js/comments.js?v=13"></script>
-<script src="js/report.js?v=13"></script>
-<script src="js/currentness.js?v=13"></script>
-<script src="js/timeline.js?v=13"></script>
-<script src="js/matches.js?v=13"></script>
-<script src="js/alignment.js?v=13"></script>
-<script src="js/app.js?v=13"></script>
+<!-- auth.js first: app.js waits on PodLensAuth.init() before loading any data. -->
+<script src="js/auth.js?v=14"></script>
+<script src="js/api.js?v=14"></script>
+<script src="js/dashboard.js?v=14"></script>
+<script src="js/comments.js?v=14"></script>
+<script src="js/report.js?v=14"></script>
+<script src="js/currentness.js?v=14"></script>
+<script src="js/timeline.js?v=14"></script>
+<script src="js/matches.js?v=14"></script>
+<script src="js/alignment.js?v=14"></script>
+<script src="js/app.js?v=14"></script>
 </body>
 </html>

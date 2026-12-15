@@ -22,6 +22,54 @@ def pytest_configure(config):
         "(opts out of the autouse isolation fixture; only for tests that assert on "
         "schema initialization itself).",
     )
+    config.addinivalue_line(
+        "markers",
+        "real_auth: do not auto-authenticate /api/* requests (opts out of the autouse "
+        "_api_requests_are_authenticated fixture). Used by tests that exercise the "
+        "gate itself -- signed out, unapproved, approved.",
+    )
+
+
+@pytest.fixture(autouse=True)
+def _api_requests_are_authenticated(request):
+    """Let the pre-auth API tests keep calling /api/* without signing in.
+
+    Every /api/* route now depends on app.api.auth.require_approved_user, so
+    without this the ~200 existing API tests would all get 401. They are about
+    analysis, alignment and timeline behaviour, not about who is asking, so the
+    dependency is overridden with a stand-in approved account.
+
+    This is a *test* override via app.dependency_overrides -- there is deliberately
+    no setting, env var or production flag that disables the gate, so this cannot
+    leak into a running server.
+
+    Tests that assert on the gate itself mark themselves `real_auth` to opt out.
+    """
+    if "real_auth" in request.keywords:
+        yield
+        return
+
+    from app.api.auth import require_approved_user
+    from app.main import app
+    from app.models.database_models import User
+
+    def _approved_test_user() -> User:
+        # Not added to any session: the gate only reads is_approved/is_admin, and a
+        # detached instance keeps this fixture independent of each test's own engine.
+        return User(
+            id=-1,
+            email="tests@podlens.local",
+            name="Test User",
+            is_approved=True,
+            is_admin=False,
+            failed_attempts=0,
+        )
+
+    app.dependency_overrides[require_approved_user] = _approved_test_user
+    try:
+        yield
+    finally:
+        app.dependency_overrides.pop(require_approved_user, None)
 
 
 @pytest.fixture(autouse=True)

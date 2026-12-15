@@ -3,11 +3,17 @@ from __future__ import annotations
 
 import json
 import math
+import secrets
 from functools import lru_cache
 from typing import Optional
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Lazily created fallback signing key, shared by every Settings instance in the
+# process so that two calls to resolved_secret_key() never invalidate each other's
+# cookies. Only used when SECRET_KEY is unset; see Settings.resolved_secret_key.
+_EPHEMERAL_SECRET_KEY: Optional[str] = None
 
 
 class Settings(BaseSettings):
@@ -139,9 +145,40 @@ class Settings(BaseSettings):
     model_inference_batch_size: int = 16
     force_cpu: bool = False
 
+    # ---------------------------------------------------------------------
+    # Authentication (session cookie, password login, Google OpenID)
+    # ---------------------------------------------------------------------
+    # Signing key for the session cookie. Leave unset in development: the app then
+    # generates a random per-process key (see resolved_secret_key), which is safe but
+    # logs every user out on restart. Set it in .env for anything long-lived.
+    secret_key: Optional[str] = None
+
+    # Google OpenID Connect client. Both halves must be set for /auth/google/* to work;
+    # with either missing those two routes report 503 and email+password still works.
+    google_client_id: Optional[str] = None
+    google_client_secret: Optional[str] = None
+    oauth_redirect_url: str = "http://127.0.0.1:8000/auth/google/callback"
+
+    # Comma-separated emails that are auto-approved admins on sign-up or first sign-in.
+    # Everyone else starts unapproved and waits for the project team.
+    admin_emails: str = ""
+
+    # Send the session cookie only over HTTPS. Keep false for local http development;
+    # set true in any deployment that terminates TLS.
+    cookie_secure: bool = False
+
+    # Session lifetime, seconds. 7 days.
+    session_max_age_seconds: int = 7 * 24 * 60 * 60
+
+    # Password login throttling.
+    auth_max_failed_attempts: int = 5
+    auth_lockout_minutes: int = 15
+    auth_min_password_length: int = 8
+
     # App
-    # Loopback by default: PodLens has no authentication layer, so binding 0.0.0.0 would
-    # expose every endpoint to the reachable network. Override with APP_HOST when a
+    # Loopback by default. Every /api/* route now requires an approved session, but the
+    # default stays on loopback: a wildcard bind would also expose the sign-in and
+    # sign-up routes themselves to the reachable network. Override with APP_HOST when a
     # deployment genuinely needs a non-loopback bind.
     app_host: str = "127.0.0.1"
     app_port: int = 8000
@@ -358,6 +395,28 @@ class Settings(BaseSettings):
             )
         return v
 
+    @field_validator(
+        "session_max_age_seconds",
+        "auth_max_failed_attempts",
+        "auth_lockout_minutes",
+    )
+    @classmethod
+    def _validate_auth_positive_int_bounds(cls, v: int, info) -> int:
+        # A bad .env must fail at startup, not silently disable the lockout.
+        if v < 1:
+            raise ValueError(f"{info.field_name} must be >= 1, got {v}")
+        return v
+
+    @field_validator("auth_min_password_length")
+    @classmethod
+    def _validate_auth_min_password_length(cls, v: int) -> int:
+        if v < 8:
+            raise ValueError(
+                f"auth_min_password_length must be at least 8, got {v}; shortening the "
+                "minimum below 8 characters is not a supported configuration."
+            )
+        return v
+
     @model_validator(mode="after")
     def _validate_alignment_threshold_relationships(self) -> "Settings":
         if self.alignment_secondary_min_similarity > self.alignment_min_similarity:
@@ -410,6 +469,47 @@ class Settings(BaseSettings):
     @property
     def youtube_oauth_configured(self) -> bool:
         return bool(self.youtube_oauth_token_file and self.youtube_oauth_token_file.strip())
+
+    def resolved_secret_key(self) -> str:
+        """Session-cookie signing key, falling back to a random per-process key.
+
+        A missing SECRET_KEY must not be a startup crash (tests and a fresh clone
+        both run without one) and must not be a weak constant either, so the
+        fallback is generated per process: sessions simply do not survive a
+        restart. app.main logs a warning when this path is taken.
+        """
+        if self.secret_key and self.secret_key.strip():
+            return self.secret_key.strip()
+        global _EPHEMERAL_SECRET_KEY
+        if _EPHEMERAL_SECRET_KEY is None:
+            _EPHEMERAL_SECRET_KEY = secrets.token_urlsafe(48)
+        return _EPHEMERAL_SECRET_KEY
+
+    @property
+    def secret_key_configured(self) -> bool:
+        return bool(self.secret_key and self.secret_key.strip())
+
+    @property
+    def google_oauth_configured(self) -> bool:
+        return bool(
+            self.google_client_id
+            and self.google_client_id.strip()
+            and self.google_client_secret
+            and self.google_client_secret.strip()
+        )
+
+    def admin_email_set(self) -> frozenset[str]:
+        """ADMIN_EMAILS parsed into a set of lowercased addresses."""
+        return frozenset(
+            part.strip().lower()
+            for part in (self.admin_emails or "").split(",")
+            if part.strip()
+        )
+
+    def is_admin_email(self, email: Optional[str]) -> bool:
+        if not email:
+            return False
+        return email.strip().lower() in self.admin_email_set()
 
     def resolved_summary_model(self) -> str:
         """Return the model used for transcript summarization (defaults to llm_model)."""

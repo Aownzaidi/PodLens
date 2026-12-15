@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sign in - PodLens</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=14" />
+<link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
+<!-- Manrope is not vendored in this repo (no frontend/fonts directory), so it is
+     loaded from Google Fonts with a local system-font stack as the fallback. -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap"
+  rel="stylesheet"
+/>
+<link rel="stylesheet" href="css/login.css?v=14" />
+</head>
+<body>
+
+<main class="auth-layout">
+
+  <!-- Left brand panel: fixed 600px, hidden on narrow viewports. -->
+  <section class="auth-brand" aria-labelledby="auth-brand-title">
+    <div class="auth-brand-inner">
+      <p class="auth-brand-mark">PodLens</p>
+      <h1 class="auth-brand-headline" id="auth-brand-title">
+        Hear what your audience really thinks.
+      </h1>
+      <p class="auth-brand-description">
+        Collect the comments on a podcast episode, align them to the moment they
+        are talking about, and read the sentiment behind them.
+      </p>
+    </div>
+    <!-- Decorative only: conveys no information, so it is hidden from assistive tech. -->
+    <div class="auth-waveform" aria-hidden="true">
+      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
+      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
+      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
+      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
+      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
+      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
+      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
+      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
+    </div>
+  </section>
+
+  <!-- Right: the form. -->
+  <section class="auth-panel">
+    <div class="auth-card">
+
+      <div class="auth-switch" role="tablist" aria-label="Sign in or sign up">
+        <button
+          type="button"
+          class="auth-switch-btn is-active"
+          id="auth-tab-signin"
+          role="tab"
+          aria-selected="true"
+          aria-controls="auth-signin-form"
+        >Sign in</button>
+        <button
+          type="button"
+          class="auth-switch-btn"
+          id="auth-tab-signup"
+          role="tab"
+          aria-selected="false"
+          aria-controls="auth-signup-form"
+        >Sign up</button>
+      </div>
+
+      <!-- One alert region shared by both forms. role="alert" so a screen reader
+           announces a failed sign-in without the user hunting for it. -->
+      <div class="auth-alert" id="auth-alert" role="alert" hidden>
+        <p class="auth-alert-text" id="auth-alert-text"></p>
+        <button type="button" class="auth-alert-action" id="auth-alert-action" hidden></button>
+      </div>
+
+      <!-- ---------------------------- Sign in ---------------------------- -->
+      <form class="auth-form" id="auth-signin-form" role="tabpanel" aria-labelledby="auth-tab-signin" novalidate>
+        <h2 class="auth-title">Sign in</h2>
+
+        <button type="button" class="auth-google-btn" id="auth-google-signin">
+          <svg class="auth-google-icon" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+            <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/>
+            <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.02-3.7H.94v2.33A9 9 0 0 0 9 18z"/>
+            <path fill="#FBBC05" d="M3.98 10.72a5.4 5.4 0 0 1 0-3.44V4.95H.94a9 9 0 0 0 0 8.1l3.04-2.33z"/>
+            <path fill="#EA4335" d="M9 3.58c1.32 0 2.5.46 3.44 1.35l2.58-2.58C13.46.89 11.42 0 9 0A9 9 0 0 0 .94 4.95l3.04 2.33C4.68 5.16 6.66 3.58 9 3.58z"/>
+          </svg>
+          Continue with Google
+        </button>
+
+        <div class="auth-divider"><span>or use your email</span></div>
+
+        <div class="auth-field">
+          <label for="auth-signin-email">Email</label>
+          <input
+            type="email"
+            id="auth-signin-email"
+            name="email"
+            autocomplete="email"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+          />
+        </div>
+
+        <div class="auth-field">
+          <label for="auth-signin-password">Password</label>
+          <input
+            type="password"
+            id="auth-signin-password"
+            name="password"
+            autocomplete="current-password"
+            required
+          />
+        </div>
+
+        <button type="button" class="auth-link-btn" id="auth-forgot-btn">Forgot password?</button>
+        <p class="auth-help" id="auth-forgot-help" hidden>
+          Password resets are handled by hand: contact the project team and they
+          will set a new password for your account.
+        </p>
+
+        <button type="submit" class="auth-submit-btn" id="auth-signin-submit">Sign in</button>
+      </form>
+
+      <!-- ---------------------------- Sign up ---------------------------- -->
+      <form class="auth-form" id="auth-signup-form" role="tabpanel" aria-labelledby="auth-tab-signup" novalidate hidden>
+        <h2 class="auth-title">Create your account</h2>
+
+        <button type="button" class="auth-google-btn" id="auth-google-signup">
+          <svg class="auth-google-icon" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+            <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/>
+            <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.02-3.7H.94v2.33A9 9 0 0 0 9 18z"/>
+            <path fill="#FBBC05" d="M3.98 10.72a5.4 5.4 0 0 1 0-3.44V4.95H.94a9 9 0 0 0 0 8.1l3.04-2.33z"/>
+            <path fill="#EA4335" d="M9 3.58c1.32 0 2.5.46 3.44 1.35l2.58-2.58C13.46.89 11.42 0 9 0A9 9 0 0 0 .94 4.95l3.04 2.33C4.68 5.16 6.66 3.58 9 3.58z"/>
+          </svg>
+          Sign up with Google
+        </button>
+
+        <div class="auth-divider"><span>or use your email</span></div>
+
+        <div class="auth-field">
+          <label for="auth-signup-name">Full name</label>
+          <input type="text" id="auth-signup-name" name="name" autocomplete="name" required />
+        </div>
+
+        <div class="auth-field">
+          <label for="auth-signup-email">Email</label>
+          <input
+            type="email"
+            id="auth-signup-email"
+            name="email"
+            autocomplete="email"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+          />
+        </div>
+
+        <div class="auth-field">
+          <label for="auth-signup-password">Password</label>
+          <input
+            type="password"
+            id="auth-signup-password"
+            name="password"
+            autocomplete="new-password"
+            required
+          />
+          <p class="auth-field-hint">At least 8 characters.</p>
+        </div>
+
+        <button type="submit" class="auth-submit-btn" id="auth-signup-submit">Create account</button>
+
+        <p class="auth-note">
+          New accounts are approved by the project team before the first analysis.
+        </p>
+      </form>
+
+    </div>
+  </section>
+
+</main>
+
+<script src="js/login.js?v=14"></script>
+</body>
+</html>

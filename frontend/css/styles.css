@@ -3391,3 +3391,99 @@ main {
   font-size: 0.68rem;
   color: var(--slate);
 }
+
+/* ---------------------------------------------------------------------------
+   Authentication: the signed-in header slot and the waiting-for-approval screen.
+
+   These live on index.html, so they follow this file's existing variables and
+   look rather than login.css's. js/auth.js fills #auth-header-slot in once
+   /auth/me has answered; it is empty until then, so nothing shifts on a reload.
+   --------------------------------------------------------------------------- */
+
+.auth-header-slot {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.auth-header-slot:empty {
+  display: none;
+}
+
+.auth-header-name {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  color: var(--slate);
+}
+
+.auth-header-signout {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--slate);
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.auth-header-signout:hover {
+  color: var(--text-primary, #fff);
+  border-color: var(--slate);
+}
+
+.auth-pending-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  padding: 3rem 1.5rem;
+}
+
+.auth-pending-card {
+  width: 100%;
+  max-width: 34rem;
+  padding: 2rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  text-align: center;
+}
+
+.auth-pending-title {
+  margin: 0 0 0.9rem;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.auth-pending-text {
+  margin: 0 0 1rem;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  color: var(--slate);
+}
+
+.auth-pending-email {
+  margin: 0 0 1.5rem;
+  font-size: 0.8rem;
+  color: var(--slate);
+  word-break: break-all;
+}
+
+.auth-pending-signout {
+  padding: 0.55rem 1.2rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-pending-signout:hover {
+  border-color: var(--slate);
+}
