@@ -4,8 +4,13 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>PODLENS — Comment Intelligence Pipeline</title>
-<link rel="stylesheet" href="css/styles.css?v=12" />
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<!-- Local icons: favicon.svg is the real artwork; favicon.ico exists so that a
+     browser which ignores these tags and asks for /favicon.ico anyway gets a
+     file instead of a 404. Both are served by the StaticFiles mount, so no
+     route and no backend change is involved. -->
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=13" />
+<link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
+<link rel="stylesheet" href="css/styles.css?v=13" />
 <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
 </head>
 <body>
@@ -234,7 +239,6 @@
               <span id="bar-neu-stat" class="bar-stat">0 (0.0%)</span>
             </div>
           </div>
-          <canvas id="sentiment-chart" height="130" style="display: none;"></canvas>
         </div>
 
         <!-- Spam Breakdown -->
@@ -500,14 +504,14 @@
 </main>
 
 <!-- Frontend Scripts (Cache-busted) -->
-<script src="js/api.js?v=12"></script>
-<script src="js/dashboard.js?v=12"></script>
-<script src="js/comments.js?v=12"></script>
-<script src="js/report.js?v=12"></script>
-<script src="js/currentness.js?v=12"></script>
-<script src="js/timeline.js?v=12"></script>
-<script src="js/matches.js?v=12"></script>
-<script src="js/alignment.js?v=12"></script>
-<script src="js/app.js?v=12"></script>
+<script src="js/api.js?v=13"></script>
+<script src="js/dashboard.js?v=13"></script>
+<script src="js/comments.js?v=13"></script>
+<script src="js/report.js?v=13"></script>
+<script src="js/currentness.js?v=13"></script>
+<script src="js/timeline.js?v=13"></script>
+<script src="js/matches.js?v=13"></script>
+<script src="js/alignment.js?v=13"></script>
+<script src="js/app.js?v=13"></script>
 </body>
 </html>

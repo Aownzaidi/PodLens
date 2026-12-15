@@ -1,7 +1,5 @@
 // Renders the dashboard view with Obsidian & Cyber-Mint Terminal aesthetics
 const PodLensDashboard = (() => {
-  let chartInstance = null;
-
   function sentimentBadgeClass(label) {
     if (label === "positive") return "badge-positive";
     if (label === "negative") return "badge-negative";

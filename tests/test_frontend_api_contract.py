@@ -23,6 +23,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app.api import schemas
 from app.main import app
@@ -443,7 +444,9 @@ def test_alignment_view_declares_the_ids_the_module_uses(index_html_source, elem
 def test_alignment_tab_is_registered(index_html_source):
     assert 'data-view="view-alignment"' in index_html_source
     assert 'id="tab-nav-alignment"' in index_html_source
-    assert '<script src="js/alignment.js?v=12"></script>' in index_html_source
+    # The version is deliberately not pinned here: it is bumped every stage, and
+    # test_every_asset_version_in_index_html_is_identical owns that invariant.
+    assert re.search(r'<script src="js/alignment\.js\?v=\d+"></script>', index_html_source)
 
 
 COMMENT_ALIGNMENT_PY = (
@@ -784,7 +787,7 @@ def test_f3_containers_exist(index_html_source, element_id):
 
 
 def test_currentness_script_is_loaded_before_alignment(index_html_source):
-    assert '<script src="js/currentness.js?v=12"></script>' in index_html_source
+    assert re.search(r'<script src="js/currentness\.js\?v=\d+"></script>', index_html_source)
     assert index_html_source.index("js/currentness.js") < index_html_source.index(
         "js/alignment.js"
     )
@@ -994,7 +997,7 @@ def test_timeline_refreshes_after_a_terminal_alignment_status():
 
 
 def test_timeline_script_is_loaded(index_html_source):
-    assert '<script src="js/timeline.js?v=12"></script>' in index_html_source
+    assert re.search(r'<script src="js/timeline\.js\?v=\d+"></script>', index_html_source)
     assert index_html_source.index("js/timeline.js") < index_html_source.index("js/alignment.js")
 
 
@@ -1313,7 +1316,7 @@ def test_matches_resets_on_video_switch(matches_js_source):
 
 
 def test_matches_script_is_loaded_after_the_timeline(index_html_source):
-    assert '<script src="js/matches.js?v=12"></script>' in index_html_source
+    assert re.search(r'<script src="js/matches\.js\?v=\d+"></script>', index_html_source)
     assert index_html_source.index("js/matches.js") < index_html_source.index("js/alignment.js")
 
 
@@ -1435,6 +1438,7 @@ def frontend_text_files() -> list[Path]:
         list((FRONTEND / "js").glob("*.js"))
         + list((FRONTEND / "css").glob("*.css"))
         + list(FRONTEND.glob("*.html"))
+        + list(FRONTEND.glob("*.svg"))  # favicon.svg is hand-written text too
     )
 
 
@@ -1535,3 +1539,140 @@ def test_active_video_bridge_is_exposed():
     assert "dashboardData.video.video_id" in source, (
         "app.js no longer derives the active video_id from the dashboard payload"
     )
+
+
+# ---------------------------------------------------------------------------
+# 10. Final polish: cache-busting, icons, and no unused CDN libraries (F6)
+# ---------------------------------------------------------------------------
+
+INDEX_HTML = FRONTEND / "index.html"
+
+
+def asset_versions() -> list[tuple[str, str]]:
+    """Every versioned asset reference in index.html as (href, version)."""
+    html = INDEX_HTML.read_text(encoding="utf-8")
+    return re.findall(r'(?:href|src)="([^"]*?)\?v=(\d+)"', html)
+
+
+def test_every_asset_version_in_index_html_is_identical():
+    """Cache-busting here is a hand-maintained ?v=N on every asset.
+
+    There is no build step to stamp hashes, so the version is bumped by hand at
+    the end of each stage. Bumping some files and not others is the failure mode
+    that actually happens, and it ships a mixed-age frontend: a stale cached
+    app.js calling into a fresh matches.js. This test makes that a test failure
+    rather than a bug report.
+    """
+    versions = asset_versions()
+    assert versions, "no ?v= asset references found in index.html at all"
+    distinct = sorted({version for _, version in versions})
+    assert len(distinct) == 1, (
+        f"index.html mixes asset versions {distinct}: "
+        + ", ".join(f"{href}?v={version}" for href, version in versions)
+    )
+
+
+def test_every_local_script_and_stylesheet_is_versioned():
+    """A new module must join the ?v=N convention, not sit outside it."""
+    html = INDEX_HTML.read_text(encoding="utf-8")
+    unversioned = [
+        ref
+        for ref in re.findall(r'(?:href|src)="((?:js|css)/[^"]+)"', html)
+        if "?v=" not in ref
+    ]
+    assert not unversioned, f"local assets without a cache-busting version: {unversioned}"
+
+
+def test_every_versioned_local_asset_exists_on_disk():
+    for href, _ in asset_versions():
+        if href.startswith(("http://", "https://", "//")):
+            continue
+        assert (FRONTEND / href).is_file(), f"index.html references a missing asset: {href}"
+
+
+def test_favicon_is_local_and_linked():
+    """The browser's icon request must be answered by a local file.
+
+    `/favicon.ico` was the only 404 left in the console. Both files live under
+    the StaticFiles mount, so they are served without a route or any backend
+    change.
+    """
+    html = INDEX_HTML.read_text(encoding="utf-8")
+    assert 'rel="icon"' in html, "index.html declares no favicon"
+    assert "favicon.svg" in html and "favicon.ico" in html, (
+        "index.html must link both the SVG icon and the .ico fallback"
+    )
+    assert (FRONTEND / "favicon.svg").is_file()
+    assert (FRONTEND / "favicon.ico").is_file()
+    # No remote icon: the UI must not need the network to render its tab icon.
+    for match in re.findall(r'<link[^>]*rel="[^"]*icon[^"]*"[^>]*>', html):
+        assert "http" not in match, f"favicon is loaded from the network: {match}"
+
+
+def test_favicon_ico_is_a_valid_icon_matching_its_generator():
+    """The committed binary must be reproducible from scripts/make_favicon_ico.py."""
+    from scripts.make_favicon_ico import build_ico, build_pixels
+
+    raw = (FRONTEND / "favicon.ico").read_bytes()
+    # ICO header: reserved=0, type=1 (icon), count>=1.
+    assert raw[:4] == b"\x00\x00\x01\x00", "favicon.ico is not an ICO file"
+    assert raw == build_ico(build_pixels()), (
+        "frontend/favicon.ico no longer matches a fresh render; "
+        "re-run scripts/make_favicon_ico.py"
+    )
+
+
+def test_favicon_requests_are_served_by_the_static_mount():
+    """Serve both icons through the real app, as a browser would ask for them."""
+    client = TestClient(app)
+    for path, expected in (
+        ("/favicon.svg", "svg"),
+        ("/favicon.ico", "icon"),
+    ):
+        response = client.get(path)
+        assert response.status_code == 200, f"{path} returned {response.status_code}"
+        assert expected in response.headers.get("content-type", ""), (
+            f"{path} served as {response.headers.get('content-type')}"
+        )
+
+
+def test_chart_js_is_not_loaded_and_not_used():
+    """Chart.js was loaded from a CDN but never used; F4 hand-rolled the SVG.
+
+    `buildChart` in timeline.js is this project's own function and has nothing
+    to do with the library, so the check looks for the library's global and its
+    script tag, not for the word "chart".
+    """
+    html = INDEX_HTML.read_text(encoding="utf-8")
+    assert "chart.js" not in html.lower(), "the unused Chart.js CDN script is back"
+    assert "sentiment-chart" not in html, "the dead #sentiment-chart canvas is back"
+
+    for path in sorted((FRONTEND / "js").glob("*.js")):
+        source = strip_js_comments(path.read_text(encoding="utf-8"))
+        assert not re.search(r"\bnew\s+Chart\b", source), f"{path.name} instantiates Chart.js"
+        assert not re.search(r"\bChart\s*\.", source), f"{path.name} calls into Chart.js"
+        assert "sentiment-chart" not in source, f"{path.name} still reads the dead canvas"
+
+
+def test_html2pdf_is_still_loaded():
+    """The report export genuinely uses html2pdf; removing it would break F-Phase 2.
+
+    Recorded as a known offline limitation in the README rather than changed.
+    """
+    html = INDEX_HTML.read_text(encoding="utf-8")
+    assert "html2pdf" in html, "the report view needs html2pdf"
+    assert "html2pdf" in (FRONTEND / "js" / "report.js").read_text(encoding="utf-8")
+
+
+def test_readme_documents_the_frontend():
+    """The thesis and the viva both lean on the README; keep the section honest."""
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    assert "Frontend (Module A)" in readme, "README has no frontend section"
+    for needle in (
+        "make_ui_test_db.py",
+        "ui_fixture_state.py",
+        "DATABASE_URL",
+        "textContent",
+        "html2pdf",
+    ):
+        assert needle in readme, f"README frontend section no longer mentions {needle}"

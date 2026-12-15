@@ -534,3 +534,125 @@ clamp reduces structurally empty buckets from 12 of 20 to **1 of 8**, not to zer
 width buckets over unevenly spaced segment midpoints cannot reach zero; eliminating it
 would require quantile bucketing, which would give up fixed-width progress slices. That
 trade-off has not been taken. See §3.2 and limitation 7 of the Stage 4 report.
+
+## 11. Frontend (Module A)
+
+The Module A API is driven from the **ALIGNMENT** tab (`[04]`) of the web UI, which
+sits beside the five pre-existing tabs (`[01]` TARGET, `[02]` DASHBOARD,
+`[03]` COMMENTS, `[05]` REPORT, `[06]` HISTORY). Select a podcast first — from
+the dashboard after an analysis, or from HISTORY — and the tab loads for it;
+with no podcast selected it shows an empty state rather than a blank panel.
+
+### What the ALIGNMENT tab shows
+
+Four stacked panels, top to bottom:
+
+1. **Currentness strip** — one line answering "can I trust what is below?", from
+   `GET /comment-alignment/overview`, which always runs full verification. Each of
+   the six statuses gets its own glyph, word and colour, so the state never relies
+   on colour alone: `current_verified` ✓ *Verified current*, `stale` ! *Out of date*
+   (offers an incremental re-align), `processing` ⟳ *Running*, `unavailable` ∅
+   *Not aligned* (offers a first run), `compatibility_unverified` ? *Cannot verify*
+   (explanation only — verification would require loading the embedding model), and
+   `current_unverified` ? *Not verified*. Each status is accompanied by prose for
+   the backend's reason code.
+2. **Accounting panel** — the run's comment counters (total, eligible, matched,
+   unmatched, excluded, failed) with a note if they fail to partition. Hidden
+   entirely when there is no run.
+3. **Sentiment timeline** — a stacked bar chart from
+   `GET /sentiment-timeline`, in fixed stack order with a legend
+   (positive / neutral / negative, plus unlabeled when present). Low-sample buckets
+   are faded, dash-outlined and marked, with percentages withheld and raw counts in
+   the tooltip. Bucket width and minimum sample size are adjustable; only the
+   control that applies to the current timeline mode is offered. A **Show as table**
+   toggle renders the same buckets as an accessible table. Clicking a bucket selects
+   it and filters the panel below.
+4. **Transcript with matched comments** — the transcript as a spine, each segment
+   with its timing, its text and the comments aligned to it (grouped by their
+   rank-1 segment, the same rule Phase 5 uses). Segments with no matches stay
+   visible but compact. A summary line states how many comments are placed and how
+   many are not shown, split into unmatched and excluded. Each comment chip carries
+   a sentiment badge, its similarity score, a marker when the commenter supplied an
+   explicit timestamp, and a **Why this segment?** link opening the full evidence
+   from `GET /comment-alignment/matches/{comment_id}`.
+
+Sentiment is not part of the alignment decision schema; it is joined client-side
+from `GET /api/analysis/{analysis_id}/comments`, whose `id` is the same comment
+primary key the decisions carry. No backend change was made for the UI.
+
+### Running the UI against a disposable fixture
+
+`podlens.db` contains no transcripts, and alignment writes rows. **Do not click
+through the UI against `podlens.db`.** Build a throwaway database instead — it is
+written outside the repository, and the script opens `podlens.db` read-only and
+verifies it is byte-identical before and after:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\make_ui_test_db.py
+# -> C:\Users\<you>\AppData\Local\Temp\podlens_ui_test\podlens_ui_test.db
+# It prints the exact two lines below, with the real path filled in.
+
+$env:DATABASE_URL = "sqlite:///C:/Users/<you>/AppData/Local/Temp/podlens_ui_test/podlens_ui_test.db"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8091
+```
+
+The fixture copies the four evaluation podcasts (videos, comments, analyses and
+analysis results) from `podlens.db`, loads their transcripts from
+`evaluation/raw_transcripts`, and runs Phase 4 at the shipped defaults, so every
+view has real data. Remove it when finished, and clear the override:
+
+```powershell
+Remove-Item -Recurse -Force "$env:TEMP\podlens_ui_test"
+Remove-Item Env:\DATABASE_URL
+```
+
+`scripts/ui_fixture_state.py` puts the fixture into the states that are otherwise
+hard to reach by hand — `--list`, `--stale VIDEO_ID` (edits a comment so the
+currentness check sees changed source data) and `--unavailable VIDEO_ID` (deletes
+the run). It refuses `podlens.db` by resolved path, any file named `podlens.db`,
+and any path inside the repository.
+
+### Design
+
+- **No build step and no framework.** Plain static HTML, hand-written CSS and
+  vanilla JavaScript in IIFE modules, served by the FastAPI `StaticFiles` mount.
+  There is no `package.json`, no bundler and no `node_modules`; nothing has to be
+  installed or compiled to run the UI. Cache-busting is a hand-maintained `?v=N`
+  query on every asset, kept uniform by a test.
+- **The chart is hand-rolled SVG** (`createElementNS`), not a charting library.
+  The Chart.js CDN script that earlier versions loaded was never used and has been
+  removed.
+- **Security: untrusted text is rendered with `textContent` only.** Comment text,
+  transcript text and author names come from YouTube. The four Module A modules
+  (`api.js`, `currentness.js`, `timeline.js`, `matches.js`, `alignment.js`) contain
+  no `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `document.write`, and a test
+  fails if one appears. The older Phase 1–2 views that do use `innerHTML` route
+  every interpolated value through `PodLensDashboard.escapeHtml`.
+- **Polling is single-interval.** One timer at a time, started by job id from the
+  `POST /process` response, stopped on any terminal status and on leaving the view.
+- Both icons (`favicon.svg`, `favicon.ico`) are local; `favicon.ico` is generated
+  by `scripts/make_favicon_ico.py` and checked against it by a test.
+
+### Known limitations
+
+- **`html2pdf.js` is loaded from a CDN**, so the REPORT tab's PDF export needs
+  internet access; everything else in the UI works offline. It is the only
+  remaining external asset. Vendoring it was out of scope and has not been done.
+- **Estimated mode shows episode progress, not time.** Three of the four
+  evaluation transcripts have no timestamps, so their charts are bucketed by
+  relative position and labelled as percentages. No seconds are displayed anywhere
+  in that mode, because there is no clock to read them off.
+- **The two percentages are not the same measure.** The transcript spine's
+  "N% through the transcript" is by *segment order*; the chart positions a comment
+  by *cumulative text length*. On these transcripts (mean segment length
+  433–495 characters) they land close, but they can disagree, which is why the
+  spine's label says "by segment order".
+- **`compatibility_unverified` and `current_unverified` are covered by tests
+  only.** Neither state arose on the fixture: the overview endpoint always
+  verifies, and `current_unverified` is produced only by the timeline endpoint with
+  `verify_currentness=false`, which the UI never sends. Both are implemented and
+  unit-tested, but have not been seen end-to-end in a browser.
+- **A full Phase 3 transcript view is not built.** The transcript appears only as
+  the alignment spine; uploading and managing transcript versions is still
+  API-only.
+- The UI assumes the single-process deployment described in §5.
