@@ -3090,3 +3090,304 @@ main {
   color: var(--slate);
   font-style: italic;
 }
+
+/* ===================================================================
+   Module A: Transcript Spine & Matched Comments (Frontend Stage F5)
+   The transcript is the spine; comments hang off the segment their
+   rank-1 match placed them on.
+   =================================================================== */
+
+.mx-panel {
+  padding-top: 1rem;
+  margin-top: 1rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mx-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+}
+
+.mx-title {
+  font-weight: 600;
+  font-size: 0.9rem;
+  letter-spacing: 0.03em;
+  color: var(--text-bright);
+}
+
+.mx-transcript-id,
+.mx-score,
+.mx-source {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+  color: var(--slate);
+}
+
+.mx-tally {
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--slate);
+}
+
+/* A transcript that is not the one the run used: say so, join nothing. */
+.mx-version-warning {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border-left: 3px solid var(--coral);
+  border-radius: 4px;
+  background: rgba(255, 77, 109, 0.08);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--text-bright);
+}
+
+.mx-error {
+  color: var(--coral);
+  font-size: 0.82rem;
+}
+
+/* --- Bucket filter bar --- */
+
+.mx-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.55rem 0.8rem;
+  margin-bottom: 0.75rem;
+  border-left: 3px solid var(--mint);
+  border-radius: 4px;
+  background: rgba(0, 255, 163, 0.07);
+}
+
+.mx-filter-text {
+  font-size: 0.8rem;
+  color: var(--text-bright);
+}
+
+/* --- Spine --- */
+
+.mx-spine {
+  max-height: 32rem;
+  overflow-y: auto;
+  padding-right: 0.4rem;
+  border: 1px solid var(--border-dim);
+  border-radius: 8px;
+  background: var(--bg-pitch);
+}
+
+.mx-segment {
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--border-dim);
+}
+
+.mx-segment:last-child {
+  border-bottom: none;
+}
+
+/* Segments with no matched comments stay visible but compact. */
+.mx-segment-empty {
+  padding: 0.4rem 0.9rem;
+  opacity: 0.6;
+}
+
+.mx-segment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-bottom: 0.3rem;
+}
+
+.mx-segment-time {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+  color: var(--cyan);
+}
+
+.mx-segment-count {
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--mint);
+}
+
+.mx-segment-count-zero {
+  color: var(--slate);
+}
+
+.mx-segment-text {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: var(--text-bright);
+  overflow-wrap: anywhere;
+}
+
+.mx-segment-text-compact {
+  font-size: 0.76rem;
+  color: var(--slate);
+}
+
+/* --- Comment chips --- */
+
+.mx-comment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  padding-left: 0.8rem;
+  border-left: 2px solid var(--border-subtle);
+}
+
+.mx-comment {
+  padding: 0.55rem 0.7rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-dim);
+  border-radius: 6px;
+}
+
+.mx-comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.35rem;
+}
+
+.mx-timestamp-marker {
+  font-size: 0.7rem;
+  color: var(--amber);
+}
+
+.mx-comment-text {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--text-bright);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.mx-link {
+  margin-top: 0.35rem;
+  margin-right: 0.6rem;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--cyan);
+  font-size: 0.74rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.mx-link:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+
+/* --- Decision detail panel --- */
+
+.mx-detail {
+  margin-top: 0.55rem;
+  padding: 0.6rem 0.7rem;
+  background: var(--bg-pitch);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+
+.mx-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.mx-detail-pair {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+.mx-detail-key {
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+
+.mx-detail-value {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.74rem;
+  color: var(--text-bright);
+}
+
+.mx-detail-subhead {
+  margin: 0.6rem 0 0.35rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+
+.mx-detail-match {
+  padding: 0.45rem 0.6rem;
+  margin-bottom: 0.4rem;
+  border-left: 2px solid var(--border-subtle);
+}
+
+.mx-detail-match-head {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.74rem;
+  color: var(--text-bright);
+}
+
+.mx-detail-line,
+.mx-detail-evidence,
+.mx-detail-note {
+  margin: 0.2rem 0 0;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--slate);
+  overflow-wrap: anywhere;
+}
+
+.mx-detail-warning {
+  margin: 0.25rem 0 0;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--amber);
+  overflow-wrap: anywhere;
+}
+
+.mx-detail-error {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--coral);
+}
+
+.mx-detail-loading {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--slate);
+}
+
+.mx-detail-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.35rem;
+}
+
+.mx-topic {
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  font-size: 0.68rem;
+  color: var(--slate);
+}

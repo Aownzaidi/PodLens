@@ -280,6 +280,7 @@ const PodLensAlignment = (() => {
       PodLensCurrentness.renderStrip(strip, null, []);
       PodLensCurrentness.renderAccounting(accounting, null);
       PodLensTimeline.reset();
+      PodLensMatches.reset();
       return;
     }
     // The overview endpoint always runs full verification, so its status is the
@@ -295,6 +296,9 @@ const PodLensAlignment = (() => {
     // The timeline is always requested with verify_currentness=true, and is
     // given the overview so it can note a disagreement between the two statuses.
     PodLensTimeline.refresh(viewVideoId, overview);
+    // Re-fetches only when the video or the run id changed; otherwise it leaves
+    // the already-built spine (and any open detail panel) alone.
+    PodLensMatches.refresh(viewVideoId, overview);
   }
 
   function clearViewState() {

@@ -1120,13 +1120,341 @@ def test_timeline_formatting_under_node(tmp_path):
         [node, str(script), str(FRONTEND / "js" / "timeline.js")],
         capture_output=True,
         text=True,
+        # The checks print "·" and "–"; without this, Windows decodes the pipe as
+        # cp1252 and the reader thread dies on the first non-ASCII byte.
+        encoding="utf-8",
+        errors="replace",
     )
     assert result.returncode == 0, f"formatting checks failed:\n{result.stdout}\n{result.stderr}"
     assert "all formatting checks passed" in result.stdout
 
 
 # ---------------------------------------------------------------------------
-# 7. The UI fixture helper scripts
+# 7. Transcript spine and matched comments (Stage F5)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def matches_js_source() -> str:
+    return (FRONTEND / "js" / "matches.js").read_text(encoding="utf-8")
+
+
+def test_matches_module_never_writes_html(matches_js_source):
+    """Transcript text, comment text, author names, evidence and topic labels."""
+    code = strip_js_comments(matches_js_source)
+    for sink in HTML_SINKS:
+        assert sink not in code, f"matches.js must not use {sink}"
+
+
+def test_matches_reads_only_fields_the_api_returns():
+    """Every decision / match / transcript field the spine renders."""
+    from app.api import schemas
+
+    decision = set(schemas.CommentAlignmentDecisionOut.model_fields)
+    assert {
+        "comment_id",
+        "current_comment_text",
+        "current_text_note",
+        "decision_status",
+        "spam_status",
+        "semantic_eligible",
+        "timestamp_eligible",
+        "primary_alignment_source",
+        "top_similarity_score",
+        "rejection_reason",
+        "accepted_matches",
+        "warnings",
+    } <= decision
+
+    match = set(schemas.CommentAlignmentSegmentMatchOut.model_fields)
+    assert {
+        "match_rank",
+        "segment_id",
+        "segment_index",
+        "segment_start_seconds",
+        "segment_end_seconds",
+        "similarity_score",
+        "alignment_source",
+        "supporting_evidence",
+        "explicit_timestamp_seconds",
+        "timestamp_resolution_type",
+        "discussion_relation",
+        "topics",
+        "warnings",
+    } <= match
+
+    topic = set(schemas.CommentAlignmentTopicRefOut.model_fields)
+    assert {"topic_index", "label", "keywords"} <= topic
+
+    segment = set(schemas.TranscriptSegmentOut.model_fields)
+    assert {"id", "segment_index", "start_seconds", "end_seconds", "text"} <= segment
+
+    summary = set(schemas.TranscriptSummaryOut.model_fields)
+    assert {"id", "version_number", "segment_count", "timestamp_available"} <= summary
+
+
+def test_sentiment_is_joined_from_the_phase_1_2_comments_endpoint():
+    """CommentAlignmentDecisionOut has no sentiment; CommentOut does.
+
+    CommentOut.id and CommentAlignmentDecisionOut.comment_id are both the Comment
+    primary key, so the two join client-side with no backend change. Verified live
+    against the UI fixture: all 52 matched comments of RR2bORcvzKs resolve to a
+    sentiment row.
+    """
+    from app.api import schemas
+
+    comment = set(schemas.CommentOut.model_fields)
+    assert "id" in comment, "CommentOut.id is the join key for sentiment badges"
+    assert "sentiment_label" in comment, (
+        "the Phase 1-2 comments endpoint no longer returns sentiment_label; the "
+        "matched-comment badges have no source and must be removed"
+    )
+    assert "comment_id" in schemas.CommentAlignmentDecisionOut.model_fields
+    source = (FRONTEND / "js" / "matches.js").read_text(encoding="utf-8")
+    assert "PodLensApi.getComments(analysisId" in source
+    assert "map.set(item.id, item.sentiment_label)" in source
+
+
+def test_transcript_version_mismatch_is_warned_not_joined(matches_js_source):
+    """Joining segment ids across two transcripts would silently misplace comments."""
+    assert "PodLensApi.segmentsMatchRun(detail, overview.transcript_id)" in matches_js_source
+    start = matches_js_source.index("if (!PodLensApi.segmentsMatchRun(")
+    marker = "        draw();\n        return;\n      }"
+    window = matches_js_source[start : matches_js_source.index(marker, start) + len(marker)]
+    assert "versionWarning =" in window
+    assert "transcript = null;" in window
+    # No grouping and no decision fetch is attempted in the mismatch branch.
+    assert "groupByRank1Segment" not in window
+    assert "fetchAllDecisions" not in window
+    # ...and the render path stops before the spine is built.
+    draw_start = matches_js_source.index("if (versionWarning) {")
+    assert "return;" in matches_js_source[draw_start : draw_start + 400]
+
+
+def test_decisions_are_paged_at_the_endpoint_maximum(matches_js_source):
+    assert "const PAGE_LIMIT = 100;" in matches_js_source
+    from app.api import schemas  # noqa: F401  (import kept for symmetry)
+
+    operation = app.openapi()["paths"][
+        "/api/videos/{video_id}/comment-alignment/matches"
+    ]["get"]
+    limit = next(p for p in operation["parameters"] if p["name"] == "limit")
+    assert limit["schema"]["maximum"] == 100, "the matches page limit changed"
+
+
+def test_estimated_mode_segments_never_show_seconds(matches_js_source):
+    """An untimestamped transcript has no clock, so the spine must show none."""
+    start = matches_js_source.index("function segmentTimingLabel(")
+    window = matches_js_source[start : start + 700]
+    assert "if (timestamped) {" in window
+    assert "formatMinutesSeconds" in window
+    # The non-timestamped branch is after the early return and uses no seconds.
+    tail = window[window.index("const pct =") :]
+    assert "formatMinutesSeconds" not in tail
+    assert "by segment order" in tail
+
+
+def test_segments_without_matches_stay_visible(matches_js_source):
+    assert "mx-segment-empty" in matches_js_source
+    assert '"no comments"' in matches_js_source
+    css = (FRONTEND / "css" / "styles.css").read_text(encoding="utf-8")
+    assert ".mx-segment-empty" in css
+    # Compact, not removed: no display:none on the empty variant.
+    block = css[css.index(".mx-segment-empty") : css.index(".mx-segment-empty") + 160]
+    assert "display: none" not in block
+
+
+def test_comment_chip_shows_the_required_facts(matches_js_source):
+    assert "sentimentBadgeClass" in matches_js_source
+    assert 'decision.primary_alignment_source === "explicit_timestamp"' in matches_js_source
+    assert "mx-timestamp-marker" in matches_js_source
+    assert "similarity ${formatScore(decision.top_similarity_score)}" in matches_js_source
+    assert "Show full comment" in matches_js_source
+
+
+def test_detail_panel_uses_the_single_match_endpoint(matches_js_source):
+    assert "PodLensApi.getCommentAlignmentMatch(videoId, commentId)" in matches_js_source
+    for field in ("supporting_evidence", "topics", "warnings", "accepted_matches"):
+        assert field in matches_js_source, f"detail panel does not render {field}"
+
+
+def test_bucket_filter_is_wired_both_ways(matches_js_source, timeline_js_source):
+    # Timeline notifies on every selection change, including clearing.
+    assert "PodLensMatches.onTimelineSelectionChanged()" in timeline_js_source
+    assert "function clearSelection()" in timeline_js_source
+    assert "rangeLabel: selectedRangeLabel" in timeline_js_source
+    # Matches reads the selection and offers a visible clear control.
+    assert "PodLensTimeline.getSelection()" in matches_js_source
+    assert "Filtered to ${appliedFilter.rangeLabel}" in matches_js_source
+    assert "PodLensTimeline.clearSelection()" in matches_js_source
+
+
+def test_filtering_toggles_hidden_instead_of_rebuilding(matches_js_source):
+    """A 206-segment spine must not be rebuilt on every filter change."""
+    start = matches_js_source.index("function applyFilter()")
+    window = matches_js_source[start : start + 700]
+    assert "row.hidden =" in window
+    assert "buildSpine" not in window
+
+
+def test_nothing_is_refetched_on_every_poll(matches_js_source):
+    """refresh() runs on each poll tick; it must no-op when nothing changed."""
+    start = matches_js_source.index("async function refresh(")
+    window = matches_js_source[start : start + 700]
+    assert "if (loadedRunId === overview.run_id" in window
+    assert "return; // same run, already built: leave the DOM alone" in window
+
+
+def test_matches_resets_on_video_switch(matches_js_source):
+    assert "if (nextVideoId !== videoId) reset();" in matches_js_source
+    alignment = (FRONTEND / "js" / "alignment.js").read_text(encoding="utf-8")
+    assert "PodLensMatches.reset()" in alignment
+    assert "PodLensMatches.refresh(viewVideoId, overview)" in alignment
+
+
+def test_matches_script_is_loaded_after_the_timeline(index_html_source):
+    assert '<script src="js/matches.js?v=12"></script>' in index_html_source
+    assert index_html_source.index("js/matches.js") < index_html_source.index("js/alignment.js")
+
+
+NODE_MATCHES_CHECK = r"""
+const fs = require("fs");
+class N {
+  constructor(tag){ this.tag=tag; this.className=""; this._t=""; this.childNodes=[]; this.hidden=false; }
+  set textContent(v){ this._t = String(v); this.childNodes=[]; }
+  get textContent(){ return this._t + this.childNodes.map(c=>c.textContent).join(""); }
+  appendChild(c){ this.childNodes.push(c); this._t=""; return c; }
+  removeChild(c){ this.childNodes = this.childNodes.filter(x=>x!==c); }
+  get firstChild(){ return this.childNodes[0] || null; }
+  setAttribute(){} addEventListener(){} querySelector(){ return null; }
+}
+global.document = { createElement: (t) => new N(t), getElementById: () => null };
+eval(fs.readFileSync(process.argv[2], "utf8") + "\n;global.M = PodLensMatches;");
+
+const eq = (a, b, what) => {
+  if (String(a) !== String(b)) { console.log(`FAIL ${what}: got ${JSON.stringify(a)} want ${JSON.stringify(b)}`); process.exitCode = 1; }
+};
+
+// --- grouping by the RANK-1 match only ---
+const d = (id, matches, status, score) => ({
+  comment_id: id, decision_status: status || "matched_semantic",
+  top_similarity_score: score === undefined ? 0.5 : score,
+  accepted_matches: matches, current_comment_text: "x", primary_alignment_source: "semantic",
+});
+const m = (rank, segId) => ({ match_rank: rank, segment_id: segId, segment_index: segId });
+
+// A comment matched to three segments counts once, under its rank-1 segment.
+const multi = d(1, [m(2, 20), m(1, 10), m(3, 30)]);
+const g = M.groupByRank1Segment([multi]);
+eq(g.size, 1, "multi-match groups once");
+eq(g.has(10), true, "grouped under rank-1 segment 10");
+eq(g.has(20), false, "not grouped under rank 2");
+eq(g.has(30), false, "not grouped under rank 3");
+
+// No accepted match -> not grouped at all.
+eq(M.groupByRank1Segment([d(2, [], "unmatched")]).size, 0, "unmatched not grouped");
+// Accepted matches present but none at rank 1 -> defensively not grouped.
+eq(M.groupByRank1Segment([d(3, [m(2, 40)])]).size, 0, "no rank-1 means no group");
+eq(M.rank1Match(d(4, [m(1, 7)])).segment_id, 7, "rank1Match picks rank 1");
+eq(M.rank1Match(d(5, [])), null, "rank1Match of none");
+
+// Several comments on one segment, strongest similarity first.
+const same = M.groupByRank1Segment([
+  d(10, [m(1, 99)], "matched_semantic", 0.41),
+  d(11, [m(1, 99)], "matched_semantic", 0.88),
+  d(12, [m(1, 99)], "matched_semantic", 0.63),
+]);
+eq(same.get(99).map(x => x.comment_id).join(","), "11,12,10", "sorted by similarity desc");
+
+// --- tally: what is shown vs not shown ---
+const t = M.tallyDecisions([
+  d(1, [m(1, 1)]), d(2, [m(1, 2)]),
+  d(3, [], "unmatched"), d(4, [], "unmatched"), d(5, [], "unmatched"),
+  d(6, [], "excluded"), d(7, [], "failed"), d(8, [], "unresolved_conflict"),
+]);
+eq(t.total, 8, "tally total"); eq(t.matched, 2, "tally matched");
+eq(t.unmatched, 3, "tally unmatched"); eq(t.excluded, 1, "tally excluded");
+eq(t.failed, 1, "tally failed"); eq(t.other, 1, "tally other");
+
+// --- timing labels per mode ---
+const seg = { id: 5, segment_index: 141, start_seconds: 3725, end_seconds: 3780, text: "t" };
+eq(M.segmentTimingLabel(seg, 141, 206, true), "62:05–63:00", "timestamp label");
+const est = M.segmentTimingLabel(seg, 141, 206, false);
+eq(est, "Segment 142 of 206 · 69% through the transcript (by segment order)", "estimated label");
+if (/\d+:\d\d/.test(est)) { console.log("FAIL: estimated segment label contains m:ss: " + est); process.exitCode = 1; }
+eq(M.segmentTimingLabel({start_seconds: 0, end_seconds: 60}, 0, 8, true), "0:00–1:00", "first segment");
+eq(M.segmentTimingLabel({}, 7, 8, false), "Segment 8 of 8 · 100% through the transcript (by segment order)", "last segment");
+
+// --- misc formatting ---
+eq(M.formatScore(0.4123456), "0.412", "score");
+eq(M.formatScore(null), "—", "score null");
+eq(M.truncate("abcdefghij", 5), "abcde…", "truncate");
+eq(M.truncate("abc", 5), "abc", "no truncate");
+eq(M.sentimentBadgeClass("positive"), "terminal-badge badge-positive", "badge positive");
+eq(M.sentimentBadgeClass(null), "terminal-badge badge-neutral", "badge missing");
+
+if (!process.exitCode) console.log("all matches checks passed");
+"""
+
+
+def test_matches_grouping_under_node(tmp_path):
+    """Exercise the rank-1 grouping and the timing labels for real, under node."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not on PATH; no JavaScript execution available")
+    script = tmp_path / "matches_check.js"
+    script.write_text(NODE_MATCHES_CHECK, encoding="utf-8")
+    result = subprocess.run(
+        [node, str(script), str(FRONTEND / "js" / "matches.js")],
+        capture_output=True,
+        text=True,
+        # The checks print "·" and "–"; without this, Windows decodes the pipe as
+        # cp1252 and the reader thread dies on the first non-ASCII byte.
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert result.returncode == 0, f"matches checks failed:\n{result.stdout}\n{result.stderr}"
+    assert "all matches checks passed" in result.stdout
+
+
+# ---------------------------------------------------------------------------
+# 8. Frontend file encoding
+# ---------------------------------------------------------------------------
+
+# Sequences that appear when UTF-8 bytes are read as cp1252 and written back as
+# UTF-8 -- which is exactly what a careless PowerShell
+# `Get-Content -Raw | Set-Content -Encoding utf8` round-trip does on Windows. The
+# result is valid UTF-8, so nothing errors: the UI just renders "Â·" where a
+# middle dot belongs. These glyphs are load-bearing here (the currentness strip's
+# ✓ ! ⟳ ∅, the chart's ranges, the timestamp marker), so this is worth a test.
+MOJIBAKE_SEQUENCES = ("Â·", "â€“", "â€”", "â€¦", "â€™", "âœ", "âŸ", "âˆ", "âš", "â±")
+
+
+def frontend_text_files() -> list[Path]:
+    return sorted(
+        list((FRONTEND / "js").glob("*.js"))
+        + list((FRONTEND / "css").glob("*.css"))
+        + list(FRONTEND.glob("*.html"))
+    )
+
+
+@pytest.mark.parametrize("path", frontend_text_files(), ids=lambda p: p.name)
+def test_frontend_file_encoding_is_clean(path):
+    raw = path.read_bytes()
+    assert raw[:3] != b"\xef\xbb\xbf", (
+        f"{path.name} starts with a UTF-8 BOM; every other frontend file has none, "
+        "and a BOM in a .js file is served to the browser verbatim"
+    )
+    text = raw.decode("utf-8")  # raises on invalid UTF-8, which is also a failure
+    found = {seq: text.count(seq) for seq in MOJIBAKE_SEQUENCES if seq in text}
+    assert not found, (
+        f"{path.name} contains mis-encoded text {found}. It was probably round-tripped "
+        "through a cp1252 reader; restore the intended characters."
+    )
+
+
+# ---------------------------------------------------------------------------
+# 9. The UI fixture helper scripts
 # ---------------------------------------------------------------------------
 
 
@@ -1166,7 +1494,9 @@ def test_make_ui_test_db_refuses_to_write_into_the_repo():
     assert code == 2
 
 
-@pytest.mark.parametrize("script", ["api.js", "app.js", "alignment.js", "currentness.js", "timeline.js"])
+@pytest.mark.parametrize(
+    "script", ["api.js", "app.js", "alignment.js", "currentness.js", "timeline.js", "matches.js"]
+)
 def test_frontend_scripts_parse(script):
     """Syntax-check the hand-written frontend modules, if node happens to exist.
 
@@ -1181,6 +1511,10 @@ def test_frontend_scripts_parse(script):
         [node, "--check", str(FRONTEND / "js" / script)],
         capture_output=True,
         text=True,
+        # The checks print "·" and "–"; without this, Windows decodes the pipe as
+        # cp1252 and the reader thread dies on the first non-ASCII byte.
+        encoding="utf-8",
+        errors="replace",
     )
     assert result.returncode == 0, f"{script} does not parse:\n{result.stderr}"
 

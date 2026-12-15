@@ -48,6 +48,7 @@ const PodLensTimeline = (() => {
   let lastOverview = null;
   let selectedBucketIndex = null;
   let selectedSegmentIds = [];
+  let selectedRangeLabel = null;
   let showTable = false;
   let loading = false;
   let controls = {
@@ -518,7 +519,28 @@ const PodLensTimeline = (() => {
     const already = selectedBucketIndex === bucket.bucket_index;
     selectedBucketIndex = already ? null : bucket.bucket_index;
     selectedSegmentIds = already ? [] : (bucket.segment_ids || []).slice();
+    selectedRangeLabel = already
+      ? null
+      : formatBucketRange(bucket, timeline ? timeline.timeline_mode : null);
     draw();
+    notifySelection();
+  }
+
+  /** Clear the selection from outside, e.g. the F5 "clear filter" control. */
+  function clearSelection() {
+    if (selectedBucketIndex === null) return;
+    selectedBucketIndex = null;
+    selectedSegmentIds = [];
+    selectedRangeLabel = null;
+    draw();
+    notifySelection();
+  }
+
+  function notifySelection() {
+    // F5 filters the transcript spine to the selected bucket's segments.
+    if (typeof PodLensMatches !== "undefined") {
+      PodLensMatches.onTimelineSelectionChanged();
+    }
   }
 
   /** F5 reads this to filter matched comments to the clicked bucket. */
@@ -527,6 +549,7 @@ const PodLensTimeline = (() => {
       videoId: videoId,
       bucketIndex: selectedBucketIndex,
       segmentIds: selectedSegmentIds.slice(),
+      rangeLabel: selectedRangeLabel,
     };
   }
 
@@ -715,6 +738,7 @@ const PodLensTimeline = (() => {
     timeline = null;
     selectedBucketIndex = null;
     selectedSegmentIds = [];
+    selectedRangeLabel = null;
     showTable = false;
     loading = false;
     controls = {
@@ -730,6 +754,7 @@ const PodLensTimeline = (() => {
     refresh,
     reset,
     getSelection,
+    clearSelection,
     // Pure helpers, exported for the node-based formatting checks.
     formatMinutesSeconds,
     formatProgressPercent,
