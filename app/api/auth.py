@@ -98,6 +98,31 @@ def get_current_user(
     return user
 
 
+def get_optional_user(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Return the signed-in account if a valid session cookie is present, else None.
+
+    Used by public/hybrid Discovery routes where guests browse with browser
+    session preferences while signed-in users persist interests and bookmarks.
+    """
+    user_id = request.session.get(SESSION_USER_ID_KEY)
+    if not user_id:
+        return None
+    try:
+        uid = int(user_id)
+    except (TypeError, ValueError):
+        request.session.clear()
+        return None
+
+    user = auth_service.get_user_by_id(db, uid)
+    if user is None:
+        request.session.clear()
+        return None
+    return user
+
+
 def require_approved_user(user: User = Depends(get_current_user)) -> User:
     """The gate applied to every /api/* route (see app/main.py).
 

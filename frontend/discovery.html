@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PodLens — Podcast Discovery &amp; AI Video Summary</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=16" />
+<link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap"
+  rel="stylesheet"
+/>
+<link rel="stylesheet" href="css/styles.css?v=16" />
+<link rel="stylesheet" href="css/discovery.css?v=1" />
+<script src="js/theme.js?v=16"></script>
+</head>
+<body class="discovery-body">
+
+<header class="discovery-header">
+  <div class="discovery-header-inner">
+    <a href="/discovery.html" class="discovery-brand" id="discovery-brand-link" title="PodLens Discovery">
+      <div class="brand-icon-box" aria-hidden="true">
+        <svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+          <line x1="12" y1="19" x2="12" y2="23"></line>
+          <line x1="8" y1="23" x2="16" y2="23"></line>
+        </svg>
+      </div>
+      <div class="brand-meta">
+        <span class="brand-name">PodLens</span>
+        <span class="brand-tagline">Podcast discovery</span>
+      </div>
+    </a>
+
+    <form id="discovery-search-form" class="discovery-search-form" role="search" autocomplete="off">
+      <label class="sr-only" for="discovery-search-input">Search YouTube podcasts</label>
+      <div class="discovery-search-box">
+        <svg class="discovery-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          id="discovery-search-input"
+          class="discovery-search-input"
+          type="search"
+          name="q"
+          placeholder="Search English podcasts on YouTube (press Enter)..."
+          minlength="2"
+          maxlength="120"
+        />
+        <button type="button" id="discovery-search-clear" class="discovery-clear-btn" hidden aria-label="Clear search">
+          Clear
+        </button>
+      </div>
+      <button type="submit" id="discovery-search-submit" class="discovery-btn-primary">
+        Search
+      </button>
+    </form>
+
+    <div class="discovery-header-actions">
+      <a href="/" id="discovery-analyzer-link" class="discovery-nav-link" hidden>
+        Analyzer workspace
+      </a>
+      <button type="button" id="discovery-bookmarks-toggle" class="discovery-btn-secondary" hidden>
+        Saved (<span id="discovery-bookmarks-count">0</span>)
+      </button>
+      <button type="button" id="theme-toggle" class="theme-toggle discovery-theme-btn"></button>
+      <div id="discovery-auth-slot" class="discovery-auth-slot">
+        <span class="discovery-mode-pill" id="discovery-mode-pill">Guest session</span>
+        <a href="/login.html" class="discovery-btn-secondary" id="discovery-signin-link">Sign in</a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="discovery-main">
+  <!-- Interest customization bar -->
+  <section class="discovery-interests-section" aria-label="Podcast interests">
+    <div class="discovery-interests-top">
+      <div class="discovery-interests-heading">
+        <h1 class="discovery-page-title" id="discovery-heading">Discover podcasts</h1>
+        <p class="discovery-storage-hint" id="discovery-storage-hint">
+          Select topics to personalize recommendations. Guest selections stay in this browser session.
+        </p>
+      </div>
+      <button type="button" id="discovery-reset-interests" class="discovery-link-btn" hidden>
+        Reset interests
+      </button>
+    </div>
+    <div class="discovery-chips-row" id="discovery-interest-chips" role="group" aria-label="Interest topics"></div>
+  </section>
+
+  <!-- Quota / Cache / Mode notice banner -->
+  <div id="discovery-notice-banner" class="discovery-notice" role="status" hidden></div>
+
+  <!-- Error alert -->
+  <div id="discovery-error-banner" class="discovery-error" role="alert" hidden></div>
+
+  <!-- Signed-in Saved Bookmarks Drawer -->
+  <section id="discovery-bookmarks-panel" class="discovery-bookmarks-panel" hidden aria-label="Saved podcast episodes">
+    <div class="discovery-section-header">
+      <h2 class="discovery-section-title">Saved episodes</h2>
+      <button type="button" id="discovery-bookmarks-close" class="discovery-link-btn">Close</button>
+    </div>
+    <div id="discovery-bookmarks-list" class="discovery-grid"></div>
+    <p id="discovery-bookmarks-empty" class="discovery-empty-copy" hidden>
+      No saved episodes yet. Click Save on any episode card or player to keep it here.
+    </p>
+  </section>
+
+  <!-- BROWSE / SEARCH RESULTS GRID VIEW -->
+  <section id="discovery-browse-view" aria-live="polite">
+    <div class="discovery-section-header">
+      <h2 class="discovery-section-title" id="discovery-feed-title">Recommended for you</h2>
+      <span class="discovery-result-meta" id="discovery-result-meta"></span>
+    </div>
+
+    <div id="discovery-loading-grid" class="discovery-loading-box" hidden>
+      <div class="cyber-spinner" aria-hidden="true"></div>
+      <span>Loading YouTube podcast episodes…</span>
+    </div>
+
+    <div id="discovery-video-grid" class="discovery-grid"></div>
+
+    <div id="discovery-empty-state" class="discovery-empty-box" hidden>
+      <p class="discovery-empty-title" id="discovery-empty-title">No episodes found</p>
+      <p class="discovery-empty-copy" id="discovery-empty-copy">
+        Try another keyword or clear your search filter to return to your personalized feed.
+      </p>
+    </div>
+  </section>
+
+  <!-- INTERACTIVE VIDEO PLAYER + TIMESTAMPS + WHOLE-VIDEO SUMMARY VIEW -->
+  <section id="discovery-player-view" class="discovery-player-view" hidden>
+    <div class="discovery-player-topbar">
+      <button type="button" id="discovery-back-btn" class="discovery-btn-secondary">
+        ← Back to browse
+      </button>
+      <div class="discovery-player-topbar-actions">
+        <button type="button" id="discovery-player-bookmark-btn" class="discovery-btn-secondary" hidden>
+          Save episode
+        </button>
+        <a id="discovery-open-youtube-link" class="discovery-btn-secondary" target="_blank" rel="noopener noreferrer">
+          Watch on YouTube
+        </a>
+        <a id="discovery-open-analyzer-link" class="discovery-btn-primary" hidden>
+          Analyze audience comments
+        </a>
+      </div>
+    </div>
+
+    <div class="discovery-theater-grid">
+      <!-- Left Column: Video Embed, Metadata, Whole-Video Transcript Summary -->
+      <div class="discovery-primary-col">
+        <div class="discovery-player-frame-wrap">
+          <div id="discovery-yt-player-mount" class="discovery-player-mount"></div>
+        </div>
+
+        <article class="discovery-card discovery-video-meta-card">
+          <div class="discovery-meta-badges" id="discovery-player-badges"></div>
+          <h2 class="discovery-player-title" id="discovery-player-title">Loading episode…</h2>
+          <div class="discovery-player-submeta">
+            <span id="discovery-player-channel" class="discovery-channel-name"></span>
+            <span id="discovery-player-stats" class="discovery-stats-inline"></span>
+          </div>
+          <details class="discovery-description-details" id="discovery-description-details">
+            <summary class="discovery-details-summary">Episode description</summary>
+            <p class="discovery-description-body" id="discovery-player-description"></p>
+          </details>
+        </article>
+
+        <!-- Whole-video AI summary (Transcript-based via Groq, NEVER comments) -->
+        <article class="discovery-card discovery-summary-card" aria-live="polite">
+          <div class="discovery-summary-header">
+            <div>
+              <h3 class="discovery-card-title" id="discovery-summary-title">Whole-video AI summary</h3>
+              <p class="discovery-card-subtitle" id="discovery-summary-subtitle">
+                Generated by Groq from the full video transcript and extracted topics (not comments).
+              </p>
+            </div>
+            <div class="discovery-summary-controls">
+              <span class="discovery-status-badge" id="discovery-summary-status-badge">Waiting</span>
+              <button type="button" id="discovery-summary-regenerate-btn" class="discovery-btn-secondary" hidden>
+                Regenerate
+              </button>
+            </div>
+          </div>
+
+          <div id="discovery-summary-loading" class="discovery-summary-loading" hidden>
+            <div class="cyber-spinner" aria-hidden="true"></div>
+            <div>
+              <p class="discovery-loading-title" id="discovery-summary-stage-text">
+                Starting whole-video analysis…
+              </p>
+              <p class="discovery-loading-sub">
+                Acquiring full transcript and summarizing discussed topics.
+              </p>
+            </div>
+          </div>
+
+          <div id="discovery-summary-error" class="discovery-summary-error" hidden>
+            <p id="discovery-summary-error-text"></p>
+            <button type="button" id="discovery-summary-retry-btn" class="discovery-btn-secondary">
+              Retry summary
+            </button>
+          </div>
+
+          <div id="discovery-summary-content" class="discovery-summary-content" hidden>
+            <div id="discovery-summary-fallback-note" class="discovery-notice" hidden style="margin-bottom:0;"></div>
+            <div class="discovery-summary-block">
+              <h4>Executive summary</h4>
+              <p id="discovery-executive-summary"></p>
+            </div>
+
+            <div class="discovery-summary-block" id="discovery-takeaways-wrap">
+              <h4>Key takeaways</h4>
+              <ul id="discovery-takeaways-list" class="discovery-takeaways-list"></ul>
+            </div>
+
+            <div class="discovery-summary-block" id="discovery-topics-wrap">
+              <h4>Topics discussed in this video</h4>
+              <div id="discovery-topics-list" class="discovery-topics-list"></div>
+            </div>
+
+            <details class="discovery-details-wrap" id="discovery-detailed-wrap">
+              <summary class="discovery-details-summary">Read detailed whole-video summary</summary>
+              <p id="discovery-detailed-summary" class="discovery-detailed-copy"></p>
+            </details>
+
+            <div class="discovery-summary-footer" id="discovery-summary-meta"></div>
+          </div>
+        </article>
+      </div>
+
+      <!-- Right Column: Description Timestamps / Chapters -->
+      <aside class="discovery-chapters-col" aria-label="Video description timestamps">
+        <article class="discovery-card discovery-chapters-card">
+          <div class="discovery-chapters-header">
+            <div>
+              <h3 class="discovery-card-title">Video chapters &amp; timestamps</h3>
+              <p class="discovery-card-subtitle">Parsed from YouTube description metadata</p>
+            </div>
+            <span class="discovery-count-pill" id="discovery-timestamps-count">0</span>
+          </div>
+
+          <div id="discovery-timestamps-list" class="discovery-timestamps-list"></div>
+
+          <p id="discovery-timestamps-empty" class="discovery-empty-copy" hidden>
+            No timestamps were provided in this video's YouTube description.
+          </p>
+        </article>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<script src="js/discovery.js?v=1"></script>
+</body>
+</html>

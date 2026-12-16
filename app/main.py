@@ -13,6 +13,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.api.auth import require_approved_user
 from app.api.auth import router as auth_router
+from app.api.discovery import router as discovery_router
 from app.api.comment_alignment import (
     shutdown_comment_alignment_jobs,
     startup_comment_alignment_jobs,
@@ -26,6 +27,7 @@ from app.config import get_settings
 from app.core.exceptions import PodLensError
 from app.core.logging_config import configure_logging
 from app.database.connection import init_db
+from app.services.discovery_summary_service import shutdown_discovery_summary_jobs
 
 settings = get_settings()
 configure_logging(settings.log_level)
@@ -63,6 +65,7 @@ async def lifespan(app: FastAPI):
     finally:
         await shutdown_transcript_intelligence_jobs(timeout=5.0)
         await shutdown_comment_alignment_jobs(timeout=settings.alignment_shutdown_wait_seconds)
+        await shutdown_discovery_summary_jobs(timeout=settings.discovery_shutdown_wait_seconds)
 
 
 app = FastAPI(
@@ -117,6 +120,10 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 # Public: sign-in, sign-up, sign-out, /auth/me and the Google flow. Mounted before
 # the gated API so the sign-in routes can never end up behind the gate they feed.
 app.include_router(auth_router)
+
+# Public/Hybrid Discovery portal: guests browse & summarize with session-only
+# interests, while signed-in users persist interests and bookmarks.
+app.include_router(discovery_router)
 
 # THE gate. Declared exactly once, here, on the router that carries every /api/*
 # endpoint (app/api/routes.py re-exports the transcript-intelligence, alignment and

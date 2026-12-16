@@ -1087,3 +1087,67 @@ class User(Base):
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, nullable=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    interests: Mapped[list["UserInterest"]] = relationship(
+        "UserInterest", back_populates="user", cascade="all, delete-orphan"
+    )
+    bookmarks: Mapped[list["UserBookmark"]] = relationship(
+        "UserBookmark", back_populates="user", cascade="all, delete-orphan"
+    )
+
+
+class YouTubeSearchCache(Base):
+    """TTL cache for YouTube Data API discovery feeds, searches, and video metadata.
+
+    Prevents exhausting the 10,000 units/day YouTube quota across repeated page loads
+    and searches without maintaining a standalone static podcast catalog.
+    """
+
+    __tablename__ = "youtube_search_cache"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    cache_key: Mapped[str] = mapped_column(String(256), unique=True, index=True, nullable=False)
+    cache_kind: Mapped[str] = mapped_column(String(32), nullable=False)  # "feed" | "search" | "video"
+    results_json: Mapped[str] = mapped_column(Text, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True, nullable=False)
+
+
+class UserInterest(Base):
+    """Persistent discovery interest tags for signed-in users (guests use sessionStorage)."""
+
+    __tablename__ = "user_interests"
+    __table_args__ = (
+        UniqueConstraint("user_id", "topic_tag", name="uq_user_interests_user_tag"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    topic_tag: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, nullable=False)
+
+    user: Mapped["User"] = relationship("User", back_populates="interests")
+
+
+class UserBookmark(Base):
+    """Saved podcast video bookmarks for signed-in users."""
+
+    __tablename__ = "user_bookmarks"
+    __table_args__ = (
+        UniqueConstraint("user_id", "video_id", name="uq_user_bookmarks_user_video"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    video_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    title: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    channel_title: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    thumbnail_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, nullable=False)
+
+    user: Mapped["User"] = relationship("User", back_populates="bookmarks")
+

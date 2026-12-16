@@ -301,13 +301,60 @@ const PodLensAlignment = (() => {
     PodLensMatches.refresh(viewVideoId, overview);
   }
 
+  let ingestBusy = false;
+
+  function setIngestStatus(text) {
+    setText("alignment-ingest-status", text || "");
+    show("alignment-ingest-status", !!text);
+  }
+
+  function setIngestControlsDisabled(disabled) {
+    ["alignment-upload-transcript-btn", "alignment-upload-audio-btn", "alignment-fetch-captions-btn"].forEach(
+      (id) => {
+        const node = el(id);
+        if (node) node.disabled = !!disabled;
+      }
+    );
+  }
+
+  async function refreshIngestCapabilities(videoId) {
+    if (typeof PodLensApi.getTranscriptStatus !== "function") return;
+    try {
+      const st = await PodLensApi.getTranscriptStatus(videoId);
+      if (videoId !== viewVideoId) return;
+      const audioBtn = el("alignment-upload-audio-btn");
+      const audioInput = el("alignment-audio-file");
+      const hint = el("alignment-whisper-hint");
+      if (st && st.whisper_available === false) {
+        if (audioBtn) audioBtn.disabled = true;
+        if (audioInput) audioInput.disabled = true;
+        if (hint) {
+          hint.textContent = "Groq Whisper is not configured (set GROQ_API_KEY in .env).";
+          hint.hidden = false;
+        }
+      } else {
+        if (audioBtn) audioBtn.disabled = ingestBusy;
+        if (audioInput) audioInput.disabled = false;
+        if (hint) {
+          hint.textContent = "";
+          hint.hidden = true;
+        }
+      }
+    } catch (_) {
+      // ignore optional capability lookup error
+    }
+  }
+
   function clearViewState() {
     stopPolling();
     activeJobId = null;
     transcriptId = null;
     busy = false;
+    ingestBusy = false;
     setMessage("");
     setError("");
+    setIngestStatus("");
+    show("alignment-transcript-panel", false);
     setProgress(false);
     setText("alignment-video-title", "");
     setText("alignment-video-id", "");
@@ -342,15 +389,20 @@ const PodLensAlignment = (() => {
         `Transcript v${transcript.version_number} · ${transcript.segment_count} segments · ` +
           `${transcript.timestamp_available ? "real timestamps" : "no timestamps (episode progress only)"}`
       );
+      show("alignment-transcript-panel", false);
+      show("alignment-close-ingest-btn", true);
       setButtons({ canRun: true, canCancel: false });
     } catch (err) {
       if (videoId !== viewVideoId) return;
       transcriptId = null;
       setText(
         "alignment-transcript-line",
-        "No transcript available for this podcast. Upload one before aligning comments."
+        "No transcript available for this podcast. Upload one or fetch captions below before aligning comments."
       );
+      show("alignment-transcript-panel", true);
+      show("alignment-close-ingest-btn", false);
       setButtons({ canRun: false, canCancel: false });
+      refreshIngestCapabilities(videoId);
       // A missing transcript is an expected state, not an error banner.
       if (err.status !== 404) setError(err.message);
       return;
@@ -483,6 +535,93 @@ const PodLensAlignment = (() => {
     }
   }
 
+  // ---- Transcript Ingestion Actions --------------------------------------
+
+  async function handleUploadTranscript() {
+    const videoId = viewVideoId;
+    const input = el("alignment-transcript-file");
+    if (!videoId || !input || ingestBusy) return;
+    const file = input.files && input.files[0];
+    if (!file) {
+      setIngestStatus("Choose a .srt, .vtt, or .txt transcript file first.");
+      return;
+    }
+    ingestBusy = true;
+    setIngestControlsDisabled(true);
+    setError("");
+    setIngestStatus("Uploading and segmenting transcript…");
+    try {
+      const res = await PodLensApi.uploadTranscriptFile(videoId, file);
+      if (videoId !== viewVideoId) return;
+      input.value = "";
+      const tr = res.transcript || {};
+      setIngestStatus(`Saved transcript v${tr.version_number || 1}.`);
+      await load();
+    } catch (err) {
+      if (videoId === viewVideoId) setIngestStatus(`Upload failed: ${err.message}`);
+    } finally {
+      ingestBusy = false;
+      setIngestControlsDisabled(false);
+      if (videoId === viewVideoId) refreshIngestCapabilities(videoId);
+    }
+  }
+
+  async function handleUploadAudio() {
+    const videoId = viewVideoId;
+    const input = el("alignment-audio-file");
+    if (!videoId || !input || ingestBusy) return;
+    const file = input.files && input.files[0];
+    if (!file) {
+      setIngestStatus("Choose an audio file (.mp3, .wav, .m4a, .mp4, .webm, .ogg) first.");
+      return;
+    }
+    ingestBusy = true;
+    setIngestControlsDisabled(true);
+    setError("");
+    setIngestStatus("Transcribing audio via Groq Whisper… this may take a moment.");
+    try {
+      const res = await PodLensApi.uploadTranscriptAudio(videoId, file);
+      if (videoId !== viewVideoId) return;
+      input.value = "";
+      const tr = res.transcript || {};
+      setIngestStatus(`Whisper transcript saved (v${tr.version_number || 1}).`);
+      await load();
+    } catch (err) {
+      if (videoId === viewVideoId) setIngestStatus(`Audio transcription failed: ${err.message}`);
+    } finally {
+      ingestBusy = false;
+      setIngestControlsDisabled(false);
+      if (videoId === viewVideoId) refreshIngestCapabilities(videoId);
+    }
+  }
+
+  async function handleFetchCaptions() {
+    const videoId = viewVideoId;
+    if (!videoId || ingestBusy) return;
+    ingestBusy = true;
+    setIngestControlsDisabled(true);
+    setError("");
+    setIngestStatus("Checking YouTube captions…");
+    try {
+      const res = await PodLensApi.acquireTranscriptCaptions(videoId, {});
+      if (videoId !== viewVideoId) return;
+      if (res.outcome_status === "available") {
+        setIngestStatus(res.message || "YouTube captions acquired.");
+        await load();
+      } else {
+        setIngestStatus(
+          res.message || "Captions could not be acquired; upload a transcript or audio file."
+        );
+      }
+    } catch (err) {
+      if (videoId === viewVideoId) setIngestStatus(`Caption fetch failed: ${err.message}`);
+    } finally {
+      ingestBusy = false;
+      setIngestControlsDisabled(false);
+      if (videoId === viewVideoId) refreshIngestCapabilities(videoId);
+    }
+  }
+
   // ---- Wiring ------------------------------------------------------------
 
   function init() {
@@ -490,10 +629,31 @@ const PodLensAlignment = (() => {
     const force = el("alignment-force-btn");
     const cancelBtn = el("alignment-cancel-btn");
     const refresh = el("alignment-refresh-btn");
+    const manageBtn = el("alignment-manage-transcript-btn");
+    const closeIngestBtn = el("alignment-close-ingest-btn");
+    const uploadTrBtn = el("alignment-upload-transcript-btn");
+    const uploadAudioBtn = el("alignment-upload-audio-btn");
+    const fetchCapBtn = el("alignment-fetch-captions-btn");
+
     if (run) run.addEventListener("click", () => trigger(false));
     if (force) force.addEventListener("click", () => trigger(true));
     if (cancelBtn) cancelBtn.addEventListener("click", () => cancel());
     if (refresh) refresh.addEventListener("click", () => load());
+    if (manageBtn) {
+      manageBtn.addEventListener("click", () => {
+        const panel = el("alignment-transcript-panel");
+        if (panel) {
+          panel.hidden = !panel.hidden;
+          if (!panel.hidden && viewVideoId) refreshIngestCapabilities(viewVideoId);
+        }
+      });
+    }
+    if (closeIngestBtn) {
+      closeIngestBtn.addEventListener("click", () => show("alignment-transcript-panel", false));
+    }
+    if (uploadTrBtn) uploadTrBtn.addEventListener("click", () => handleUploadTranscript());
+    if (uploadAudioBtn) uploadAudioBtn.addEventListener("click", () => handleUploadAudio());
+    if (fetchCapBtn) fetchCapBtn.addEventListener("click", () => handleFetchCaptions());
   }
 
   return {
