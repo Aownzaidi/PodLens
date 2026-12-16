@@ -3,6 +3,11 @@ python-multipart>=0.0.20
 uvicorn[standard]>=0.30.6
 pydantic>=2.9.2
 pydantic-settings>=2.5.2
+# Authentication: bcrypt password hashing, Google OpenID Connect, and the signed
+# session cookie (itsdangerous is what Starlette's SessionMiddleware signs with).
+bcrypt>=4.2.0
+authlib>=1.3.2
+itsdangerous>=2.2.0
 SQLAlchemy>=2.0.35
 python-dotenv>=1.0.1
 google-api-python-client>=2.146.0

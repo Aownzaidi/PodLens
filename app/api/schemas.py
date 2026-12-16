@@ -1,6 +1,7 @@
 """Pydantic request/response schemas for the PodLens API."""
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Literal, Optional
 
@@ -8,6 +9,59 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.exceptions import InvalidYouTubeUrlError
 from app.utils.youtube_url import extract_video_id, is_valid_youtube_url
+
+
+# A deliberately permissive address check. pydantic's EmailStr would need the
+# email-validator package, which is outside this change's approved dependencies,
+# and strict RFC validation is not what protects anything here: the address is
+# only ever used as an opaque lookup key, never parsed or sent to.
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _validate_email_field(v: str) -> str:
+    cleaned = (v or "").strip()
+    if not cleaned or not _EMAIL_RE.match(cleaned):
+        raise ValueError("Enter a valid email address.")
+    if len(cleaned) > 320:  # the practical maximum length of an address
+        raise ValueError("Email address is too long.")
+    return cleaned
+
+
+class SignupRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200, description="Full name")
+    email: str = Field(..., description="Email address; stored lowercased")
+    # Length is NOT enforced here: a short password must come back as a 400 with
+    # code "weak_password", not as a generic 422, so app/api/auth.py checks it
+    # against settings.auth_min_password_length and raises the coded error.
+    password: str = Field(..., description="At least 8 characters")
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        return _validate_email_field(v)
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        return _validate_email_field(v)
+
+
+class AuthUserOut(BaseModel):
+    """The shape /auth/me, /auth/signup and /auth/login all return."""
+
+    email: str
+    name: Optional[str] = None
+    is_approved: bool
+    is_admin: bool
+
+
+class LogoutResponse(BaseModel):
+    signed_out: bool = True
 
 
 class AnalyzeRequest(BaseModel):

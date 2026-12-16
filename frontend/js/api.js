@@ -5,6 +5,13 @@ const PodLensApi = (() => {
 
   async function handleResponse(response) {
     if (!response.ok) {
+      // Session gone (expired cookie, server restarted without SECRET_KEY, signed
+      // out in another tab). Every /api/* call funnels through here, so this one
+      // place covers the whole surface. PodLensAuth guards against several
+      // concurrent failures each starting their own navigation.
+      if (response.status === 401 && typeof PodLensAuth !== "undefined") {
+        PodLensAuth.redirectToLogin();
+      }
       let detail = `Request failed with status ${response.status}`;
       try {
         const body = await response.json();

@@ -4,12 +4,15 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
 
+from app.api.auth import require_approved_user
+from app.api.auth import router as auth_router
 from app.api.comment_alignment import (
     shutdown_comment_alignment_jobs,
     startup_comment_alignment_jobs,
@@ -40,6 +43,21 @@ async def lifespan(app: FastAPI):
         logger.warning("YOUTUBE_API_KEY not set - video/comment collection is disabled.")
     if not settings.llm_configured:
         logger.warning("LLM_API_KEY not set - audience insight generation is disabled.")
+    if not settings.secret_key_configured:
+        logger.warning(
+            "SECRET_KEY not set - using a random per-process session key. Every user "
+            "is signed out when the server restarts. Set SECRET_KEY in .env."
+        )
+    if not settings.google_oauth_configured:
+        logger.warning(
+            "GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET not set - Google sign-in is "
+            "disabled; email and password sign-in still works."
+        )
+    if not settings.admin_email_set():
+        logger.warning(
+            "ADMIN_EMAILS is empty - no account self-approves. Approve the first "
+            "account with: python -m scripts.approve_user <email>"
+        )
     try:
         yield
     finally:
@@ -61,6 +79,23 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Signed session cookie. Added after CORSMiddleware, so it runs *before* it in the
+# request path -- request.session must already exist when a route reads it.
+#
+# The cookie carries only {"user_id": n}: it is signed against tampering, not
+# encrypted, so nothing confidential belongs in it. samesite="lax" keeps it off
+# cross-site POSTs (the CSRF defence) while still arriving on the top-level GET
+# that Google's OAuth callback redirects the browser to -- "strict" would drop it
+# there and break the sign-in flow.
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.resolved_secret_key(),
+    session_cookie="podlens_session",
+    max_age=settings.session_max_age_seconds,
+    same_site="lax",
+    https_only=settings.cookie_secure,
+)
+
 
 @app.exception_handler(PodLensError)
 async def podlens_error_handler(request: Request, exc: PodLensError):
@@ -79,6 +114,26 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return JSONResponse(status_code=422, content={"detail": "Invalid input provided."})
 
 
-app.include_router(api_router, prefix="/api")
+# Public: sign-in, sign-up, sign-out, /auth/me and the Google flow. Mounted before
+# the gated API so the sign-in routes can never end up behind the gate they feed.
+app.include_router(auth_router)
 
+# THE gate. Declared exactly once, here, on the router that carries every /api/*
+# endpoint (app/api/routes.py re-exports the transcript-intelligence, alignment and
+# timeline routers into this one), so a route added to any of those four modules is
+# protected the moment it exists -- there is no per-endpoint decorator to forget and
+# no flag anywhere that turns this off.
+#
+#   signed out  -> 401 {"code": "not_signed_in"}
+#   unapproved  -> 403 {"code": "pending_approval"}
+app.include_router(
+    api_router,
+    prefix="/api",
+    dependencies=[Depends(require_approved_user)],
+)
+
+# Static frontend, public by design: login.html and its css/js must load for a
+# signed-out visitor. index.html is served too, but it calls /auth/me on load and
+# redirects to /login.html when that answers 401, and every piece of real data on
+# it comes from a gated /api/* call.
 app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")

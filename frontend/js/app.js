@@ -110,6 +110,13 @@ const PodLensApp = (() => {
     } else if (viewId === "view-history") {
       loadFullHistory();
     }
+
+    // Presentation only, and always last: replays the cards, counters and bars
+    // the branches above have just rendered. Does nothing under
+    // prefers-reduced-motion, and never changes a rendered value.
+    if (typeof PodLensMotion !== "undefined") {
+      PodLensMotion.animateView(viewId);
+    }
   }
 
   function setFormError(message) {
@@ -266,10 +273,10 @@ const PodLensApp = (() => {
     historyPanel.hidden = !isQuickHistoryExpanded;
     historyPanel.style.display = isQuickHistoryExpanded ? "block" : "none";
 
-    if (toggleIcon) toggleIcon.textContent = isQuickHistoryExpanded ? "▼" : "▶";
+    if (toggleIcon) toggleIcon.textContent = isQuickHistoryExpanded ? "▾" : "▸";
     if (labelText) {
       const countStr = count > 0 ? ` (${count})` : "";
-      labelText.textContent = `ANALYSIS HISTORY${countStr}`;
+      labelText.textContent = `Recent analyses${countStr}`;
     }
   }
 
@@ -387,9 +394,9 @@ const PodLensApp = (() => {
         mainDiv.innerHTML = `
           <span class="history-video-title">${esc(item.title || item.video_id)}</span>
           <span class="history-meta-text">
-            Channel: <strong style="color: #cbd5e1;">${esc(item.channel_title || "Unknown")}</strong> • 
-            Comments: <strong style="color: #00ffa3;">${item.comment_count || 0}</strong> • 
-            Date: <strong style="color: #94a3b8;">${formatDate(item.analyzed_at)}</strong>
+            Channel: <strong>${esc(item.channel_title || "Unknown")}</strong> &middot;
+            Comments: <strong>${item.comment_count || 0}</strong> &middot;
+            Date: <strong>${formatDate(item.analyzed_at)}</strong>
           </span>
         `;
         mainDiv.onclick = () => {
@@ -502,7 +509,16 @@ const PodLensApp = (() => {
     }
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
+  document.addEventListener("DOMContentLoaded", async () => {
+    // Resolve who is signed in before any /api/* call. init() returns false when
+    // it has already redirected to the sign-in page or shown the waiting-for-
+    // approval screen, in which case loading workspace data would only produce
+    // 401s and 403s.
+    if (typeof PodLensAuth !== "undefined") {
+      const mayProceed = await PodLensAuth.init();
+      if (!mayProceed) return;
+    }
+
     setupEventListeners();
     if (typeof PodLensAlignment !== "undefined") PodLensAlignment.init();
     setStatusPanel(false);

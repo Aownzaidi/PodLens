@@ -6,6 +6,8 @@ Entities:
     CommentAnalysis - one-to-one with Comment: spam/sentiment predictions.
     AnalysisResult  - one row per analysis run of a video (aggregate stats,
                       important comments, LLM outputs, status).
+    User            - one row per account that may sign in (email+password and/or
+                      Google OpenID). Standalone: nothing references it.
 """
 from __future__ import annotations
 
@@ -1033,3 +1035,55 @@ class CommentAlignmentSegmentMatch(Base):
     segment: Mapped["TranscriptSegment"] = relationship(
         "TranscriptSegment", back_populates="alignment_segment_matches"
     )
+
+
+class User(Base):
+    """An account that may sign in to PodLens.
+
+    Deliberately standalone: no foreign key points at this table and it points at
+    nothing, so adding it changes no existing query and no existing row. Analyses
+    stay un-owned -- authentication here gates *access* to the API, it does not
+    introduce per-user data partitioning.
+
+    Two sign-in methods share one row:
+      * email + password -- ``password_hash`` holds a bcrypt digest.
+      * Google OpenID     -- ``google_sub`` holds the provider's stable subject id.
+    A Google-only account has ``password_hash`` NULL; a password-only account has
+    ``google_sub`` NULL; an account that has used both has both, linked on first
+    Google sign-in by matching the verified email.
+
+    ``is_approved`` is the project-team gate: a new account can sign in and see
+    its own status, but every /api/* route stays closed until someone approves it
+    (scripts/approve_user.py, or an ADMIN_EMAILS entry which self-approves).
+    """
+
+    __tablename__ = "users"
+    __table_args__ = (
+        # Belt and braces next to the column-level unique=True: the lowercasing is
+        # done in application code, so the constraint is what actually guarantees
+        # one row per address.
+        UniqueConstraint("email", name="uq_users_email"),
+        UniqueConstraint("google_sub", name="uq_users_google_sub"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+
+    # Always stored lowercased (see app.services.auth_service.normalize_email), so a
+    # plain equality lookup is a case-insensitive lookup without a functional index.
+    email: Mapped[str] = mapped_column(String(320), nullable=False, index=True)
+    name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+    # NULL for an account that has only ever signed in through Google.
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # NULL until the account's first Google sign-in.
+    google_sub: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+
+    is_approved: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    # Password-login throttling. Reset to (0, NULL) on every successful sign-in.
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, nullable=False)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

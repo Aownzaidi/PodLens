@@ -85,6 +85,15 @@ const PodLensDashboard = (() => {
     const radarPct = document.getElementById("spam-radar-pct");
     if (radarPct) radarPct.textContent = `${spamPct}%`;
 
+    // Feed the donut ring the same percentage as the centre label, so the chart
+    // and the number can never disagree. The ring itself is drawn by the
+    // conic-gradient in css/styles.css off this one custom property.
+    const radarCircle = radarPct ? radarPct.closest(".spam-radar-circle") : null;
+    if (radarCircle) {
+      const ringPct = Math.min(100, Math.max(0, parseFloat(spamPct) || 0));
+      radarCircle.style.setProperty("--spam-pct", String(ringPct));
+    }
+
     const spamFill = document.getElementById("spam-fill-bar");
     if (spamFill) spamFill.style.width = `${Math.min(100, Math.max(0, spamPct))}%`;
 
@@ -197,14 +206,30 @@ const PodLensDashboard = (() => {
       titleEl.textContent = data.video && data.video.title ? data.video.title : "(Title Unavailable)";
     }
 
+    // The episode banner shows the same three facts as before, but as separate
+    // chips rather than one bullet-joined string, so each reads as its own fact
+    // on the solid banner. Still textContent per chip: nothing is interpolated
+    // into markup.
     const metaEl = document.getElementById("video-meta");
     if (metaEl) {
-      const parts = [];
-      if (data.video && data.video.channel_title) parts.push(data.video.channel_title);
-      if (data.video && typeof data.video.view_count === "number") {
-        parts.push(`${data.video.view_count.toLocaleString()} views`);
+      while (metaEl.firstChild) metaEl.removeChild(metaEl.firstChild);
+
+      const addChip = (text, extraClass) => {
+        const chip = document.createElement("span");
+        chip.className = extraClass ? `banner-chip ${extraClass}` : "banner-chip";
+        chip.textContent = text;
+        metaEl.appendChild(chip);
+      };
+
+      const video = data.video || {};
+      if (video.channel_title) addChip(video.channel_title, "banner-chip-channel");
+      if (typeof video.view_count === "number") {
+        addChip(`${video.view_count.toLocaleString()} views`);
       }
-      metaEl.textContent = parts.join(" • ");
+      const commentCount = data.total_comments_collected;
+      if (typeof commentCount === "number") {
+        addChip(`${commentCount.toLocaleString()} comments`);
+      }
     }
 
     // 2. Render KPIs & Breakdowns

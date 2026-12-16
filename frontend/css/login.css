@@ -1,0 +1,414 @@
+/* ---------------------------------------------------------------------------
+   PodLens sign-in page.
+
+   Deliberately independent of css/styles.css: the signed-out page shares no
+   component with the workspace, and keeping them apart means a change to one
+   cannot restyle the other. Light and dark are the same layout with a different
+   set of custom properties -- no glow, no gradients, no uppercase, no emoji.
+   --------------------------------------------------------------------------- */
+
+:root {
+  --bg: #F6F6F3;
+  --surface: #FFFFFF;
+  --border: #D9D8D2;
+  --text: #1B1C1E;
+  --muted: #5D6168;
+  --accent: #3346C8;
+  --brand-panel: #2F3DB0;
+  --danger: #B3261E;
+  --danger-bg: #FCEEED;
+  --focus-ring: rgba(51, 70, 200, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121315;
+    --surface: #1B1D20;
+    --border: #2F3238;
+    --text: #ECEDEE;
+    --muted: #A2A7AF;
+    --accent: #8E9CFF;
+    /* The brand panel keeps its solid colour in both schemes: it is the brand. */
+    --brand-panel: #2F3DB0;
+    --danger: #F2B8B5;
+    --danger-bg: #2A1A1A;
+    --focus-ring: rgba(142, 156, 255, 0.4);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* --- Layout ------------------------------------------------------------- */
+
+.auth-layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+.auth-brand {
+  flex: 0 0 600px;
+  width: 600px;
+  background: var(--brand-panel);
+  color: #FFFFFF;
+  padding: 56px 64px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+}
+
+.auth-brand-inner {
+  max-width: 420px;
+}
+
+.auth-brand-mark {
+  margin: 0 0 96px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.auth-brand-headline {
+  margin: 0 0 20px;
+  font-size: 2.5rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.auth-brand-description {
+  margin: 0;
+  font-size: 1rem;
+  color: rgba(255, 255, 255, 0.76);
+}
+
+/* Decorative waveform: a row of white bars at low opacity along the bottom. */
+.auth-waveform {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 120px;
+  margin-top: 48px;
+}
+
+.wave-bar {
+  flex: 1 1 auto;
+  background: #FFFFFF;
+  opacity: 0.14;
+  border-radius: 2px;
+}
+
+/* A fixed pattern rather than a random one, so the panel looks the same on every
+   load and nothing shifts between renders. */
+.wave-bar:nth-child(6n + 1) { height: 38%; }
+.wave-bar:nth-child(6n + 2) { height: 72%; }
+.wave-bar:nth-child(6n + 3) { height: 24%; }
+.wave-bar:nth-child(6n + 4) { height: 94%; }
+.wave-bar:nth-child(6n + 5) { height: 52%; }
+.wave-bar:nth-child(6n)     { height: 66%; }
+
+.auth-panel {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+}
+
+.auth-card {
+  width: 380px;
+  max-width: 100%;
+}
+
+/* --- Sign in / Sign up switch ------------------------------------------- */
+
+.auth-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.auth-switch-btn {
+  flex: 1 1 50%;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-switch-btn:hover {
+  color: var(--text);
+}
+
+.auth-switch-btn.is-active {
+  background: var(--accent);
+  color: #FFFFFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  /* The dark accent is light, so white-on-accent would not read. */
+  .auth-switch-btn.is-active {
+    color: #14161A;
+  }
+}
+
+/* --- Forms --------------------------------------------------------------- */
+
+.auth-form {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px 28px 24px;
+}
+
+.auth-form[hidden] {
+  display: none;
+}
+
+.auth-title {
+  margin: 0 0 20px;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.auth-field {
+  margin-bottom: 16px;
+}
+
+.auth-field label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.auth-field input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.auth-field input:focus-visible,
+.auth-switch-btn:focus-visible,
+.auth-submit-btn:focus-visible,
+.auth-google-btn:focus-visible,
+.auth-link-btn:focus-visible,
+.auth-alert-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--focus-ring);
+}
+
+.auth-field input:focus {
+  border-color: var(--accent);
+}
+
+.auth-field input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.auth-field-hint,
+.auth-help {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.auth-submit-btn {
+  width: 100%;
+  margin-top: 8px;
+  padding: 11px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent);
+  color: #FFFFFF;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (prefers-color-scheme: dark) {
+  .auth-submit-btn {
+    color: #14161A;
+  }
+}
+
+.auth-submit-btn:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+.auth-submit-btn:disabled,
+.auth-google-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.auth-google-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-google-btn:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+.auth-google-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--border);
+}
+
+.auth-link-btn {
+  padding: 0;
+  margin: 0 0 4px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.auth-note {
+  margin: 16px 0 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+/* --- Alert --------------------------------------------------------------- */
+
+.auth-alert {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: var(--danger-bg);
+}
+
+.auth-alert[hidden] {
+  display: none;
+}
+
+.auth-alert-text {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--danger);
+}
+
+.auth-alert-action {
+  margin-top: 10px;
+  padding: 7px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--danger);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-alert-action[hidden] {
+  display: none;
+}
+
+.auth-alert-action:hover {
+  background: rgba(179, 38, 30, 0.08);
+}
+
+/* --- Narrow viewports ---------------------------------------------------- */
+
+@media (max-width: 1000px) {
+  .auth-layout {
+    display: block;
+  }
+
+  /* The brand panel is decoration plus a value proposition; on a phone the form
+     is the whole job, so the panel collapses to a short banner. */
+  .auth-brand {
+    width: 100%;
+    flex: none;
+    padding: 28px 24px;
+  }
+
+  .auth-brand-mark {
+    margin-bottom: 20px;
+  }
+
+  .auth-brand-headline {
+    font-size: 1.6rem;
+  }
+
+  .auth-waveform {
+    display: none;
+  }
+
+  .auth-panel {
+    padding: 32px 20px 56px;
+  }
+}
