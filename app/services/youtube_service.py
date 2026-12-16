@@ -37,6 +37,8 @@ class VideoMetadata:
     # Podcast classification helpers (None when not fetched)
     category_id: str | None = None
     duration_seconds: int | None = None
+    default_language: str | None = None
+    default_audio_language: str | None = None
 
 
 @dataclass
@@ -103,30 +105,130 @@ class YouTubeService:
                 f"Video '{video_id}' was not found, is private, or has been removed."
             )
 
-        item = items[0]
-        snippet = item.get("snippet", {})
-        statistics = item.get("statistics", {})
-        content_details = item.get("contentDetails", {})
-        thumbnails = snippet.get("thumbnails", {})
-        best_thumb = thumbnails.get("high") or thumbnails.get("default") or {}
+        return _metadata_from_video_item(items[0], fallback_video_id=video_id)
 
-        comments_disabled = "commentCount" not in statistics
+    def fetch_videos_batch(self, video_ids: list[str] | tuple[str, ...]) -> list[VideoMetadata]:
+        """Fetch full VideoMetadata (including description & duration) for up to 50 IDs per API call (1 unit)."""
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for raw_id in video_ids:
+            vid = str(raw_id or "").strip()
+            if vid and vid not in seen:
+                seen.add(vid)
+                cleaned.append(vid)
+        if not cleaned:
+            return []
 
-        return VideoMetadata(
-            video_id=video_id,
-            title=snippet.get("title"),
-            channel_title=snippet.get("channelTitle"),
-            channel_id=snippet.get("channelId"),
-            description=snippet.get("description"),
-            published_at=_parse_dt(snippet.get("publishedAt")),
-            thumbnail_url=best_thumb.get("url"),
-            view_count=_safe_int(statistics.get("viewCount")),
-            like_count=_safe_int(statistics.get("likeCount")),
-            comment_count=_safe_int(statistics.get("commentCount")),
-            comments_disabled=comments_disabled,
-            category_id=snippet.get("categoryId"),
-            duration_seconds=_parse_duration(content_details.get("duration")),
-        )
+        client = self._get_client()
+        by_id: dict[str, VideoMetadata] = {}
+        try:
+            for offset in range(0, len(cleaned), 50):
+                batch_ids = cleaned[offset : offset + 50]
+                response = (
+                    client.videos()
+                    .list(
+                        part="snippet,statistics,status,contentDetails",
+                        id=",".join(batch_ids),
+                    )
+                    .execute()
+                )
+                for item in response.get("items", []) or []:
+                    meta = _metadata_from_video_item(item)
+                    if meta.video_id:
+                        by_id[meta.video_id] = meta
+        except HttpError as exc:
+            raise YouTubeApiError(self._describe_http_error(exc)) from exc
+
+        return [by_id[vid] for vid in cleaned if vid in by_id]
+
+    def fetch_channel_uploads(self, channel_id: str, max_results: int = 10) -> list[str]:
+        """Fetch recent video IDs from a channel's uploads playlist (1 quota unit per call)."""
+        cid = (channel_id or "").strip()
+        if not cid:
+            return []
+        client = self._get_client()
+        clamped = max(1, min(50, int(max_results)))
+        if cid.startswith("UC") and len(cid) > 2:
+            uploads_playlist_id = "UU" + cid[2:]
+        else:
+            try:
+                ch_resp = (
+                    client.channels()
+                    .list(part="contentDetails", id=cid)
+                    .execute()
+                )
+            except HttpError as exc:
+                raise YouTubeApiError(self._describe_http_error(exc)) from exc
+            ch_items = ch_resp.get("items", []) or []
+            if not ch_items:
+                return []
+            uploads_playlist_id = (
+                (ch_items[0].get("contentDetails") or {})
+                .get("relatedPlaylists", {})
+                .get("uploads")
+            )
+            if not uploads_playlist_id:
+                return []
+
+        try:
+            pl_resp = (
+                client.playlistItems()
+                .list(
+                    part="contentDetails",
+                    playlistId=uploads_playlist_id,
+                    maxResults=clamped,
+                )
+                .execute()
+            )
+        except HttpError as exc:
+            raise YouTubeApiError(self._describe_http_error(exc)) from exc
+
+        ids: list[str] = []
+        for item in pl_resp.get("items", []) or []:
+            vid = ((item.get("contentDetails") or {}).get("videoId") or "").strip()
+            if vid:
+                ids.append(vid)
+        return ids
+
+    def search_videos(
+        self,
+        query: str,
+        max_results: int = 12,
+        *,
+        video_duration: str = "long",
+        order: str = "relevance",
+        relevance_language: str | None = "en",
+    ) -> list[str]:
+        """Execute YouTube search.list (100 quota units). Callers must cache results."""
+        q = (query or "").strip()
+        if not q:
+            return []
+        client = self._get_client()
+        clamped = max(1, min(50, int(max_results)))
+        kwargs = {
+            "part": "snippet",
+            "q": q,
+            "type": "video",
+            "maxResults": clamped,
+            "order": order,
+        }
+        if video_duration and video_duration != "any":
+            kwargs["videoDuration"] = video_duration
+        if relevance_language:
+            kwargs["relevanceLanguage"] = relevance_language
+        try:
+            response = client.search().list(**kwargs).execute()
+        except HttpError as exc:
+            raise YouTubeApiError(self._describe_http_error(exc)) from exc
+
+        ids: list[str] = []
+        seen: set[str] = set()
+        for item in response.get("items", []) or []:
+            vid = ((item.get("id") or {}).get("videoId") or "").strip()
+            if vid and vid not in seen:
+                seen.add(vid)
+                ids.append(vid)
+        return ids
 
     def fetch_comments(
         self, video_id: str, order: str = "time"
@@ -252,6 +354,40 @@ def _parse_duration(iso_duration: str | None) -> int | None:
     minutes = int(m.group("minutes") or 0)
     seconds = int(m.group("seconds") or 0)
     return days * 86400 + hours * 3600 + minutes * 60 + seconds
+
+
+def _metadata_from_video_item(
+    item: dict, *, fallback_video_id: str = ""
+) -> VideoMetadata:
+    video_id = str(item.get("id") or fallback_video_id or "").strip()
+    snippet = item.get("snippet", {}) or {}
+    statistics = item.get("statistics", {}) or {}
+    content_details = item.get("contentDetails", {}) or {}
+    thumbnails = snippet.get("thumbnails", {}) or {}
+    best_thumb = (
+        thumbnails.get("high")
+        or thumbnails.get("medium")
+        or thumbnails.get("default")
+        or {}
+    )
+    comments_disabled = "commentCount" not in statistics
+    return VideoMetadata(
+        video_id=video_id,
+        title=snippet.get("title"),
+        channel_title=snippet.get("channelTitle"),
+        channel_id=snippet.get("channelId"),
+        description=snippet.get("description"),
+        published_at=_parse_dt(snippet.get("publishedAt")),
+        thumbnail_url=best_thumb.get("url"),
+        view_count=_safe_int(statistics.get("viewCount")),
+        like_count=_safe_int(statistics.get("likeCount")),
+        comment_count=_safe_int(statistics.get("commentCount")),
+        comments_disabled=comments_disabled,
+        category_id=snippet.get("categoryId"),
+        duration_seconds=_parse_duration(content_details.get("duration")),
+        default_language=snippet.get("defaultLanguage"),
+        default_audio_language=snippet.get("defaultAudioLanguage"),
+    )
 
 
 def _comment_from_snippet(

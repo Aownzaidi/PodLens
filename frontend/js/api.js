@@ -143,6 +143,40 @@ const PodLensApi = (() => {
     return getJson(`${BASE}/videos/${vid(videoId)}/transcripts`);
   }
 
+  async function acquireTranscriptCaptions(videoId, { language, forceRefresh } = {}) {
+    const body = {};
+    if (language) body.language = language;
+    if (forceRefresh !== undefined) body.force_refresh = !!forceRefresh;
+    const response = await fetch(`${BASE}/videos/${vid(videoId)}/transcript/acquire-captions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return handleResponse(response);
+  }
+
+  async function uploadTranscriptFile(videoId, file, language) {
+    const form = new FormData();
+    form.append("file", file);
+    if (language) form.append("language", language);
+    const response = await fetch(`${BASE}/videos/${vid(videoId)}/transcript/upload`, {
+      method: "POST",
+      body: form,
+    });
+    return handleResponse(response);
+  }
+
+  async function uploadTranscriptAudio(videoId, file, language) {
+    const form = new FormData();
+    form.append("file", file);
+    if (language) form.append("language", language);
+    const response = await fetch(`${BASE}/videos/${vid(videoId)}/transcript/audio`, {
+      method: "POST",
+      body: form,
+    });
+    return handleResponse(response);
+  }
+
   /**
    * True when a transcript detail payload belongs to the given run's transcript.
    * Returns false when either side is missing, so the caller warns instead of
@@ -279,6 +313,9 @@ const PodLensApi = (() => {
     getTranscriptStatus,
     getTranscript,
     getTranscriptVersions,
+    acquireTranscriptCaptions,
+    uploadTranscriptFile,
+    uploadTranscriptAudio,
     segmentsMatchRun,
     startCommentAlignment,
     getCommentAlignmentStatus,

@@ -133,6 +133,19 @@ class Settings(BaseSettings):
     sentiment_timeline_max_buckets: int = 200
     sentiment_timeline_verify_currentness_default: bool = False
 
+    # Pod Discovery & Whole-Video Summary Portal
+    discovery_feed_cache_ttl_seconds: int = 21600
+    discovery_search_cache_ttl_seconds: int = 21600
+    discovery_video_cache_ttl_seconds: int = 86400
+    discovery_max_feed_results: int = 18
+    discovery_max_search_results: int = 12
+    discovery_use_rss_feeds: bool = True
+    discovery_use_public_captions: bool = True
+    discovery_job_max_concurrent: int = 2
+    discovery_job_max_active: int = 32
+    discovery_job_max_recent: int = 128
+    discovery_shutdown_wait_seconds: float = 5.0
+
     # Database
     database_url: str = "sqlite:///./podlens.db"
 
@@ -516,6 +529,52 @@ class Settings(BaseSettings):
         if self.summary_model and self.summary_model.strip():
             return self.summary_model.strip()
         return (self.llm_model or "").strip()
+
+    def resolved_discovery_summary_config(self) -> tuple[Optional[str], Optional[str], str]:
+        """Resolve (api_key, api_base, model) preferring Groq for whole-video summaries."""
+        if (
+            self.llm_api_key
+            and self.llm_api_key.strip()
+            and self.llm_api_base
+            and "groq.com" in self.llm_api_base.lower()
+        ):
+            return (
+                self.llm_api_key.strip(),
+                self.llm_api_base,
+                self.resolved_summary_model() or self.classifier_model,
+            )
+        if self.groq_api_key and self.groq_api_key.strip():
+            model = (
+                self.summary_model.strip()
+                if self.summary_model and self.summary_model.strip()
+                else self.classifier_model
+            )
+            return (
+                self.groq_api_key.strip(),
+                "https://api.groq.com/openai/v1",
+                model,
+            )
+        if (
+            self.classifier_api_key
+            and self.classifier_api_key.strip()
+            and self.classifier_api_base
+            and "groq.com" in self.classifier_api_base.lower()
+        ):
+            model = (
+                self.summary_model.strip()
+                if self.summary_model and self.summary_model.strip()
+                else self.classifier_model
+            )
+            return (
+                self.classifier_api_key.strip(),
+                self.classifier_api_base,
+                model,
+            )
+        return (
+            self.llm_api_key.strip() if self.llm_api_key and self.llm_api_key.strip() else None,
+            self.llm_api_base,
+            self.resolved_summary_model(),
+        )
 
 
 @lru_cache

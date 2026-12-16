@@ -72,6 +72,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline></svg>
             History
           </button>
+          <a href="/discovery.html" class="nav-tab-btn" id="nav-link-discovery" style="text-decoration:none;">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            Discover podcasts
+          </a>
         </div>
       </div>
     </nav>
@@ -445,6 +449,69 @@
         <button type="button" id="alignment-refresh-btn" class="cyber-btn-secondary">
           Refresh
         </button>
+        <button type="button" id="alignment-manage-transcript-btn" class="cyber-btn-secondary">
+          Upload / manage transcript
+        </button>
+      </div>
+
+      <!-- Transcript acquisition & upload panel (Phase 2 endpoints) -->
+      <div id="alignment-transcript-panel" class="alignment-transcript-panel" hidden>
+        <div class="alignment-ingest-header">
+          <div>
+            <h3 class="alignment-ingest-title">Provide podcast transcript</h3>
+            <p class="alignment-ingest-desc">
+              Upload a transcript file (SRT, VTT, or TXT), transcribe an audio file with Groq Whisper, or fetch YouTube captions.
+            </p>
+          </div>
+          <button type="button" id="alignment-close-ingest-btn" class="cyber-btn-secondary" hidden>
+            Close
+          </button>
+        </div>
+
+        <p id="alignment-ingest-status" class="alignment-ingest-status" role="status" hidden></p>
+
+        <div class="alignment-ingest-grid">
+          <div class="alignment-ingest-box">
+            <label for="alignment-transcript-file" class="alignment-ingest-label">
+              Upload transcript (.srt, .vtt, .txt)
+            </label>
+            <input
+              type="file"
+              id="alignment-transcript-file"
+              class="alignment-file-input"
+              accept=".txt,.srt,.vtt,text/plain"
+            />
+            <button type="button" id="alignment-upload-transcript-btn" class="cyber-btn-analyze">
+              Upload transcript
+            </button>
+          </div>
+
+          <div class="alignment-ingest-box">
+            <label for="alignment-audio-file" class="alignment-ingest-label">
+              Transcribe audio with Groq Whisper
+            </label>
+            <input
+              type="file"
+              id="alignment-audio-file"
+              class="alignment-file-input"
+              accept="audio/*,.mp3,.wav,.m4a,.mp4,.webm,.ogg"
+            />
+            <button type="button" id="alignment-upload-audio-btn" class="cyber-btn-secondary">
+              Transcribe audio
+            </button>
+            <p id="alignment-whisper-hint" class="alignment-ingest-hint" hidden></p>
+          </div>
+
+          <div class="alignment-ingest-box">
+            <span class="alignment-ingest-label">Fetch YouTube captions</span>
+            <p class="alignment-ingest-hint">
+              Attempts YouTube Data API / configured caption provider for this episode.
+            </p>
+            <button type="button" id="alignment-fetch-captions-btn" class="cyber-btn-secondary">
+              Fetch YouTube captions
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- Live progress. Same visual language as the Target page status card. -->

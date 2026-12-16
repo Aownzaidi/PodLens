@@ -831,8 +831,11 @@ def test_users_is_standalone_and_changes_no_existing_table():
 
     assert users.foreign_keys == set(), "users must not reference any existing table"
 
+    # Discovery user preferences/bookmarks are deliberately linked to users;
+    # all existing analysis/transcript tables must remain un-owned.
+    allowed_user_linked = {"user_interests", "user_bookmarks"}
     for name, table in Base.metadata.tables.items():
-        if name == "users":
+        if name == "users" or name in allowed_user_linked:
             continue
         referenced = {fk.column.table.name for fk in table.foreign_keys}
         assert "users" not in referenced, f"{name} gained a foreign key to users"

@@ -497,20 +497,24 @@ def test_group_a_fresh_schema_and_legacy_table_coexistence(tmp_path: Path):
 
     insp = inspect(engine)
     tables = set(insp.get_table_names())
-    # 17 analysis tables + "users" (authentication). The count is pinned so that a
-    # table cannot be added without someone deciding to add it here too.
-    assert len(tables) == 18
+    # 17 analysis tables + "users" (authentication) + 3 Discovery tables
+    # (youtube_search_cache, user_interests, user_bookmarks). The count is pinned
+    # so that a table cannot be added without updating this guard explicitly.
+    assert len(tables) == 21
     assert {
         "comment_alignment_runs",
         "comment_alignment_decisions",
         "comment_alignment_segment_matches",
         "comment_transcript_matches",
         "users",
+        "youtube_search_cache",
+        "user_interests",
+        "user_bookmarks",
     }.issubset(tables)
 
     # Idempotent repeated create_all
     Base.metadata.create_all(bind=engine)
-    assert len(inspect(engine).get_table_names()) == 18
+    assert len(inspect(engine).get_table_names()) == 21
 
     with Session() as db:
         _, transcript, segs, comments, _, _ = _seed_video_fixture(db)

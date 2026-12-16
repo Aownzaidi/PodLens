@@ -525,6 +525,12 @@ const PodLensApp = (() => {
     setFormError(null);
     loadQuickHistory();
     navigateTo("view-target");
+
+    const prefillUrl = new URLSearchParams(window.location.search).get("url");
+    const urlInput = document.getElementById("url-input");
+    if (prefillUrl && urlInput) {
+      urlInput.value = prefillUrl;
+    }
   });
 
   return {

@@ -421,6 +421,16 @@ ALIGNMENT_VIEW_IDS = [
     "alignment-currentness",
     "alignment-timeline",
     "alignment-matches",
+    "alignment-manage-transcript-btn",
+    "alignment-transcript-panel",
+    "alignment-close-ingest-btn",
+    "alignment-ingest-status",
+    "alignment-transcript-file",
+    "alignment-upload-transcript-btn",
+    "alignment-audio-file",
+    "alignment-upload-audio-btn",
+    "alignment-whisper-hint",
+    "alignment-fetch-captions-btn",
 ]
 
 
