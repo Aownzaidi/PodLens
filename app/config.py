@@ -55,9 +55,12 @@ class Settings(BaseSettings):
     youtube_api_key: Optional[str] = None
     youtube_oauth_token_file: Optional[str] = None
     max_comments_per_video: int = 200
-    enable_youtube_transcript_api: bool = False
+    enable_youtube_transcript_api: bool = True
     youtube_transcript_languages: list[str] = ["en", "en-US", "en-GB"]
     youtube_transcript_timeout_seconds: float = 15.0
+    transcript_api_key: Optional[str] = None
+    transcript_api_base: str = "https://transcriptapi.com/api/v2"
+    transcript_api_timeout_seconds: float = 20.0
 
     # LLM — audience summary + future topic suggestions
     llm_provider: str = "openai"

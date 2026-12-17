@@ -104,6 +104,8 @@ const PodLensAlignment = (() => {
   // history click can never leave one video's progress on screen under another
   // video's title.
   let pollTimer = null;
+  let pollInFlight = false;
+  let pollGeneration = 0;
   let viewVideoId = null;
   let activeJobId = null;
   let transcriptId = null;
@@ -164,6 +166,8 @@ const PodLensAlignment = (() => {
       clearInterval(pollTimer);
       pollTimer = null;
     }
+    pollInFlight = false;
+    pollGeneration += 1;
   }
 
   function startPolling(videoId) {
@@ -173,11 +177,15 @@ const PodLensAlignment = (() => {
   }
 
   async function pollOnce(videoId) {
-    // A video switch between ticks must not apply this tick's result.
+    // A video switch between ticks must not apply this tick's result, and do not
+    // pile up concurrent status requests if the previous poll is still in flight.
     if (videoId !== viewVideoId) {
       stopPolling();
       return;
     }
+    if (pollInFlight) return;
+    const gen = pollGeneration;
+    pollInFlight = true;
     try {
       // Poll by job_id: that asks the job manager about *this* job, rather than
       // asking the database what the latest run happens to be. Without it the
@@ -185,12 +193,14 @@ const PodLensAlignment = (() => {
       // a finished one. Only load() resumes without a job_id, because on entering
       // the view there is no job id to use yet.
       const status = await PodLensAlignment.fetchStatus(videoId, activeJobId);
-      if (videoId !== viewVideoId) {
-        stopPolling();
+      if (gen !== pollGeneration || videoId !== viewVideoId) {
+        if (videoId !== viewVideoId) stopPolling();
         return;
       }
+      pollInFlight = false;
       applyStatus(status);
     } catch (err) {
+      if (gen !== pollGeneration) return;
       stopPolling();
       busy = false;
       setProgress(false);
@@ -199,6 +209,8 @@ const PodLensAlignment = (() => {
       // The job may still have finished and written a result, so show whatever
       // the overview reports rather than leaving stale counters on screen.
       refreshOverview(videoId);
+    } finally {
+      if (gen === pollGeneration) pollInFlight = false;
     }
   }
 

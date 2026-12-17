@@ -37,6 +37,7 @@ _API_SERVICE_NAME = "youtube"
 _API_VERSION = "v3"
 _REQUIRED_SCOPES = ["https://www.googleapis.com/auth/youtube.force-ssl"]
 _DEFAULT_TRANSCRIPT_LANGUAGES = ["en", "en-US", "en-GB"]
+_DEFAULT_TRANSCRIPTAPI_BASE_URL = "https://transcriptapi.com/api/v2"
 
 
 @dataclass(frozen=True)
@@ -44,7 +45,7 @@ class CaptionAcquisitionOutcome:
     outcome_status: str  # "available" | "authorization_required" | "no_captions" | "english_captions_unavailable" | "permission_denied" | "blocked" | "video_unavailable" | "disabled" | "failed"
     message: str
     transcript: Transcript | None = None
-    provider_used: str | None = None  # "existing_database" | "youtube_data_api_v3" | "youtube_transcript_api"
+    provider_used: str | None = None  # "existing_database" | "youtube_data_api_v3" | "youtube_transcript_api" | "transcriptapi_com"
     caption_kind: str | None = None   # "manual" | "auto_generated"
     captions_exist: bool | None = None
     confirmation_prompt: str | None = None
@@ -131,6 +132,10 @@ class YouTubeCaptionService:
         transcript_api_languages: list[str] | None = None,
         transcript_api_timeout: float = 15.0,
         transcript_api_factory=None,
+        transcriptapi_key: str | None = None,
+        transcriptapi_base_url: str = _DEFAULT_TRANSCRIPTAPI_BASE_URL,
+        transcriptapi_timeout: float = 20.0,
+        transcriptapi_session=None,
         max_segment_seconds: float = 45.0,
         max_segment_chars: int = 500,
     ) -> None:
@@ -144,6 +149,12 @@ class YouTubeCaptionService:
         )
         self._transcript_api_timeout = transcript_api_timeout
         self._transcript_api_factory = transcript_api_factory
+        self._transcriptapi_key = (transcriptapi_key or "").strip() or None
+        self._transcriptapi_base_url = (
+            transcriptapi_base_url or _DEFAULT_TRANSCRIPTAPI_BASE_URL
+        ).rstrip("/")
+        self._transcriptapi_timeout = transcriptapi_timeout
+        self._transcriptapi_session = transcriptapi_session
         self._max_segment_seconds = max_segment_seconds
         self._max_segment_chars = max_segment_chars
 
@@ -509,9 +520,31 @@ class YouTubeCaptionService:
                 confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
             )
 
+        return self._persist_snippets(
+            db,
+            video_id,
+            fetched,
+            provider_used="youtube_transcript_api",
+            caption_kind=caption_kind,
+            language_code=getattr(track, "language_code", None),
+            success_label=f"Acquired {caption_kind.replace('_', '-')} captions via youtube-transcript-api",
+        )
+
+    def _persist_snippets(
+        self,
+        db: Session,
+        video_id: str,
+        snippets,
+        *,
+        provider_used: str,
+        caption_kind: str,
+        language_code: str | None,
+        success_label: str,
+    ) -> CaptionAcquisitionOutcome:
+        """Validate snippet timestamps, segment cues, and persist transcript to DB."""
         cues: list[ParsedCue] = []
         raw_lines: list[str] = []
-        for snippet in fetched:
+        for snippet in snippets:
             if isinstance(snippet, dict):
                 text = snippet.get("text", "")
                 start = snippet.get("start")
@@ -543,7 +576,7 @@ class YouTubeCaptionService:
                         "Provider returned invalid or negative caption timestamps; "
                         "refusing to fabricate timestamps."
                     ),
-                    provider_used="youtube_transcript_api",
+                    provider_used=provider_used,
                     captions_exist=None,
                     confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
                 )
@@ -556,7 +589,7 @@ class YouTubeCaptionService:
             return CaptionAcquisitionOutcome(
                 outcome_status="no_captions",
                 message="Retrieved transcript contained no usable caption lines.",
-                provider_used="youtube_transcript_api",
+                provider_used=provider_used,
                 captions_exist=False,
                 confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
             )
@@ -572,7 +605,7 @@ class YouTubeCaptionService:
             return CaptionAcquisitionOutcome(
                 outcome_status="failed",
                 message=str(exc),
-                provider_used="youtube_transcript_api",
+                provider_used=provider_used,
                 captions_exist=None,
                 confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
             )
@@ -583,7 +616,7 @@ class YouTubeCaptionService:
             raw_content = _snippets_to_raw_srt(cues)
         else:
             raw_content = "\n".join(raw_lines)
-        track_lang = normalize_language(getattr(track, "language_code", None))
+        track_lang = normalize_language(language_code)
 
         video = ensure_video_for_transcript(db, video_id)
         transcript, _ = repository.create_transcript_with_segments(
@@ -599,15 +632,135 @@ class YouTubeCaptionService:
 
         return CaptionAcquisitionOutcome(
             outcome_status="available",
-            message=(
-                f"Acquired {caption_kind.replace('_', '-')} captions via youtube-transcript-api "
-                f"(version {transcript.version_number})."
-            ),
+            message=f"{success_label} (version {transcript.version_number}).",
             transcript=transcript,
-            provider_used="youtube_transcript_api",
+            provider_used=provider_used,
             caption_kind=caption_kind,
             captions_exist=True,
             confirmation_prompt=None,
+        )
+
+    def _try_transcript_api_com(
+        self,
+        db: Session,
+        video_id: str,
+        *,
+        preferred_language: str | None = None,
+    ) -> CaptionAcquisitionOutcome:
+        """Fallback transcript retrieval via TranscriptAPI.com v2 REST endpoint."""
+        if not self._transcriptapi_key:
+            return CaptionAcquisitionOutcome(
+                outcome_status="authorization_required",
+                message="TranscriptAPI.com API key is not configured.",
+                provider_used="transcriptapi_com",
+                captions_exist=None,
+                confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
+            )
+
+        session = self._transcriptapi_session or _TimeoutSession(self._transcriptapi_timeout)
+        url = f"{self._transcriptapi_base_url}/youtube/transcript"
+        params = {
+            "video_url": video_id,
+            "format": "json",
+            "include_timestamp": "true",
+        }
+        headers = {"Authorization": f"Bearer {self._transcriptapi_key}"}
+
+        try:
+            resp = session.get(
+                url,
+                params=params,
+                headers=headers,
+                timeout=self._transcriptapi_timeout,
+            )
+        except (requests.Timeout, TimeoutError):
+            logger.warning("TranscriptAPI.com request timed out for %s", video_id)
+            return CaptionAcquisitionOutcome(
+                outcome_status="failed",
+                message="Timed out while fetching transcript from TranscriptAPI.com.",
+                provider_used="transcriptapi_com",
+                captions_exist=None,
+                confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
+            )
+        except requests.RequestException as exc:
+            logger.warning("TranscriptAPI.com network error for %s: %s", video_id, type(exc).__name__)
+            return CaptionAcquisitionOutcome(
+                outcome_status="failed",
+                message="Failed to reach TranscriptAPI.com due to a network error.",
+                provider_used="transcriptapi_com",
+                captions_exist=None,
+                confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
+            )
+
+        status_code = getattr(resp, "status_code", 0)
+        if status_code in (401, 403):
+            return CaptionAcquisitionOutcome(
+                outcome_status="authorization_required",
+                message="TranscriptAPI.com rejected the configured API key.",
+                provider_used="transcriptapi_com",
+                captions_exist=None,
+                confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
+            )
+        if status_code in (402, 429):
+            return CaptionAcquisitionOutcome(
+                outcome_status="blocked",
+                message="TranscriptAPI.com credit or rate limit reached. Try again later or upload a transcript.",
+                provider_used="transcriptapi_com",
+                captions_exist=None,
+                confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
+            )
+        if status_code == 404:
+            return CaptionAcquisitionOutcome(
+                outcome_status="no_captions",
+                message="TranscriptAPI.com found no transcript or captions for this video.",
+                provider_used="transcriptapi_com",
+                captions_exist=False,
+                confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
+            )
+        if status_code >= 400:
+            logger.warning("TranscriptAPI.com returned HTTP %s for %s", status_code, video_id)
+            return CaptionAcquisitionOutcome(
+                outcome_status="failed",
+                message=f"TranscriptAPI.com returned HTTP {status_code}.",
+                provider_used="transcriptapi_com",
+                captions_exist=None,
+                confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
+            )
+
+        try:
+            payload = resp.json()
+        except ValueError:
+            return CaptionAcquisitionOutcome(
+                outcome_status="failed",
+                message="TranscriptAPI.com returned an invalid JSON response.",
+                provider_used="transcriptapi_com",
+                captions_exist=None,
+                confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
+            )
+
+        snippets = payload.get("transcript") if isinstance(payload, dict) else None
+        if not isinstance(snippets, list) or not snippets:
+            return CaptionAcquisitionOutcome(
+                outcome_status="no_captions",
+                message="TranscriptAPI.com returned no usable transcript segments.",
+                provider_used="transcriptapi_com",
+                captions_exist=False,
+                confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
+            )
+
+        lang = (
+            payload.get("language")
+            or preferred_language
+            or "en"
+        )
+        return self._persist_snippets(
+            db,
+            video_id,
+            snippets,
+            provider_used="transcriptapi_com",
+            caption_kind="auto_generated",
+            language_code=lang,
+            success_label="Acquired transcript via TranscriptAPI.com fallback",
         )
 
     def acquire_captions(
@@ -622,6 +775,7 @@ class YouTubeCaptionService:
         1. Reuse existing selected transcript in DB (unless force_refresh=True).
         2. Attempt official OAuth YouTube Data API v3 captions if authorized.
         3. Fall back to free youtube-transcript-api where enabled & permitted.
+        4. Fall back to TranscriptAPI.com if configured when earlier steps fail.
         """
         existing_video = repository.get_video_by_video_id(db, video_id)
         if existing_video is not None:
@@ -649,12 +803,21 @@ class YouTubeCaptionService:
             return official_outcome
 
         # Step 3: Optional youtube-transcript-api provider
+        ytt_outcome: CaptionAcquisitionOutcome | None = None
         if self._enable_transcript_api:
             ytt_outcome = self._try_youtube_transcript_api(
                 db, video_id, preferred_language=preferred_language
             )
             if ytt_outcome.outcome_status == "available":
                 return ytt_outcome
-            return ytt_outcome
 
-        return official_outcome
+        # Step 4: TranscriptAPI.com fallback if configured
+        if self._transcriptapi_key:
+            ta_outcome = self._try_transcript_api_com(
+                db, video_id, preferred_language=preferred_language
+            )
+            if ta_outcome.outcome_status == "available":
+                return ta_outcome
+            return ta_outcome
+
+        return ytt_outcome if ytt_outcome is not None else official_outcome

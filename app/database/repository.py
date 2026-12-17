@@ -1334,12 +1334,6 @@ def upsert_transcript_segment_embeddings(
             raise ValueError(f"Duplicate segment_id {seg_id} in embedding batch.")
         seen_segments.add(seg_id)
 
-        seg = db.get(TranscriptSegment, seg_id)
-        if seg is None or seg.transcript_id != transcript_id:
-            raise ValueError(
-                f"Segment '{seg_id}' does not belong to transcript '{transcript_id}'."
-            )
-
         text_hash = str(item.get("text_hash") or "").strip()
         if not text_hash:
             raise ValueError(f"Segment '{seg_id}' is missing text_hash.")
@@ -1355,6 +1349,24 @@ def upsert_transcript_segment_embeddings(
     if not validated:
         return []
 
+    # Bulk-verify segment ownership in chunks (avoids N+1 db.get round-trips over remote PostgreSQL)
+    requested_seg_ids = [seg_id for seg_id, _, _ in validated]
+    valid_seg_ids: set[int] = set()
+    for start in range(0, len(requested_seg_ids), 500):
+        chunk = requested_seg_ids[start : start + 500]
+        found_ids = db.execute(
+            select(TranscriptSegment.id).where(
+                TranscriptSegment.transcript_id == transcript_id,
+                TranscriptSegment.id.in_(chunk),
+            )
+        ).scalars().all()
+        valid_seg_ids.update(int(sid) for sid in found_ids)
+    for seg_id in requested_seg_ids:
+        if seg_id not in valid_seg_ids:
+            raise ValueError(
+                f"Segment '{seg_id}' does not belong to transcript '{transcript_id}'."
+            )
+
     existing_rows = db.execute(
         select(TranscriptSegmentEmbedding).where(
             TranscriptSegmentEmbedding.transcript_id == transcript_id,
@@ -1365,6 +1377,7 @@ def upsert_transcript_segment_embeddings(
     existing_by_seg = {row.segment_id: row for row in existing_rows}
 
     persisted: list[TranscriptSegmentEmbedding] = []
+    new_rows: list[TranscriptSegmentEmbedding] = []
     with db.begin_nested():
         for seg_id, text_hash, blob in validated:
             existing = existing_by_seg.get(seg_id)
@@ -1383,8 +1396,10 @@ def upsert_transcript_segment_embeddings(
                     embedding_dim=embedding_dim,
                     vector_blob=blob,
                 )
-                db.add(row)
+                new_rows.append(row)
                 persisted.append(row)
+        if new_rows:
+            db.add_all(new_rows)
         db.flush()
     return persisted
 

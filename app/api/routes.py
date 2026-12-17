@@ -408,6 +408,9 @@ def _build_caption_service() -> YouTubeCaptionService:
         enable_transcript_api=settings.enable_youtube_transcript_api,
         transcript_api_languages=settings.youtube_transcript_languages,
         transcript_api_timeout=settings.youtube_transcript_timeout_seconds,
+        transcriptapi_key=settings.transcript_api_key,
+        transcriptapi_base_url=settings.transcript_api_base,
+        transcriptapi_timeout=settings.transcript_api_timeout_seconds,
         max_segment_seconds=settings.transcript_segment_max_seconds,
         max_segment_chars=settings.transcript_segment_max_chars,
     )

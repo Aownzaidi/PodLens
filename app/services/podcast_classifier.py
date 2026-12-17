@@ -206,28 +206,28 @@ class PodcastGateDecision:
 # Rule-based classifier (fast, no network)
 # ---------------------------------------------------------------------------
 def _has_strong_podcast_metadata(metadata: VideoMetadata) -> bool:
-    title = (metadata.title or "").strip()
-    channel = (metadata.channel_title or "").strip()
-    desc_head = (metadata.description or "")[:1200]
+    title = (getattr(metadata, "title", None) or "").strip()
+    channel = (getattr(metadata, "channel_title", None) or "").strip()
+    desc_head = (getattr(metadata, "description", None) or "")[:1200]
     tags_text = " ".join(getattr(metadata, "tags", None) or ())
+    dur = getattr(metadata, "duration_seconds", None)
     if _EXPLICIT_PODCAST_KEYWORDS.search(title):
         return True
     if _PODCAST_CHANNEL_OR_TAG_RE.search(f"{channel} {tags_text} {desc_head}"):
         return True
     if _EPISODE_NUMBER_TITLE_RE.search(title) and (
-        metadata.duration_seconds is None
-        or metadata.duration_seconds >= _MIN_NUMBERED_EPISODE_SECONDS
+        dur is None or dur >= _MIN_NUMBERED_EPISODE_SECONDS
     ):
         return True
     return False
 
 
 def _rule_based_classify(metadata: VideoMetadata) -> ClassificationResult:
-    title = (metadata.title or "").strip()
-    channel = (metadata.channel_title or "").strip()
-    desc_head = (metadata.description or "")[:1000]
-    category_id = str(metadata.category_id or "")
-    duration = metadata.duration_seconds
+    title = (getattr(metadata, "title", None) or "").strip()
+    channel = (getattr(metadata, "channel_title", None) or "").strip()
+    desc_head = (getattr(metadata, "description", None) or "")[:1000]
+    category_id = str(getattr(metadata, "category_id", None) or "")
+    duration = getattr(metadata, "duration_seconds", None)
     live_state = (getattr(metadata, "live_broadcast_content", None) or "").strip().lower()
 
     has_podcast_keyword = bool(_EXPLICIT_PODCAST_KEYWORDS.search(title))
