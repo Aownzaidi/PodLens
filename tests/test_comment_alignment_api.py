@@ -1035,3 +1035,47 @@ def test_audit_lifespan_stuck_worker_warning_and_phase3_coexistence(api_env, mon
     assert _IN_PROCESS_ALIGNMENT_GUARD.is_active((engine_key, t1_id)) is False
     ca_api.startup_comment_alignment_jobs()
 
+
+@pytest.mark.real_auth
+def test_real_auth_alignment_and_timeline_endpoints_untimestamped_txt(api_env):
+    import base64
+    import json
+    from itsdangerous import TimestampSigner
+    from app.config import get_settings
+    from app.models.database_models import User
+
+    client, SessionFactory, _, _ = api_env
+    txt_vid = "P26AE7NLx4Q"
+    _seed_video(SessionFactory, video_id=txt_vid, untimestamped=True)
+
+    with SessionFactory() as db:
+        u = User(
+            email="realauth_alignment@podlens.local",
+            name="Real Auth User",
+            is_approved=True,
+            is_admin=False,
+            failed_attempts=0,
+        )
+        db.add(u)
+        db.commit()
+        db.refresh(u)
+        uid = int(u.id)
+
+    signer = TimestampSigner(get_settings().resolved_secret_key())
+    payload = base64.b64encode(json.dumps({"user_id": uid}).encode("utf-8"))
+    cookie_val = signer.sign(payload).decode("utf-8")
+    client.cookies.set("podlens_session", cookie_val)
+
+    r_overview = client.get(f"/api/videos/{txt_vid}/comment-alignment")
+    assert r_overview.status_code == 200, r_overview.text
+    assert r_overview.json()["video_id"] == txt_vid
+
+    r_status = client.get(f"/api/videos/{txt_vid}/comment-alignment/status")
+    assert r_status.status_code == 200, r_status.text
+    assert r_status.json()["video_id"] == txt_vid
+
+    r_timeline = client.get(f"/api/videos/{txt_vid}/sentiment-timeline")
+    assert r_timeline.status_code == 200, r_timeline.text
+    assert r_timeline.json()["video_id"] == txt_vid
+
+

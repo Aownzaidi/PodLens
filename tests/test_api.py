@@ -84,3 +84,60 @@ def test_analyze_without_youtube_key_returns_503(client, monkeypatch):
 def test_comments_filter_query_validation(client):
     response = client.get("/api/analysis/1/comments?spam=invalid_value")
     assert response.status_code == 422
+
+
+def test_analyze_rejects_non_podcast_conference_before_persisting_or_scraping(client, monkeypatch):
+    from datetime import datetime, timezone
+    from app import config
+    from app.api import routes
+    from app.models.database_models import AnalysisResult, Video
+    from app.services.youtube_service import VideoMetadata
+
+    original_get_settings = config.get_settings
+    original_get_settings.cache_clear()
+    settings = config.Settings(_env_file=None, youtube_api_key="yt-fake")
+    monkeypatch.setattr(config, "get_settings", lambda: settings)
+    monkeypatch.setattr(routes, "get_settings", lambda: settings)
+
+    conference_meta = VideoMetadata(
+        video_id="3dueKjG3bXo",
+        title="Preparing for the Next Major Collapse - ITC Conference 2026",
+        channel_title="Benjamin Cowen",
+        channel_id="UC_ben",
+        description="The ITC Conference came to Miami on November 20-22, 2026.",
+        published_at=datetime.now(timezone.utc),
+        thumbnail_url=None,
+        view_count=50000,
+        like_count=2000,
+        comment_count=196,
+        comments_disabled=False,
+        category_id="25",
+        duration_seconds=3060,
+    )
+    monkeypatch.setattr(
+        routes.YouTubeService,
+        "fetch_video_metadata",
+        lambda self, vid: conference_meta,
+    )
+    monkeypatch.setattr(
+        routes.YouTubeService,
+        "fetch_comments",
+        lambda *a, **kw: (_ for _ in ()).throw(AssertionError("Must not scrape comments for non-podcast!")),
+    )
+
+    response = client.post(
+        "/api/analyze",
+        json={"url": "https://www.youtube.com/watch?v=3dueKjG3bXo"},
+    )
+    assert response.status_code == 422
+    assert "Only podcast videos are supported" in response.json()["detail"]
+
+    # Confirm nothing was saved in DB
+    db_gen = app.dependency_overrides[get_db]()
+    db = next(db_gen)
+    try:
+        assert db.query(Video).filter(Video.video_id == "3dueKjG3bXo").first() is None
+        assert db.query(AnalysisResult).count() == 0
+    finally:
+        db.close()
+    original_get_settings.cache_clear()

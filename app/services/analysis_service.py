@@ -77,6 +77,15 @@ class AnalysisPipeline:
 
             # 2. Fetch video metadata and comments from YouTube
             collection = self._youtube.collect(video_id)
+
+            # Defense-in-depth: reject obvious non-podcast videos before persisting
+            from app.services.podcast_classifier import (
+                PODCAST_REJECTED_MESSAGE,
+                _rule_based_classify,
+            )
+
+            if _rule_based_classify(collection.metadata).label == "NOT_PODCAST":
+                raise NotAPodcastError(PODCAST_REJECTED_MESSAGE)
             if collection.truncated:
                 limit_val = getattr(self._youtube, "_max_comments", 200)
                 warnings.append(
@@ -105,20 +114,33 @@ class AnalysisPipeline:
             all_persisted, new_comments, edited_comments = repository.sync_comments(
                 db, video, [(pc.source, pc.processed_text) for pc in preprocessing.valid]
             )
+            # Capture plain Python identifiers/text before committing so later status
+            # commits never trigger per-comment lazy SELECTs (even when expire_on_commit=True).
+            video_pk = int(video.id)
+            video_title = video.title
+            new_count = len(new_comments)
+            edited_count = len(edited_comments)
+            new_comment_ids = {int(c.id) for c in new_comments}
+            edited_comment_ids = {int(c.id) for c in edited_comments}
+
+            needing_items: list[tuple[int, str]] = []
+            seen_needing_ids: set[int] = set()
+            for c in all_persisted:
+                cid = int(c.id)
+                if cid in seen_needing_ids:
+                    continue
+                if (
+                    cid in new_comment_ids
+                    or cid in edited_comment_ids
+                    or c.analysis is None
+                    or c.analysis.is_spam is None
+                ):
+                    needing_items.append((cid, c.processed_text))
+                    seen_needing_ids.add(cid)
+
             db.commit()
 
-            # Identify which comments need ML inference:
-            # - Brand new comments
-            # - Edited comments
-            # - Any existing comments lacking an analysis
-            comments_needing_inference: list[Comment] = []
-            for c in all_persisted:
-                if c in new_comments or c in edited_comments:
-                    comments_needing_inference.append(c)
-                elif c.analysis is None or c.analysis.is_spam is None:
-                    comments_needing_inference.append(c)
-
-            all_video_comments = repository.get_comments_for_video(db, video.id)
+            all_video_comments = repository.get_comments_for_video(db, video_pk)
             total_collected = len(all_video_comments)
 
             if not all_video_comments:
@@ -145,7 +167,7 @@ class AnalysisPipeline:
                 return
 
             # 4. Check if NO new or edited comments were detected:
-            if len(comments_needing_inference) == 0 and previous_analysis is not None:
+            if len(needing_items) == 0 and previous_analysis is not None:
                 needs_insights = (
                     self._llm.is_configured()
                     and (
@@ -214,11 +236,6 @@ class AnalysisPipeline:
                     "Generating missing LLM insights for video %s without re-running ML models.",
                     video_id,
                 )
-                repository.update_analysis_status(
-                    db, analysis, AnalysisStatus.GENERATING_INSIGHTS, current_stage="generating_insights"
-                )
-                db.commit()
-
                 all_non_spam = [c for c in all_video_comments if c.analysis and c.analysis.is_spam is False]
                 insight_input = [
                     AnalyzedCommentForInsights(
@@ -234,15 +251,31 @@ class AnalysisPipeline:
                     )
                     for comment in all_non_spam
                 ]
+                prev_pos = previous_analysis.positive_count
+                prev_neg = previous_analysis.negative_count
+                prev_neu = previous_analysis.neutral_count
+                prev_total_analyzed = previous_analysis.total_comments_analyzed
+                prev_spam_count = previous_analysis.spam_count
+                prev_spam_pct = previous_analysis.spam_percentage
+                prev_important_ids = (
+                    json.loads(previous_analysis.important_comment_ids)
+                    if previous_analysis.important_comment_ids
+                    else []
+                )
+
+                repository.update_analysis_status(
+                    db, analysis, AnalysisStatus.GENERATING_INSIGHTS, current_stage="generating_insights"
+                )
+                db.commit()
 
                 outcome = generate_audience_insights(
                     self._llm,
-                    video.title,
+                    video_title,
                     insight_input,
                     {
-                        "positive": previous_analysis.positive_count,
-                        "negative": previous_analysis.negative_count,
-                        "neutral": previous_analysis.neutral_count,
+                        "positive": prev_pos,
+                        "negative": prev_neg,
+                        "neutral": prev_neu,
                     },
                 )
 
@@ -254,23 +287,18 @@ class AnalysisPipeline:
                 final_status = (
                     AnalysisStatus.COMPLETED if outcome.status == "available" else AnalysisStatus.PARTIAL
                 )
-                prev_important_ids = (
-                    json.loads(previous_analysis.important_comment_ids)
-                    if previous_analysis.important_comment_ids
-                    else []
-                )
 
                 repository.finalize_analysis_result(
                     db,
                     analysis,
                     status=final_status,
                     total_comments_collected=total_collected,
-                    total_comments_analyzed=previous_analysis.total_comments_analyzed,
-                    spam_count=previous_analysis.spam_count,
-                    spam_percentage=previous_analysis.spam_percentage,
-                    positive_count=previous_analysis.positive_count,
-                    negative_count=previous_analysis.negative_count,
-                    neutral_count=previous_analysis.neutral_count,
+                    total_comments_analyzed=prev_total_analyzed,
+                    spam_count=prev_spam_count,
+                    spam_percentage=prev_spam_pct,
+                    positive_count=prev_pos,
+                    negative_count=prev_neg,
+                    neutral_count=prev_neu,
                     important_comment_ids=prev_important_ids,
                     audience_summary=outcome.insights.audience_summary if outcome.insights else None,
                     discussion_themes=outcome.insights.discussion_themes if outcome.insights else [],
@@ -283,82 +311,99 @@ class AnalysisPipeline:
                 return
 
             # 5. New or edited comments detected: Run incremental ML inference
-            # --- Spam detection (ONLY on comments_needing_inference) ---
+            # --- Spam detection (ONLY on needing_items) ---
             repository.update_analysis_status(
                 db, analysis, AnalysisStatus.SPAM_DETECTION, current_stage="spam_detection"
             )
             db.commit()
 
             spam_failed = False
-            if comments_needing_inference:
-                texts = [c.processed_text for c in comments_needing_inference]
+            non_spam_items: list[tuple[int, str, bool | None, float | None, str | None]] = []
+            if needing_items:
+                texts = [text for _, text in needing_items]
                 try:
                     spam_predictions = self._spam.classify_batch(texts)
                 except (ModelNotAvailableError, ModelInferenceError) as exc:
                     logger.warning("Spam detection unavailable: %s", exc)
                     warnings.append(f"Spam detection unavailable: {exc}")
-                    spam_predictions = [None] * len(comments_needing_inference)
+                    spam_predictions = [None] * len(needing_items)
                     spam_failed = True
 
-                for comment, pred in zip(comments_needing_inference, spam_predictions):
+                needing_by_id = {
+                    int(c.id): c
+                    for c in repository.get_comments_by_ids_for_analysis(
+                        db, [cid for cid, _ in needing_items]
+                    )
+                }
+                for (cid, txt), pred in zip(needing_items, spam_predictions):
                     is_spam = pred.is_spam if pred else None
                     spam_conf = pred.confidence if pred else None
+                    spam_ver = "bert-tiny" if pred else None
+                    comment = needing_by_id[cid]
                     repository.save_comment_analysis(
                         db,
                         comment,
                         is_spam=is_spam,
                         spam_confidence=spam_conf,
-                        spam_model_version="bert-tiny" if pred else None,
+                        spam_model_version=spam_ver,
                         sentiment_label=None,
                         sentiment_confidence=None,
                         sentiment_model_version=None,
                         importance_score=None,
                         is_important=False,
+                        flush=False,
                     )
+                    if is_spam is False or is_spam is None:
+                        non_spam_items.append((cid, txt, is_spam, spam_conf, spam_ver))
+                db.flush()
                 db.commit()
 
-            new_non_spam = [
-                c for c in comments_needing_inference
-                if c.analysis and (c.analysis.is_spam is False or c.analysis.is_spam is None)
-            ]
-
-            # --- Sentiment analysis (ONLY on new_non_spam) ---
+            # --- Sentiment analysis (ONLY on non_spam_items) ---
             repository.update_analysis_status(
                 db, analysis, AnalysisStatus.SENTIMENT_ANALYSIS, current_stage="sentiment_analysis"
             )
             db.commit()
 
             sentiment_results: dict[int, tuple[str, float | None]] = {}
-            if new_non_spam:
+            if non_spam_items:
                 try:
                     sentiment_preds = self._sentiment.classify_batch(
-                        [c.processed_text for c in new_non_spam]
+                        [txt for _, txt, _, _, _ in non_spam_items]
                     )
-                    for comment, pred in zip(new_non_spam, sentiment_preds):
-                        sentiment_results[comment.id] = (pred.label, pred.confidence)
+                    for (cid, _, _, _, _), pred in zip(non_spam_items, sentiment_preds):
+                        sentiment_results[cid] = (pred.label, pred.confidence)
                 except (ModelNotAvailableError, ModelInferenceError) as exc:
                     logger.warning("Sentiment analysis unavailable: %s", exc)
                     warnings.append(f"Sentiment analysis unavailable: {exc}")
 
-                for comment in new_non_spam:
-                    label, confidence = sentiment_results.get(comment.id, (None, None))
+                non_spam_by_id = {
+                    int(c.id): c
+                    for c in repository.get_comments_by_ids_for_analysis(
+                        db, [cid for cid, _, _, _, _ in non_spam_items]
+                    )
+                }
+                for cid, _, is_spam, spam_conf, spam_ver in non_spam_items:
+                    label, confidence = sentiment_results.get(cid, (None, None))
+                    comment = non_spam_by_id[cid]
                     existing = comment.analysis
                     repository.save_comment_analysis(
                         db,
                         comment,
-                        is_spam=existing.is_spam if existing else False,
-                        spam_confidence=existing.spam_confidence if existing else None,
-                        spam_model_version=existing.spam_model_version if existing else None,
+                        is_spam=existing.is_spam if existing else is_spam,
+                        spam_confidence=existing.spam_confidence if existing else spam_conf,
+                        spam_model_version=existing.spam_model_version if existing else spam_ver,
                         sentiment_label=label,
                         sentiment_confidence=confidence,
                         sentiment_model_version="roberta" if label else None,
                         importance_score=None,
                         is_important=False,
+                        flush=False,
                     )
+                db.flush()
                 db.commit()
 
             # 6. Recalculate aggregate stats across ALL stored comments for this video
-            all_video_comments = repository.get_comments_for_video(db, video.id)
+            all_video_comments = repository.get_comments_for_video(db, video_pk)
             total_collected = len(all_video_comments)
 
             spam_count = sum(1 for c in all_video_comments if c.analysis and c.analysis.is_spam)
@@ -403,16 +448,10 @@ class AnalysisPipeline:
                 if comment.analysis:
                     comment.analysis.importance_score = score_info.score if score_info else None
                     comment.analysis.is_important = score_info.is_important if score_info else False
-            db.commit()
 
             important_ids = [s.comment_id for s in importance_scores if s.is_important]
 
-            # 8. Regenerate LLM audience insights for updated non-spam comment set
-            repository.update_analysis_status(
-                db, analysis, AnalysisStatus.GENERATING_INSIGHTS, current_stage="generating_insights"
-            )
-            db.commit()
-
+            # Build LLM insight input BEFORE committing so no lazy SELECTs fire after commit.
             insight_input = []
             for comment in all_non_spam:
                 sentiment_val = (
@@ -430,9 +469,15 @@ class AnalysisPipeline:
                     )
                 )
 
+            # 8. Regenerate LLM audience insights for updated non-spam comment set
+            repository.update_analysis_status(
+                db, analysis, AnalysisStatus.GENERATING_INSIGHTS, current_stage="generating_insights"
+            )
+            db.commit()
+
             outcome = generate_audience_insights(
                 self._llm,
-                video.title,
+                video_title,
                 insight_input,
                 {"positive": positive_count, "negative": negative_count, "neutral": neutral_count},
             )
@@ -442,16 +487,16 @@ class AnalysisPipeline:
             elif outcome.status == "unavailable":
                 warnings.append(f"Audience insights unavailable: {outcome.error}")
 
-            if spam_failed or (not sentiment_results and new_non_spam):
+            if spam_failed or (not sentiment_results and non_spam_items):
                 final_status = AnalysisStatus.PARTIAL
             elif outcome.status != "available":
                 final_status = AnalysisStatus.PARTIAL
             else:
                 final_status = AnalysisStatus.COMPLETED
 
-            if new_comments or edited_comments:
+            if new_count or edited_count:
                 warnings.append(
-                    f"Incremental update complete: processed {len(new_comments)} new and {len(edited_comments)} edited comments."
+                    f"Incremental update complete: processed {new_count} new and {edited_count} edited comments."
                 )
 
             repository.finalize_analysis_result(

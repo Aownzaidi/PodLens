@@ -122,7 +122,11 @@ def _validate_podcast_video(settings, video_id: str) -> None:
             detail="YouTube API is not configured on the server (missing YOUTUBE_API_KEY).",
         )
     try:
-        from app.services.podcast_classifier import PodcastClassifierLLM, classify_podcast
+        from app.services.podcast_classifier import (
+            PODCAST_REJECTED_MESSAGE,
+            PodcastClassifierLLM,
+            is_podcast_video,
+        )
 
         youtube_service = YouTubeService(api_key=settings.youtube_api_key)
         metadata = youtube_service.fetch_video_metadata(video_id)
@@ -131,21 +135,12 @@ def _validate_podcast_video(settings, video_id: str) -> None:
             model=settings.classifier_model,
             api_base=settings.classifier_api_base,
         )
-        classification = classify_podcast(metadata, classifier_llm)
-        if classification.label == "NOT_PODCAST":
+        decision = is_podcast_video(metadata, classifier_llm=classifier_llm)
+        if not decision.allowed:
             raise HTTPException(
                 status_code=422,
-                detail="Invalid Content: Please provide a YouTube podcast video URL.",
+                detail=PODCAST_REJECTED_MESSAGE,
             )
-        if classification.label == "UNCERTAIN":
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "Unable to confirm this video is a podcast. "
-                    "Please provide a YouTube podcast, interview, or discussion video URL."
-                ),
-            )
-        # classification.label == "PODCAST" -> proceed normally
     except HTTPException:
         raise
     except Exception as exc:

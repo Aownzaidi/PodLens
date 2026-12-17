@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import json
 import math
+import time
 import weakref
 from dataclasses import dataclass, field, fields as dataclass_fields
 from datetime import datetime, timedelta, timezone
-from typing import AbstractSet, Any, Callable, Iterable, Mapping, Sequence
+from typing import AbstractSet, Any, Callable, Iterable, Mapping, Sequence, TypeVar
 
 from sqlalchemy import delete, event, func, insert, select, update
-from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.exceptions import (
@@ -147,6 +148,113 @@ def _chunked(seq: Sequence[int], size: int = _SQLITE_IN_CHUNK_SIZE) -> Iterable[
 def _is_sqlite_lock_error(exc: BaseException) -> bool:
     msg = str(exc).lower()
     return "locked" in msg or "busy" in msg
+
+
+def _extract_pg_sqlstate(exc: BaseException) -> str | None:
+    for candidate in (exc, getattr(exc, "orig", None), getattr(exc, "__cause__", None)):
+        if candidate is None:
+            continue
+        code = getattr(candidate, "sqlstate", None) or getattr(candidate, "pgcode", None)
+        if code:
+            return str(code)
+    return None
+
+
+def _is_postgres_transient_lock_error(exc: BaseException) -> bool:
+    sqlstate = _extract_pg_sqlstate(exc)
+    if sqlstate in {"40001", "40P01", "55P03"}:
+        return True
+    msg = str(exc).lower()
+    return (
+        "could not serialize access" in msg
+        or "deadlock detected" in msg
+        or "could not obtain lock" in msg
+    )
+
+
+def _session_dialect_name(db: Session) -> str:
+    bind = db.get_bind()
+    return (getattr(getattr(bind, "dialect", None), "name", "") or "").lower()
+
+
+def acquire_alignment_write_lock(
+    db: Session,
+    *,
+    transcript_id: int | None = None,
+    alignment_run_id: int | None = None,
+) -> bool:
+    """Serialize concurrent alignment writers on PostgreSQL via parent-first row locks.
+
+    - SQLite relies on ``BEGIN IMMEDIATE`` (via ``begin_immediate_sqlite_transaction``),
+      so this helper is a no-op on SQLite.
+    - PostgreSQL locks the parent ``Transcript`` row (``SELECT ... FOR UPDATE``) first,
+      followed optionally by the target ``CommentAlignmentRun`` row, preventing lost
+      updates and deadlock lock-order inversions across concurrent writers.
+    """
+    if _session_dialect_name(db) != "postgresql":
+        return False
+
+    target_tx_id = int(transcript_id) if transcript_id is not None else None
+    if target_tx_id is None and alignment_run_id is not None:
+        target_tx_id = db.scalar(
+            select(CommentAlignmentRun.transcript_id).where(
+                CommentAlignmentRun.id == int(alignment_run_id)
+            )
+        )
+    if target_tx_id is not None:
+        db.execute(
+            select(Transcript.id)
+            .where(Transcript.id == int(target_tx_id))
+            .with_for_update()
+        ).first()
+    if alignment_run_id is not None:
+        db.execute(
+            select(CommentAlignmentRun.id)
+            .where(CommentAlignmentRun.id == int(alignment_run_id))
+            .with_for_update()
+        ).first()
+    return True
+
+
+_T = TypeVar("_T")
+
+
+def _run_owned_tx_with_pg_retry(
+    session_factory: Callable[[], Session],
+    fn: Callable[[Session], _T],
+    *,
+    max_pg_retries: int = 3,
+    retry_delay_seconds: float = 0.05,
+) -> _T:
+    """Run an owned DB transaction with bounded retry ONLY for PostgreSQL transient errors.
+
+    Uses PostgreSQL READ COMMITTED + parent-first ``SELECT ... FOR UPDATE`` locks so
+    concurrent writers see committed updates immediately after lock acquisition, while
+    retrying transient ``40001``/``40P01``/``55P03`` errors. Preserves SQLite single-attempt
+    semantics so SQLite busy errors surface immediately.
+    """
+    attempt = 0
+    while True:
+        owned = session_factory()
+        dialect = _session_dialect_name(owned)
+        try:
+            return fn(owned)
+        except (OperationalError, DBAPIError) as exc:
+            owned.rollback()
+            if dialect == "postgresql" and _is_postgres_transient_lock_error(exc):
+                if attempt < max_pg_retries:
+                    attempt += 1
+                    time.sleep(retry_delay_seconds * attempt)
+                    continue
+                raise AlignmentBusyError(
+                    f"PostgreSQL serialization/lock contention after {attempt} retries: {exc}"
+                ) from exc
+            raise
+        except Exception:
+            owned.rollback()
+            raise
+        finally:
+            owned.close()
 
 
 def _extract_sqlite_raw_connection(conn: Any) -> Any:
@@ -1848,6 +1956,7 @@ def _revalidate_and_persist_in_active_tx(
 
     # Re-fetch source state INSIDE the held transaction before any INSERT
     with db.no_autoflush:
+        acquire_alignment_write_lock(db, transcript_id=result.transcript_id)
         transcript = repository.get_transcript_by_id(db, result.transcript_id)
         if transcript is None or transcript.video is None:
             raise StaleAlignmentSnapshotError(
@@ -2333,55 +2442,50 @@ def save_comment_alignment_result(
         embedding_dimensions=embedding_dimensions,
     )
 
-    owned = session_factory()
-    try:
-        begin_immediate_sqlite_transaction(owned)
-        record = _revalidate_and_persist_in_active_tx(
-            owned,
-            result=result,
-            transcript_segment_fingerprint=transcript_segment_fingerprint,
-            source_comment_snapshot_fingerprint=source_comment_snapshot_fingerprint,
-            alignment_compatibility_fingerprint=alignment_compatibility_fingerprint,
-            preprocessing_version=preprocessing_version,
-            embedding_dimensions=embedding_dimensions,
-            embedding_batch_size=embedding_batch_size,
-            embedding_max_seq_length=embedding_max_seq_length,
-            embedding_force_cpu=embedding_force_cpu,
-            filter_spam=filter_spam,
-            max_timestamp_hours=max_timestamp_hours,
-            timestamp_duration_tolerance_seconds=timestamp_duration_tolerance_seconds,
-            video_duration_seconds=video_duration_seconds,
-            force_reprocess=force_reprocess,
-            reused_decision_ids_by_comment_id=reused_decision_ids_by_comment_id,
-            started_at=started_at,
-            config_snapshot=config_snapshot,
-            retire_pending_run_id=retire_pending_run_id,
-        )
-        owned.commit()
-        return record
-    except AlignmentBusyError:
-        owned.rollback()
-        raise
-    except OperationalError as exc:
-        owned.rollback()
-        if _is_sqlite_lock_error(exc):
-            raise AlignmentBusyError(
-                f"SQLite write contention prevented persisting alignment run: {exc}"
+    def _attempt_save(owned: Session) -> PersistedAlignmentRecord:
+        try:
+            begin_immediate_sqlite_transaction(owned)
+            record = _revalidate_and_persist_in_active_tx(
+                owned,
+                result=result,
+                transcript_segment_fingerprint=transcript_segment_fingerprint,
+                source_comment_snapshot_fingerprint=source_comment_snapshot_fingerprint,
+                alignment_compatibility_fingerprint=alignment_compatibility_fingerprint,
+                preprocessing_version=preprocessing_version,
+                embedding_dimensions=embedding_dimensions,
+                embedding_batch_size=embedding_batch_size,
+                embedding_max_seq_length=embedding_max_seq_length,
+                embedding_force_cpu=embedding_force_cpu,
+                filter_spam=filter_spam,
+                max_timestamp_hours=max_timestamp_hours,
+                timestamp_duration_tolerance_seconds=timestamp_duration_tolerance_seconds,
+                video_duration_seconds=video_duration_seconds,
+                force_reprocess=force_reprocess,
+                reused_decision_ids_by_comment_id=reused_decision_ids_by_comment_id,
+                started_at=started_at,
+                config_snapshot=config_snapshot,
+                retire_pending_run_id=retire_pending_run_id,
+            )
+            owned.commit()
+            return record
+        except AlignmentBusyError:
+            raise
+        except (OperationalError, DBAPIError) as exc:
+            if _session_dialect_name(owned) == "postgresql" and _is_postgres_transient_lock_error(exc):
+                raise
+            if _is_sqlite_lock_error(exc):
+                raise AlignmentBusyError(
+                    f"SQLite write contention prevented persisting alignment run: {exc}"
+                ) from exc
+            raise AlignmentPersistenceError(f"Alignment database write failed: {exc}") from exc
+        except IntegrityError as exc:
+            raise AlignmentPersistenceError(
+                f"Alignment database constraint rejected persistence: {exc}"
             ) from exc
-        raise AlignmentPersistenceError(f"Alignment database write failed: {exc}") from exc
-    except IntegrityError as exc:
-        owned.rollback()
-        raise AlignmentPersistenceError(
-            f"Alignment database constraint rejected persistence: {exc}"
-        ) from exc
-    except SQLAlchemyError as exc:
-        owned.rollback()
-        raise AlignmentPersistenceError(f"Alignment database persistence failed: {exc}") from exc
-    except Exception:
-        owned.rollback()
-        raise
-    finally:
-        owned.close()
+        except SQLAlchemyError as exc:
+            raise AlignmentPersistenceError(f"Alignment database persistence failed: {exc}") from exc
+
+    return _run_owned_tx_with_pg_retry(session_factory, _attempt_save)
 
 
 def save_comment_alignment_result_in_session(
@@ -2462,81 +2566,79 @@ def create_pending_alignment_attempt(
     force_reprocess: bool = False,
     started_at: datetime | None = None,
 ) -> int:
-    """Create a transient PENDING attempt row in its own short-lived BEGIN IMMEDIATE tx."""
+    """Create a transient PENDING attempt row in its own short-lived atomic tx."""
     now_utc = _utcnow()
     started = started_at or now_utc
-    owned = session_factory()
-    try:
-        begin_immediate_sqlite_transaction(owned)
-        row = CommentAlignmentRun(
-            transcript_id=int(transcript_id),
-            video_id_snapshot=str(video_id),
-            transcript_version_snapshot=int(transcript_version),
-            selection_mode=str(selection_mode),
-            result_metadata_schema_version=RESULT_METADATA_SCHEMA_VERSION,
-            status=CommentAlignmentRunStatus.PENDING,
-            readiness_status="pending",
-            semantic_status="pending",
-            semantic_ready=False,
-            timestamp_ready=False,
-            is_degraded=True,
-            cache_eligible=False,
-            retry_recommended=True,
-            force_reprocess=bool(force_reprocess),
-            alignment_algorithm_version=str(alignment_algorithm_version),
-            preprocessing_version=str(preprocessing_version),
-            embedding_model_name=str(embedding_model_name),
-            embedding_model_revision=str(embedding_model_revision),
-            embedding_dimensions=int(embedding_dimensions),
-            alignment_compatibility_fingerprint=str(alignment_compatibility_fingerprint),
-            transcript_segment_fingerprint=str(transcript_segment_fingerprint),
-            source_comment_snapshot_fingerprint=str(source_comment_snapshot_fingerprint),
-            topic_attribution_status="pending",
-            topic_attribution_fingerprint=topic_snapshot_fingerprint,
-            total_comments=0,
-            eligible_comments=0,
-            matched_comments=0,
-            unmatched_comments=0,
-            excluded_comments=0,
-            failed_comments=0,
-            semantic_match_count=0,
-            timestamp_match_count=0,
-            timestamp_only_match_count=0,
-            conflict_count=0,
-            accepted_segment_match_count=0,
-            reused_comment_count=0,
-            newly_processed_comment_count=0,
-            warnings_json="[]",
-            configuration_snapshot_json="{}",
-            error_message=None,
-            started_at=started,
-            completed_at=None,
-            created_at=now_utc,
-            updated_at=now_utc,
-        )
-        owned.add(row)
-        owned.flush()
-        run_id = int(row.id)
-        owned.commit()
-        return run_id
-    except AlignmentBusyError:
-        owned.rollback()
-        raise
-    except OperationalError as exc:
-        owned.rollback()
-        if _is_sqlite_lock_error(exc):
-            raise AlignmentBusyError(
-                f"SQLite write contention prevented creating pending alignment attempt: {exc}"
-            ) from exc
-        raise AlignmentPersistenceError(f"Failed to create pending alignment attempt: {exc}") from exc
-    except SQLAlchemyError as exc:
-        owned.rollback()
-        raise AlignmentPersistenceError(f"Failed to create pending alignment attempt: {exc}") from exc
-    except Exception:
-        owned.rollback()
-        raise
-    finally:
-        owned.close()
+
+    def _attempt_create(owned: Session) -> int:
+        try:
+            begin_immediate_sqlite_transaction(owned)
+            acquire_alignment_write_lock(owned, transcript_id=int(transcript_id))
+            row = CommentAlignmentRun(
+                transcript_id=int(transcript_id),
+                video_id_snapshot=str(video_id),
+                transcript_version_snapshot=int(transcript_version),
+                selection_mode=str(selection_mode),
+                result_metadata_schema_version=RESULT_METADATA_SCHEMA_VERSION,
+                status=CommentAlignmentRunStatus.PENDING,
+                readiness_status="pending",
+                semantic_status="pending",
+                semantic_ready=False,
+                timestamp_ready=False,
+                is_degraded=True,
+                cache_eligible=False,
+                retry_recommended=True,
+                force_reprocess=bool(force_reprocess),
+                alignment_algorithm_version=str(alignment_algorithm_version),
+                preprocessing_version=str(preprocessing_version),
+                embedding_model_name=str(embedding_model_name),
+                embedding_model_revision=str(embedding_model_revision),
+                embedding_dimensions=int(embedding_dimensions),
+                alignment_compatibility_fingerprint=str(alignment_compatibility_fingerprint),
+                transcript_segment_fingerprint=str(transcript_segment_fingerprint),
+                source_comment_snapshot_fingerprint=str(source_comment_snapshot_fingerprint),
+                topic_attribution_status="pending",
+                topic_attribution_fingerprint=topic_snapshot_fingerprint,
+                total_comments=0,
+                eligible_comments=0,
+                matched_comments=0,
+                unmatched_comments=0,
+                excluded_comments=0,
+                failed_comments=0,
+                semantic_match_count=0,
+                timestamp_match_count=0,
+                timestamp_only_match_count=0,
+                conflict_count=0,
+                accepted_segment_match_count=0,
+                reused_comment_count=0,
+                newly_processed_comment_count=0,
+                warnings_json="[]",
+                configuration_snapshot_json="{}",
+                error_message=None,
+                started_at=started,
+                completed_at=None,
+                created_at=now_utc,
+                updated_at=now_utc,
+            )
+            owned.add(row)
+            owned.flush()
+            run_id = int(row.id)
+            owned.commit()
+            return run_id
+        except AlignmentBusyError:
+            raise
+        except (OperationalError, DBAPIError) as exc:
+            if _session_dialect_name(owned) == "postgresql" and _is_postgres_transient_lock_error(exc):
+                raise
+            if _is_sqlite_lock_error(exc):
+                raise AlignmentBusyError(
+                    f"SQLite write contention prevented creating pending alignment attempt: {exc}"
+                ) from exc
+            raise AlignmentPersistenceError(f"Failed to create pending alignment attempt: {exc}") from exc
+        except SQLAlchemyError as exc:
+            raise AlignmentPersistenceError(f"Failed to create pending alignment attempt: {exc}") from exc
+
+    return _run_owned_tx_with_pg_retry(session_factory, _attempt_create)
 
 
 def mark_alignment_attempt_failed(
@@ -2547,41 +2649,39 @@ def mark_alignment_attempt_failed(
 ) -> bool:
     """Transition an existing PENDING attempt row to FAILED without touching completed runs."""
     now_utc = _utcnow()
-    owned = session_factory()
-    try:
-        begin_immediate_sqlite_transaction(owned)
-        row = owned.get(CommentAlignmentRun, int(run_id))
-        if row is None or row.status != CommentAlignmentRunStatus.PENDING:
-            owned.rollback()
-            return False
-        row.status = CommentAlignmentRunStatus.FAILED
-        row.is_degraded = True
-        row.cache_eligible = False
-        row.retry_recommended = True
-        row.error_message = str(error_message)[:500]
-        row.completed_at = now_utc
-        row.updated_at = now_utc
-        owned.flush()
-        owned.commit()
-        return True
-    except AlignmentBusyError:
-        owned.rollback()
-        raise
-    except OperationalError as exc:
-        owned.rollback()
-        if _is_sqlite_lock_error(exc):
-            raise AlignmentBusyError(
-                f"SQLite write contention prevented marking alignment attempt failed: {exc}"
-            ) from exc
-        raise AlignmentPersistenceError(f"Failed to mark alignment attempt failed: {exc}") from exc
-    except SQLAlchemyError as exc:
-        owned.rollback()
-        raise AlignmentPersistenceError(f"Failed to mark alignment attempt failed: {exc}") from exc
-    except Exception:
-        owned.rollback()
-        raise
-    finally:
-        owned.close()
+
+    def _attempt_mark(owned: Session) -> bool:
+        try:
+            begin_immediate_sqlite_transaction(owned)
+            acquire_alignment_write_lock(owned, alignment_run_id=int(run_id))
+            row = owned.get(CommentAlignmentRun, int(run_id))
+            if row is None or row.status != CommentAlignmentRunStatus.PENDING:
+                owned.rollback()
+                return False
+            row.status = CommentAlignmentRunStatus.FAILED
+            row.is_degraded = True
+            row.cache_eligible = False
+            row.retry_recommended = True
+            row.error_message = str(error_message)[:500]
+            row.completed_at = now_utc
+            row.updated_at = now_utc
+            owned.flush()
+            owned.commit()
+            return True
+        except AlignmentBusyError:
+            raise
+        except (OperationalError, DBAPIError) as exc:
+            if _session_dialect_name(owned) == "postgresql" and _is_postgres_transient_lock_error(exc):
+                raise
+            if _is_sqlite_lock_error(exc):
+                raise AlignmentBusyError(
+                    f"SQLite write contention prevented marking alignment attempt failed: {exc}"
+                ) from exc
+            raise AlignmentPersistenceError(f"Failed to mark alignment attempt failed: {exc}") from exc
+        except SQLAlchemyError as exc:
+            raise AlignmentPersistenceError(f"Failed to mark alignment attempt failed: {exc}") from exc
+
+    return _run_owned_tx_with_pg_retry(session_factory, _attempt_mark)
 
 
 def recover_stale_pending_alignment_runs(
@@ -2596,60 +2696,58 @@ def recover_stale_pending_alignment_runs(
     cutoff = now_utc - timedelta(seconds=max(0.0, float(stale_after_seconds)))
     active_ids = {int(x) for x in active_attempt_ids}
 
-    owned = session_factory()
-    try:
-        begin_immediate_sqlite_transaction(owned)
-        rows = list(
-            owned.scalars(
-                select(CommentAlignmentRun).where(
-                    CommentAlignmentRun.transcript_id == int(transcript_id),
-                    CommentAlignmentRun.status == CommentAlignmentRunStatus.PENDING,
-                )
-            ).all()
-        )
-        recovered_ids: list[int] = []
-        for row in rows:
-            if int(row.id) in active_ids:
-                continue
-            ref_ts = row.updated_at or row.created_at or row.started_at
-            if ref_ts is not None:
-                if ref_ts.tzinfo is None:
-                    ref_ts = ref_ts.replace(tzinfo=timezone.utc)
-                if ref_ts > cutoff:
+    def _attempt_recover(owned: Session) -> list[int]:
+        try:
+            begin_immediate_sqlite_transaction(owned)
+            is_pg = _session_dialect_name(owned) == "postgresql"
+            if is_pg:
+                acquire_alignment_write_lock(owned, transcript_id=int(transcript_id))
+            stmt = select(CommentAlignmentRun).where(
+                CommentAlignmentRun.transcript_id == int(transcript_id),
+                CommentAlignmentRun.status == CommentAlignmentRunStatus.PENDING,
+            )
+            if is_pg:
+                stmt = stmt.with_for_update()
+            rows = list(owned.scalars(stmt).all())
+            recovered_ids: list[int] = []
+            for row in rows:
+                if int(row.id) in active_ids:
                     continue
-            row.status = CommentAlignmentRunStatus.FAILED
-            row.is_degraded = True
-            row.cache_eligible = False
-            row.retry_recommended = True
-            row.error_message = "Recovered stale interrupted pending alignment attempt."
-            row.completed_at = now_utc
-            row.updated_at = now_utc
-            recovered_ids.append(int(row.id))
+                ref_ts = row.updated_at or row.created_at or row.started_at
+                if ref_ts is not None:
+                    if ref_ts.tzinfo is None:
+                        ref_ts = ref_ts.replace(tzinfo=timezone.utc)
+                    if ref_ts > cutoff:
+                        continue
+                row.status = CommentAlignmentRunStatus.FAILED
+                row.is_degraded = True
+                row.cache_eligible = False
+                row.retry_recommended = True
+                row.error_message = "Recovered stale interrupted pending alignment attempt."
+                row.completed_at = now_utc
+                row.updated_at = now_utc
+                recovered_ids.append(int(row.id))
 
-        if recovered_ids:
-            owned.flush()
-            owned.commit()
-        else:
-            owned.rollback()
-        return recovered_ids
-    except AlignmentBusyError:
-        owned.rollback()
-        raise
-    except OperationalError as exc:
-        owned.rollback()
-        if _is_sqlite_lock_error(exc):
-            raise AlignmentBusyError(
-                f"SQLite write contention prevented recovering stale pending runs: {exc}"
-            ) from exc
-        raise AlignmentPersistenceError(f"Failed to recover stale pending alignment runs: {exc}") from exc
-    except SQLAlchemyError as exc:
-        owned.rollback()
-        raise AlignmentPersistenceError(f"Failed to recover stale pending alignment runs: {exc}") from exc
-    except Exception:
-        owned.rollback()
-        raise
-    finally:
-        owned.close()
+            if recovered_ids:
+                owned.flush()
+                owned.commit()
+            else:
+                owned.rollback()
+            return recovered_ids
+        except AlignmentBusyError:
+            raise
+        except (OperationalError, DBAPIError) as exc:
+            if _session_dialect_name(owned) == "postgresql" and _is_postgres_transient_lock_error(exc):
+                raise
+            if _is_sqlite_lock_error(exc):
+                raise AlignmentBusyError(
+                    f"SQLite write contention prevented recovering stale pending runs: {exc}"
+                ) from exc
+            raise AlignmentPersistenceError(f"Failed to recover stale pending alignment runs: {exc}") from exc
+        except SQLAlchemyError as exc:
+            raise AlignmentPersistenceError(f"Failed to recover stale pending alignment runs: {exc}") from exc
+
+    return _run_owned_tx_with_pg_retry(session_factory, _attempt_recover)
 
 
 # ---------------------------------------------------------------------------

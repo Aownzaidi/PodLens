@@ -39,6 +39,8 @@ class VideoMetadata:
     duration_seconds: int | None = None
     default_language: str | None = None
     default_audio_language: str | None = None
+    tags: list[str] = field(default_factory=list)
+    live_broadcast_content: str | None = None
 
 
 @dataclass
@@ -387,6 +389,8 @@ def _metadata_from_video_item(
         duration_seconds=_parse_duration(content_details.get("duration")),
         default_language=snippet.get("defaultLanguage"),
         default_audio_language=snippet.get("defaultAudioLanguage"),
+        tags=[str(t) for t in (snippet.get("tags") or []) if isinstance(t, str)],
+        live_broadcast_content=snippet.get("liveBroadcastContent"),
     )
 
 

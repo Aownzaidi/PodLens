@@ -317,14 +317,33 @@ _SHARED_ALIGNMENT_ORCH_SERVICES: dict[tuple, "AlignmentOrchestrationService"] = 
 
 
 def _begin_consistent_deferred_read_tx(ro_db: Session) -> None:
-    """Establish a physical SQLite BEGIN DEFERRED read snapshot before the first SELECT."""
+    """Establish a consistent dialect-appropriate read snapshot before the first SELECT."""
     bind = ro_db.get_bind()
-    dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
+    dialect_name = (getattr(getattr(bind, "dialect", None), "name", "") or "").lower()
     if dialect_name == "sqlite":
         conn = ro_db.connection()
         raw = getattr(conn.connection, "driver_connection", None) or conn.connection
         if not getattr(raw, "in_transaction", False):
             conn.exec_driver_sql("BEGIN DEFERRED")
+    elif dialect_name == "postgresql":
+        if not ro_db.in_nested_transaction():
+            in_tx_fn = getattr(ro_db, "in_transaction", None)
+            if callable(in_tx_fn) and in_tx_fn():
+                # FastAPI dependencies (e.g. get_current_user) share the request Session
+                # and may have executed a read-only SELECT before the endpoint runs.
+                # Only roll back when no ORM writes are pending so uncommitted changes
+                # are never silently discarded.
+                if (
+                    getattr(ro_db, "new", None)
+                    or getattr(ro_db, "dirty", None)
+                    or getattr(ro_db, "deleted", None)
+                ):
+                    raise RuntimeError(
+                        "Cannot start a consistent PostgreSQL read snapshot on a Session with pending uncommitted writes."
+                    )
+                ro_db.rollback()
+            conn = ro_db.connection()
+            conn.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
 
 
 def _lifecycle_status_from_persisted(record: PersistedAlignmentRecord, *, cache_reused: bool) -> AlignmentLifecycleStatus:

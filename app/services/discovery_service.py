@@ -46,6 +46,7 @@ from app.services.podcast_classifier import (
     PodcastClassifierLLM,
     _rule_based_classify,
     classify_podcast,
+    is_podcast_video,
 )
 from app.services.topic_service import build_topic_discussion_spans
 from app.services.youtube_service import VideoMetadata, YouTubeService
@@ -63,9 +64,11 @@ _MIN_STRICT_PODCAST_SECONDS = 900  # 15 minutes absolute minimum (with strong po
 _MIN_GENERAL_PODCAST_SECONDS = 1200  # 20 minutes minimum for unbranded search hits
 _TAG_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
 
-# Additional non-podcast exclusions for Discovery (exam coaching, lectures, clips, vlogs, etc.)
+# Additional non-podcast exclusions for Discovery (exam coaching, lectures, conferences, clips, vlogs, etc.)
 _DISCOVERY_NON_PODCAST_RE = re.compile(
     r"\b("
+    r"conference|itc\s+conference|keynote|summit|symposium|colloquium|tedx?|ted[- ]?ed|"
+    r"panel\s+discussion|conference\s+panel|live\s+panel|webinar|workshop|seminar|"
     r"upsc|ssc\b|ias\b|pcs\b|neet|jee\b|gk\b|static\s*gk|exam\s*prep|test\s*preparation|"
     r"railway\s*exams|prelims|mains\b|classroom|lecture\b|lectures|syllabus|coaching|"
     r"crash\s*course|full\s*course|tutorial|walkthrough|one\s*shot|diy\b|"
@@ -816,39 +819,44 @@ def is_strict_podcast_metadata(
     if not is_english_podcast_metadata(meta):
         return False
 
-    title = (meta.title or "").strip()
-    if _DISCOVERY_NON_PODCAST_RE.search(f"{title} {meta.channel_title or ''}"):
+    if _DISCOVERY_NON_PODCAST_RE.search(f"{meta.title or ''} {meta.channel_title or ''}"):
         return False
 
-    rule_res = _rule_based_classify(meta)
-    if rule_res.label == "NOT_PODCAST":
-        return False
+    decision = is_podcast_video(
+        meta,
+        classifier_llm=classifier_llm,
+        known_podcast_channel=known_podcast_channel,
+        min_duration_seconds=_MIN_STRICT_PODCAST_SECONDS,
+        min_unbranded_duration_seconds=_MIN_GENERAL_PODCAST_SECONDS,
+    )
+    return bool(decision.allowed)
 
+
+def _cached_card_passes_podcast_gate(card_dict: dict) -> bool:
+    """Fast local re-check so legacy cached non-podcasts cannot leak through."""
+    meta = VideoMetadata(
+        video_id=str(card_dict.get("video_id") or ""),
+        title=card_dict.get("title"),
+        channel_title=card_dict.get("channel_title"),
+        channel_id=card_dict.get("channel_id"),
+        description=card_dict.get("description"),
+        published_at=None,
+        thumbnail_url=card_dict.get("thumbnail_url"),
+        view_count=card_dict.get("view_count"),
+        like_count=card_dict.get("like_count"),
+        comment_count=card_dict.get("comment_count"),
+        duration_seconds=card_dict.get("duration_seconds"),
+    )
+    if not is_english_podcast_metadata(meta):
+        return False
+    if _DISCOVERY_NON_PODCAST_RE.search(f"{meta.title or ''} {meta.channel_title or ''}"):
+        return False
+    if _rule_based_classify(meta).label == "NOT_PODCAST":
+        return False
     dur = meta.duration_seconds
-    has_podcast_signal = _has_conversational_podcast_signals(meta)
-
-    if dur is not None:
-        if dur < _MIN_STRICT_PODCAST_SECONDS:
-            return False
-        if not known_podcast_channel and dur < _MIN_GENERAL_PODCAST_SECONDS and not has_podcast_signal:
-            return False
-
-    if known_podcast_channel:
-        return True
-
-    if rule_res.label == "PODCAST":
-        return True
-
-    if classifier_llm is not None and classifier_llm.is_configured():
-        verdict = classify_podcast(meta, classifier_llm)
-        if verdict.label == "PODCAST":
-            return True
-        if verdict.label == "NOT_PODCAST":
-            return False
-
-    # Fallback when classifier LLM is unconfigured or returns UNCERTAIN:
-    # require explicit podcast/conversational branding + >=20 min duration.
-    return has_podcast_signal and (dur is None or dur >= _MIN_GENERAL_PODCAST_SECONDS)
+    if dur is not None and dur < _MIN_STRICT_PODCAST_SECONDS:
+        return False
+    return True
 
 
 def _build_youtube_service(settings: Settings) -> YouTubeService | None:
@@ -879,18 +887,22 @@ def get_discovery_feed(
     norm_interests = normalize_interest_tags(interests or ())
     limit = max(1, min(30, int(cfg.discovery_max_feed_results)))
     interest_key = ",".join(sorted(norm_interests)) if norm_interests else "featured"
-    cache_key = f"feed:v3:{interest_key}:{limit}"
+    cache_key = f"feed:v4:{interest_key}:{limit}"
 
     cached_payload = _read_cache_payload(db, cache_key)
     if isinstance(cached_payload, dict) and isinstance(cached_payload.get("videos"), list):
-        vids = [item.get("video_id") for item in cached_payload["videos"] if item.get("video_id")]
+        filtered_items = [
+            item for item in cached_payload["videos"]
+            if item.get("video_id") and _cached_card_passes_podcast_gate(item)
+        ]
+        vids = [item["video_id"] for item in filtered_items]
         summarized_ids = _existing_cached_summary_video_ids(db, vids)
         cards = [
             _card_from_dict(
                 item,
                 has_cached_summary=(item.get("video_id") in summarized_ids),
             )
-            for item in cached_payload["videos"][:limit]
+            for item in filtered_items[:limit]
         ]
         return DiscoveryFeedResult(
             videos=cards,
@@ -985,7 +997,7 @@ def get_discovery_feed(
         card_dicts.append(d)
         _write_cache_payload(
             db,
-            cache_key=f"video:v3:{vid}",
+            cache_key=f"video:v4:{vid}",
             cache_kind="video",
             payload=d,
             ttl_seconds=cfg.discovery_video_cache_ttl_seconds,
@@ -1042,7 +1054,8 @@ def _search_local_cached_fallback(db: Session, query: str, limit: int) -> list[d
         select(YouTubeSearchCache)
         .where(
             YouTubeSearchCache.cache_kind == "video",
-            YouTubeSearchCache.cache_key.like("video:v3:%"),
+            YouTubeSearchCache.cache_key.like("video:v4:%")
+            | YouTubeSearchCache.cache_key.like("video:v3:%"),
         )
         .order_by(YouTubeSearchCache.fetched_at.desc())
         .limit(250)
@@ -1055,9 +1068,7 @@ def _search_local_cached_fallback(db: Session, query: str, limit: int) -> list[d
         vid = str(d.get("video_id") or "")
         if not vid or vid in seen_ids:
             continue
-        if _DISCOVERY_NON_PODCAST_RE.search(
-            f"{d.get('title') or ''} {d.get('channel_title') or ''}"
-        ):
+        if not _cached_card_passes_podcast_gate(d):
             continue
         haystack = f"{d.get('title') or ''} {d.get('channel_title') or ''} {d.get('description') or ''}".lower()
         hits = sum(1 for term in terms if term in haystack)
@@ -1070,6 +1081,21 @@ def _search_local_cached_fallback(db: Session, query: str, limit: int) -> list[d
     ).scalars().all()
     for v in video_rows:
         if v.video_id in seen_ids:
+            continue
+        v_meta = VideoMetadata(
+            video_id=v.video_id,
+            title=v.title,
+            channel_title=v.channel_title,
+            channel_id=v.channel_id,
+            description=v.description,
+            published_at=v.published_at,
+            thumbnail_url=v.thumbnail_url,
+            view_count=v.view_count,
+            like_count=v.like_count,
+            comment_count=v.comment_count,
+            duration_seconds=None,
+        )
+        if not is_strict_podcast_metadata(v_meta):
             continue
         haystack = f"{v.title or ''} {v.channel_title or ''} {v.description or ''}".lower()
         hits = sum(1 for term in terms if term in haystack)
@@ -1133,12 +1159,16 @@ def search_discovery_videos(
 
     limit = max(1, min(25, int(cfg.discovery_max_search_results)))
     norm_query = cleaned_query.lower()
-    cache_key = f"search:v3:{norm_query}:{limit}"
+    cache_key = f"search:v4:{norm_query}:{limit}"
     norm_interests = normalize_interest_tags(interests or ())
 
     cached_payload = _read_cache_payload(db, cache_key)
     if isinstance(cached_payload, dict) and isinstance(cached_payload.get("videos"), list):
-        vids = [item.get("video_id") for item in cached_payload["videos"] if item.get("video_id")]
+        filtered_items = [
+            item for item in cached_payload["videos"]
+            if item.get("video_id") and _cached_card_passes_podcast_gate(item)
+        ]
+        vids = [item["video_id"] for item in filtered_items]
         summarized_ids = _existing_cached_summary_video_ids(db, vids)
         cards = [
             _card_from_dict(
@@ -1148,7 +1178,7 @@ def search_discovery_videos(
                     item.get("title"), item.get("description"), norm_interests
                 ),
             )
-            for item in cached_payload["videos"][:limit]
+            for item in filtered_items[:limit]
         ]
         return DiscoverySearchResult(
             query=cleaned_query,
@@ -1193,7 +1223,7 @@ def search_discovery_videos(
                     card_dicts.append(d)
                     _write_cache_payload(
                         db,
-                        cache_key=f"video:v3:{meta.video_id}",
+                        cache_key=f"video:v4:{meta.video_id}",
                         cache_kind="video",
                         payload=d,
                         ttl_seconds=cfg.discovery_video_cache_ttl_seconds,
@@ -1397,7 +1427,9 @@ def ensure_discovery_video_metadata(
 ) -> tuple[DiscoveryVideoCard, bool]:
     """Load VideoMetadata from cache or YouTube videos.list (1 unit) and sync `videos` row."""
     cfg = settings or get_settings()
-    cached_card = _read_cache_payload(db, f"video:v3:{video_id}")
+    cached_card = _read_cache_payload(db, f"video:v4:{video_id}")
+    if not (isinstance(cached_card, dict) and cached_card.get("video_id") == video_id):
+        cached_card = _read_cache_payload(db, f"video:v3:{video_id}")
     if not (isinstance(cached_card, dict) and cached_card.get("video_id") == video_id):
         cached_card = _read_cache_payload(db, f"video:v2:{video_id}")
     if not (isinstance(cached_card, dict) and cached_card.get("video_id") == video_id):
