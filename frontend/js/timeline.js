@@ -168,8 +168,8 @@ const PodLensTimeline = (() => {
     const defs = svgNode("defs");
     const pattern = svgNode("pattern", {
       id: "tl-hatch",
-      width: 6,
-      height: 6,
+      width: 8,
+      height: 8,
       patternUnits: "userSpaceOnUse",
       patternTransform: "rotate(45)",
     });
@@ -200,7 +200,8 @@ const PodLensTimeline = (() => {
           ? "by time in minutes."
           : "by estimated episode progress in percent."),
     });
-    if (mode !== MODE_TIMESTAMP) svg.appendChild(hatchPattern());
+    const defs = mode !== MODE_TIMESTAMP ? hatchPattern() : svgNode("defs");
+    svg.appendChild(defs);
 
     // Y gridlines and labels (comment counts).
     const ticks = yTicks(maxCount);
@@ -237,21 +238,23 @@ const PodLensTimeline = (() => {
       // A full-slot transparent hit area, so narrow/empty bars stay clickable.
       group.appendChild(
         svgNode("rect", {
-          x: PLOT.left + index * slot,
+          x: PLOT.left + index * slot + 2,
           y: PLOT.top,
-          width: slot,
+          width: Math.max(4, slot - 4),
           height: plotHeight,
+          rx: 6,
           class: "tl-hit",
         })
       );
 
       let cursor = PLOT.top + plotHeight;
+      const barGroup = svgNode("g", { class: "tl-bar-stack" });
       SERIES.forEach((series) => {
         const count = Number((bucket.counts || {})[series.key] || 0);
         if (count <= 0) return;
         const height = (count / maxCount) * plotHeight;
         cursor -= height;
-        group.appendChild(
+        barGroup.appendChild(
           svgNode("rect", {
             x: x,
             y: cursor,
@@ -261,7 +264,7 @@ const PodLensTimeline = (() => {
           })
         );
         if (mode !== MODE_TIMESTAMP) {
-          group.appendChild(
+          barGroup.appendChild(
             svgNode("rect", {
               x: x,
               y: cursor,
@@ -274,6 +277,25 @@ const PodLensTimeline = (() => {
         }
       });
 
+      const totalBarHeight = PLOT.top + plotHeight - cursor;
+      if (totalBarHeight > 0) {
+        const clipId = `tl-bar-clip-${index}`;
+        const clipPath = svgNode("clipPath", { id: clipId });
+        clipPath.appendChild(
+          svgNode("rect", {
+            x: x,
+            y: cursor,
+            width: barWidth,
+            height: totalBarHeight + 4,
+            rx: 4,
+            ry: 4,
+          })
+        );
+        defs.appendChild(clipPath);
+        barGroup.setAttribute("clip-path", `url(#${clipId})`);
+      }
+      group.appendChild(barGroup);
+
       // Low-sample marker: an outline plus a dot above the bar, so the state is
       // not conveyed by opacity alone.
       if (lowSample && bucket.n_comments > 0) {
@@ -283,6 +305,7 @@ const PodLensTimeline = (() => {
             y: cursor,
             width: barWidth,
             height: PLOT.top + plotHeight - cursor,
+            rx: 4,
             class: "tl-low-outline",
           })
         );
@@ -293,11 +316,13 @@ const PodLensTimeline = (() => {
         );
       } else if (bucket.metrics && bucket.metrics.net_sentiment !== null && bucket.n_comments > 0) {
         // Net sentiment above unmasked bars only.
+        const netVal = Number(bucket.metrics.net_sentiment);
+        const netTone = netVal > 0.05 ? " tl-net-pos" : netVal < -0.05 ? " tl-net-neg" : " tl-net-neu";
         group.appendChild(
           svgText(
             x + barWidth / 2,
-            cursor - 6,
-            "tl-net-label",
+            cursor - 7,
+            "tl-net-label" + netTone,
             formatNetSentiment(bucket.metrics.net_sentiment),
             { "text-anchor": "middle" }
           )

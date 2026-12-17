@@ -183,7 +183,7 @@ def create_user(
         name=(name or "").strip() or None,
         password_hash=password_hash,
         google_sub=google_sub or None,
-        is_approved=False,
+        is_approved=True,
         is_admin=False,
     )
     apply_admin_rule(user, settings)

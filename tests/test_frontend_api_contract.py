@@ -871,6 +871,12 @@ def test_estimated_mode_is_captioned_and_hatched(timeline_js_source):
     assert "Estimated from transcript position, not real time" in timeline_js_source
     assert 'id: "tl-hatch"' in timeline_js_source
     assert 'fill: "url(#tl-hatch)"' in timeline_js_source
+    css = (FRONTEND / "css" / "styles.css").read_text(encoding="utf-8")
+    hatch_rule = re.search(r"\.tl-bar-hatch\s*\{([^}]*)\}", css)
+    assert hatch_rule is not None
+    assert "fill:" not in hatch_rule.group(1), (
+        ".tl-bar-hatch CSS must not override fill='url(#tl-hatch)'"
+    )
 
 
 def test_low_sample_buckets_are_marked_not_just_faded(timeline_js_source):

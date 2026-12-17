@@ -965,9 +965,9 @@ def _seed_run(SessionFactory, *, with_analysis_for_all: bool = True) -> int:
         return int(run.id)
 
 
-def test_sentiment_label_is_stored_uppercase_but_returned_as_an_enum(tmp_path: Path):
-    """Pins the asymmetry: Enum(SentimentLabel) has no values_callable, so SQLAlchemy
-    persists the member NAME (uppercase) while the enum's value is lowercase."""
+def test_sentiment_label_stores_lowercase_and_reads_legacy_uppercase_as_enum(tmp_path: Path):
+    """Standardized Enum uses values_callable=_enum_values (lowercase on write) while
+    remaining backward-compatible with legacy uppercase rows stored in existing SQLite DBs."""
     db_path, engine, SessionFactory = _make_db(tmp_path, "enum_storage.db")
     run_id = _seed_run(SessionFactory)
     engine.dispose()
@@ -979,8 +979,14 @@ def test_sentiment_label_is_stored_uppercase_but_returned_as_an_enum(tmp_path: P
             "SELECT sentiment_label FROM comment_analyses WHERE sentiment_label IS NOT NULL"
         )
     ]
+    assert "positive" in stored and "POSITIVE" not in stored
+
+    # Inject a legacy uppercase row directly in SQLite to ensure read compatibility.
+    raw.execute(
+        "UPDATE comment_analyses SET sentiment_label = 'POSITIVE' WHERE sentiment_label = 'positive'"
+    )
+    raw.commit()
     raw.close()
-    assert "POSITIVE" in stored and "positive" not in stored
 
     from app.database.alignment_repository import get_timeline_decision_rows
 

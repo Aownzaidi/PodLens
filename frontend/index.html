@@ -8,7 +8,7 @@
      browser which ignores these tags and asks for /favicon.ico anyway gets a
      file instead of a 404. Both are served by the StaticFiles mount, so no
      route and no backend change is involved. -->
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=16" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=17" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <!-- Manrope, loaded exactly as login.html loads it, with a system stack fallback. -->
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,10 +17,10 @@
   href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=16" />
+<link rel="stylesheet" href="css/styles.css?v=17" />
 <!-- In <head> on purpose: applies a stored light/dark choice before the first
      paint, so the OS theme never flashes before the chosen one. -->
-<script src="js/theme.js?v=16"></script>
+<script src="js/theme.js?v=17"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
 </head>
 <body>
@@ -598,17 +598,17 @@
 
 <!-- Frontend Scripts (Cache-busted) -->
 <!-- auth.js first: app.js waits on PodLensAuth.init() before loading any data. -->
-<script src="js/auth.js?v=16"></script>
+<script src="js/auth.js?v=17"></script>
 <!-- Presentation only. Loaded before app.js, which calls into it from navigateTo. -->
-<script src="js/motion.js?v=16"></script>
-<script src="js/api.js?v=16"></script>
-<script src="js/dashboard.js?v=16"></script>
-<script src="js/comments.js?v=16"></script>
-<script src="js/report.js?v=16"></script>
-<script src="js/currentness.js?v=16"></script>
-<script src="js/timeline.js?v=16"></script>
-<script src="js/matches.js?v=16"></script>
-<script src="js/alignment.js?v=16"></script>
-<script src="js/app.js?v=16"></script>
+<script src="js/motion.js?v=17"></script>
+<script src="js/api.js?v=17"></script>
+<script src="js/dashboard.js?v=17"></script>
+<script src="js/comments.js?v=17"></script>
+<script src="js/report.js?v=17"></script>
+<script src="js/currentness.js?v=17"></script>
+<script src="js/timeline.js?v=17"></script>
+<script src="js/matches.js?v=17"></script>
+<script src="js/alignment.js?v=17"></script>
+<script src="js/app.js?v=17"></script>
 </body>
 </html>

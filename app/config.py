@@ -16,6 +16,38 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 _EPHEMERAL_SECRET_KEY: Optional[str] = None
 
 
+def normalize_database_url(raw_url: str) -> str:
+    """Normalize a configured database URL while preserving SQLite and secrets safely.
+
+    - Rejects empty strings.
+    - Leaves ``sqlite:`` URLs unchanged.
+    - Normalizes legacy ``postgres://`` scheme to ``postgresql://``.
+    - Escapes unencoded ``@`` in password if multiple ``@`` appear in authority.
+    """
+    cleaned = (raw_url or "").strip()
+    if not cleaned:
+        raise ValueError("database_url must not be empty.")
+    if cleaned.startswith("sqlite"):
+        return cleaned
+    if cleaned.startswith("postgres://"):
+        cleaned = "postgresql://" + cleaned[len("postgres://") :]
+    if "://" in cleaned:
+        scheme, rest = cleaned.split("://", 1)
+        if "/" in rest:
+            authority, tail = rest.split("/", 1)
+            suffix = "/" + tail
+        else:
+            authority, suffix = rest, ""
+        if authority.count("@") > 1:
+            userinfo, hostport = authority.rsplit("@", 1)
+            if ":" in userinfo:
+                user, password = userinfo.split(":", 1)
+                if "@" in password:
+                    authority = f"{user}:{password.replace('@', '%40')}@{hostport}"
+        cleaned = f"{scheme}://{authority}{suffix}"
+    return cleaned
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
@@ -23,9 +55,12 @@ class Settings(BaseSettings):
     youtube_api_key: Optional[str] = None
     youtube_oauth_token_file: Optional[str] = None
     max_comments_per_video: int = 200
-    enable_youtube_transcript_api: bool = False
+    enable_youtube_transcript_api: bool = True
     youtube_transcript_languages: list[str] = ["en", "en-US", "en-GB"]
     youtube_transcript_timeout_seconds: float = 15.0
+    transcript_api_key: Optional[str] = None
+    transcript_api_base: str = "https://transcriptapi.com/api/v2"
+    transcript_api_timeout_seconds: float = 20.0
 
     # LLM — audience summary + future topic suggestions
     llm_provider: str = "openai"
@@ -147,7 +182,14 @@ class Settings(BaseSettings):
     discovery_shutdown_wait_seconds: float = 5.0
 
     # Database
+    # Local default remains SQLite; set DATABASE_URL to a PostgreSQL/Supabase URI
+    # in deployment environments (supplied via environment variables or .env).
     database_url: str = "sqlite:///./podlens.db"
+    db_pool_pre_ping: bool = True
+    db_pool_size: int = 5
+    db_max_overflow: int = 10
+    db_pool_recycle: int = 300
+    db_connection_mode: str = "auto"
 
     # Model artifacts
     sentiment_model_dir: str = "./model_artifacts/sentiment_roberta"
@@ -196,6 +238,52 @@ class Settings(BaseSettings):
     app_host: str = "127.0.0.1"
     app_port: int = 8000
     log_level: str = "INFO"
+
+    @field_validator("database_url")
+    @classmethod
+    def _validate_database_url(cls, v: str) -> str:
+        return normalize_database_url(v)
+
+    @field_validator("db_pool_size")
+    @classmethod
+    def _validate_db_pool_size(cls, v: int) -> int:
+        if isinstance(v, bool):
+            raise ValueError(f"db_pool_size must be an integer; got {v!r}.")
+        val = int(v)
+        if val < 1 or val > 100:
+            raise ValueError(f"db_pool_size must be between 1 and 100; got {v!r}.")
+        return val
+
+    @field_validator("db_max_overflow")
+    @classmethod
+    def _validate_db_max_overflow(cls, v: int) -> int:
+        if isinstance(v, bool):
+            raise ValueError(f"db_max_overflow must be an integer; got {v!r}.")
+        val = int(v)
+        if val < 0 or val > 100:
+            raise ValueError(f"db_max_overflow must be between 0 and 100; got {v!r}.")
+        return val
+
+    @field_validator("db_pool_recycle")
+    @classmethod
+    def _validate_db_pool_recycle(cls, v: int) -> int:
+        if isinstance(v, bool):
+            raise ValueError(f"db_pool_recycle must be an integer; got {v!r}.")
+        val = int(v)
+        if val < -1 or val > 86400:
+            raise ValueError(f"db_pool_recycle must be between -1 and 86400; got {v!r}.")
+        return val
+
+    @field_validator("db_connection_mode")
+    @classmethod
+    def _validate_db_connection_mode(cls, v: str) -> str:
+        cleaned = (v or "").strip().lower()
+        if cleaned not in {"auto", "direct", "session", "transaction"}:
+            raise ValueError(
+                "db_connection_mode must be one of 'auto', 'direct', 'session', or 'transaction'; "
+                f"got {v!r}."
+            )
+        return cleaned
 
     @field_validator("spam_label_map", "sentiment_label_map")
     @classmethod

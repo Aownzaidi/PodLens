@@ -351,6 +351,49 @@ def test_discovery_strictly_filters_non_podcasts_from_feed_and_search(db_session
     )
 
 
+def test_discovery_excludes_conference_3dueKjG3bXo_from_search_and_local_fallback(db_session):
+    # Even if a legacy non-podcast row exists in DB, local fallback and live search must exclude it.
+    non_pod = _meta(
+        "3dueKjG3bXo",
+        title="Preparing for the Next Major Collapse - ITC Conference 2026",
+        channel_title="Benjamin Cowen",
+        channel_id="UC_ITC",
+        description="The ITC Conference came to Miami on November 20-22, 2026.",
+        duration_seconds=3060,
+        category_id="25",
+    )
+    repository.get_or_create_video(
+        db_session, non_pod, url="https://www.youtube.com/watch?v=3dueKjG3bXo"
+    )
+    db_session.commit()
+
+    settings = Settings(_env_file=None, youtube_api_key="yt-key")
+    yt = MagicMock(spec=YouTubeService)
+    yt.search_videos.return_value = ["3dueKjG3bXo", "real_macro1"]
+    yt.fetch_videos_batch.return_value = [
+        non_pod,
+        _meta(
+            "real_macro1",
+            title="Ep. 142 - Macro Cycles & Inflation Outlook",
+            channel_title="Macro Matters",
+            channel_id="UC_MACRO",
+            duration_seconds=3600,
+        ),
+    ]
+
+    res = search_discovery_videos(
+        db_session, query="major collapse", settings=settings, youtube_service=yt
+    )
+    assert [v.video_id for v in res.videos] == ["real_macro1"]
+
+    # Quota fallback local search must NOT surface the legacy 3dueKjG3bXo video row either
+    yt.search_videos.side_effect = YouTubeApiError("quotaExceeded")
+    fallback_res = search_discovery_videos(
+        db_session, query="ITC Conference", settings=settings, youtube_service=yt
+    )
+    assert "3dueKjG3bXo" not in [v.video_id for v in fallback_res.videos]
+
+
 def test_discovery_strictly_rejects_hindi_urdu_and_non_english_podcasts(db_session):
     assert not is_english_podcast_metadata(
         _meta("hi_aud01", title="AI Podcast #45", default_audio_language="hi")

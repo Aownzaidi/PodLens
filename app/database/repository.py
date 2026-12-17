@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.exceptions import InvalidTranscriptSelectionError
 from app.models.database_models import (
@@ -118,9 +118,16 @@ def sync_comments(
         (all_persisted, new_comments, edited_comments)
     Never deletes stored comments.
     """
-    existing_rows = db.execute(
-        select(Comment).where(Comment.video_id == video.id)
-    ).scalars().all()
+    existing_rows = (
+        db.execute(
+            select(Comment)
+            .options(joinedload(Comment.analysis))
+            .where(Comment.video_id == video.id)
+        )
+        .unique()
+        .scalars()
+        .all()
+    )
     existing_by_ytid = {c.youtube_comment_id: c for c in existing_rows}
 
     all_persisted: list[Comment] = []
@@ -191,10 +198,13 @@ def save_comment_analysis(
     sentiment_model_version: str | None,
     importance_score: float | None,
     is_important: bool,
+    *,
+    flush: bool = True,
 ) -> CommentAnalysis:
     analysis = comment.analysis
     if analysis is None:
         analysis = CommentAnalysis(comment_id=comment.id)
+        comment.analysis = analysis
         db.add(analysis)
 
     analysis.is_spam = is_spam
@@ -206,7 +216,8 @@ def save_comment_analysis(
     analysis.importance_score = importance_score
     analysis.is_important = is_important
     analysis.analyzed_at = datetime.now(timezone.utc)
-    db.flush()
+    if flush:
+        db.flush()
     return analysis
 
 
@@ -218,7 +229,11 @@ def create_analysis_result(db: Session, video: Video) -> AnalysisResult:
 
 
 def get_analysis_result(db: Session, analysis_id: int) -> AnalysisResult | None:
-    return db.get(AnalysisResult, analysis_id)
+    return db.get(
+        AnalysisResult,
+        analysis_id,
+        options=[joinedload(AnalysisResult.video)],
+    )
 
 
 def update_analysis_status(
@@ -283,7 +298,28 @@ def finalize_analysis_result(
 
 def get_comments_for_video(db: Session, video_id: int) -> list[Comment]:
     return (
-        db.execute(select(Comment).where(Comment.video_id == video_id))
+        db.execute(
+            select(Comment)
+            .options(joinedload(Comment.analysis))
+            .where(Comment.video_id == video_id)
+        )
+        .unique()
+        .scalars()
+        .all()
+    )
+
+
+def get_comments_by_ids_for_analysis(db: Session, comment_ids: list[int]) -> list[Comment]:
+    """Load specific comments alongside their CommentAnalysis in one query."""
+    if not comment_ids:
+        return []
+    return (
+        db.execute(
+            select(Comment)
+            .options(joinedload(Comment.analysis))
+            .where(Comment.id.in_(comment_ids))
+        )
+        .unique()
         .scalars()
         .all()
     )
@@ -292,25 +328,53 @@ def get_comments_for_video(db: Session, video_id: int) -> list[Comment]:
 def get_analysis_history(db: Session) -> list[dict]:
     """Retrieve all analyzed videos along with their latest analysis status and comment count."""
     videos = db.execute(select(Video).order_by(Video.id.desc())).scalars().all()
+    if not videos:
+        return []
+
+    video_ids = [v.id for v in videos]
+    comment_counts = dict(
+        db.execute(
+            select(Comment.video_id, func.count(Comment.id))
+            .where(Comment.video_id.in_(video_ids))
+            .group_by(Comment.video_id)
+        ).all()
+    )
+
+    completed_subq = (
+        select(func.max(AnalysisResult.id))
+        .where(
+            AnalysisResult.video_id.in_(video_ids),
+            AnalysisResult.status.in_([AnalysisStatus.COMPLETED, AnalysisStatus.PARTIAL]),
+        )
+        .group_by(AnalysisResult.video_id)
+    )
+    latest_by_video: dict[int, AnalysisResult] = {
+        ar.video_id: ar
+        for ar in db.execute(
+            select(AnalysisResult).where(AnalysisResult.id.in_(completed_subq))
+        )
+        .scalars()
+        .all()
+    }
+
+    missing_vids = [vid for vid in video_ids if vid not in latest_by_video]
+    if missing_vids:
+        fallback_subq = (
+            select(func.max(AnalysisResult.id))
+            .where(AnalysisResult.video_id.in_(missing_vids))
+            .group_by(AnalysisResult.video_id)
+        )
+        for ar in (
+            db.execute(select(AnalysisResult).where(AnalysisResult.id.in_(fallback_subq)))
+            .scalars()
+            .all()
+        ):
+            latest_by_video[ar.video_id] = ar
+
     history: list[dict] = []
-
     for v in videos:
-        # Latest completed or partial analysis, falling back to most recent
-        latest = get_latest_completed_analysis(db, v.id)
-        if latest is None:
-            latest = (
-                db.execute(
-                    select(AnalysisResult)
-                    .where(AnalysisResult.video_id == v.id)
-                    .order_by(AnalysisResult.id.desc())
-                )
-                .scalars()
-                .first()
-            )
-
-        comment_count = db.scalar(
-            select(func.count(Comment.id)).where(Comment.video_id == v.id)
-        ) or 0
+        latest = latest_by_video.get(v.id)
+        comment_count = int(comment_counts.get(v.id, 0) or 0)
 
         analyzed_at = None
         if latest:
@@ -452,8 +516,16 @@ def delete_video_by_video_id(db: Session, video_id: str) -> bool:
             )
             db.execute(delete(Transcript).where(Transcript.id.in_(transcript_ids)))
 
+        if comment_ids:
+            db.execute(
+                delete(CommentAnalysis).where(CommentAnalysis.comment_id.in_(comment_ids_subq))
+            )
+            db.execute(delete(Comment).where(Comment.video_id == video.id))
+        if analysis_ids:
+            db.execute(delete(AnalysisResult).where(AnalysisResult.video_id == video.id))
+
         db.flush()
-        db.expire(video, ["transcripts", "transcript_preference"])
+        db.expire(video, ["comments", "analyses", "transcripts", "transcript_preference"])
         db.delete(video)
         db.commit()
         return True
@@ -1262,12 +1334,6 @@ def upsert_transcript_segment_embeddings(
             raise ValueError(f"Duplicate segment_id {seg_id} in embedding batch.")
         seen_segments.add(seg_id)
 
-        seg = db.get(TranscriptSegment, seg_id)
-        if seg is None or seg.transcript_id != transcript_id:
-            raise ValueError(
-                f"Segment '{seg_id}' does not belong to transcript '{transcript_id}'."
-            )
-
         text_hash = str(item.get("text_hash") or "").strip()
         if not text_hash:
             raise ValueError(f"Segment '{seg_id}' is missing text_hash.")
@@ -1283,6 +1349,24 @@ def upsert_transcript_segment_embeddings(
     if not validated:
         return []
 
+    # Bulk-verify segment ownership in chunks (avoids N+1 db.get round-trips over remote PostgreSQL)
+    requested_seg_ids = [seg_id for seg_id, _, _ in validated]
+    valid_seg_ids: set[int] = set()
+    for start in range(0, len(requested_seg_ids), 500):
+        chunk = requested_seg_ids[start : start + 500]
+        found_ids = db.execute(
+            select(TranscriptSegment.id).where(
+                TranscriptSegment.transcript_id == transcript_id,
+                TranscriptSegment.id.in_(chunk),
+            )
+        ).scalars().all()
+        valid_seg_ids.update(int(sid) for sid in found_ids)
+    for seg_id in requested_seg_ids:
+        if seg_id not in valid_seg_ids:
+            raise ValueError(
+                f"Segment '{seg_id}' does not belong to transcript '{transcript_id}'."
+            )
+
     existing_rows = db.execute(
         select(TranscriptSegmentEmbedding).where(
             TranscriptSegmentEmbedding.transcript_id == transcript_id,
@@ -1293,6 +1377,7 @@ def upsert_transcript_segment_embeddings(
     existing_by_seg = {row.segment_id: row for row in existing_rows}
 
     persisted: list[TranscriptSegmentEmbedding] = []
+    new_rows: list[TranscriptSegmentEmbedding] = []
     with db.begin_nested():
         for seg_id, text_hash, blob in validated:
             existing = existing_by_seg.get(seg_id)
@@ -1311,8 +1396,10 @@ def upsert_transcript_segment_embeddings(
                     embedding_dim=embedding_dim,
                     vector_blob=blob,
                 )
-                db.add(row)
+                new_rows.append(row)
                 persisted.append(row)
+        if new_rows:
+            db.add_all(new_rows)
         db.flush()
     return persisted
 

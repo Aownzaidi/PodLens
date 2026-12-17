@@ -588,3 +588,139 @@ def test_whisper_mixed_missing_timestamps_sets_null_timestamps(monkeypatch, tmp_
     )
     with pytest.raises(WhisperTranscriptionError, match="invalid segment timestamps"):
         svc_neg.transcribe_audio_bytes(_make_wav_bytes(0.5), "neg.wav")
+
+
+# ---------------------------------------------------------------------------
+# TranscriptAPI.com Fallback Tests
+# ---------------------------------------------------------------------------
+
+
+class _FakeTranscriptApiResponse:
+    def __init__(self, status_code: int, payload=None, json_error: bool = False):
+        self.status_code = status_code
+        self._payload = payload
+        self._json_error = json_error
+
+    def json(self):
+        if self._json_error:
+            raise ValueError("invalid json")
+        return self._payload
+
+
+class _FakeTranscriptApiSession:
+    def __init__(self, response):
+        self.response = response
+        self.calls: list[dict] = []
+
+    def get(self, url, *, params=None, headers=None, timeout=None):
+        self.calls.append(
+            {"url": url, "params": params, "headers": headers, "timeout": timeout}
+        )
+        return self.response
+
+
+def test_transcriptapi_fallback_succeeds_when_youtube_transcript_api_blocked(db_session):
+    from youtube_transcript_api._errors import IpBlocked
+
+    class _BlockedYttApi:
+        def list(self, _video_id):
+            raise IpBlocked("vid_ta_ok01")
+
+    fake_session = _FakeTranscriptApiSession(
+        _FakeTranscriptApiResponse(
+            200,
+            {
+                "video_id": "vid_ta_ok01",
+                "language": "en",
+                "transcript": [
+                    {"text": "Welcome back to the podcast.", "start": 0.5, "duration": 2.4},
+                    {"text": "Today we discuss transcripts.", "start": 3.0, "duration": 2.5},
+                ],
+            },
+        )
+    )
+    svc = YouTubeCaptionService(
+        enable_transcript_api=True,
+        transcript_api_factory=_BlockedYttApi,
+        transcriptapi_key="sk_test_fake",
+        transcriptapi_session=fake_session,
+    )
+    outcome = svc.acquire_captions(db_session, "vid_ta_ok01")
+
+    assert outcome.outcome_status == "available"
+    assert outcome.provider_used == "transcriptapi_com"
+    assert outcome.captions_exist is True
+    assert outcome.transcript is not None
+    assert outcome.transcript.source_type == TranscriptSourceType.YOUTUBE_CAPTIONS
+    assert outcome.transcript.timestamp_available is True
+    assert len(fake_session.calls) == 1
+    assert fake_session.calls[0]["headers"]["Authorization"] == "Bearer sk_test_fake"
+    assert fake_session.calls[0]["params"]["video_url"] == "vid_ta_ok01"
+    segs = repository.get_transcript_segments(db_session, outcome.transcript.id)
+    assert len(segs) >= 1
+    assert segs[0].start_seconds == pytest.approx(0.5)
+
+
+def test_transcriptapi_fallback_skipped_when_youtube_transcript_api_succeeds(db_session):
+    class _WorkingYttApi:
+        def list(self, _video_id):
+            track = SimpleNamespace(
+                language_code="en",
+                is_generated=False,
+                fetch=lambda: [SimpleNamespace(text="Direct YouTube line.", start=1.0, duration=2.0)],
+            )
+            return SimpleNamespace(find_manually_created_transcript=lambda langs: track)
+
+    fake_session = _FakeTranscriptApiSession(_FakeTranscriptApiResponse(200, {}))
+    svc = YouTubeCaptionService(
+        enable_transcript_api=True,
+        transcript_api_factory=_WorkingYttApi,
+        transcriptapi_key="sk_test_fake",
+        transcriptapi_session=fake_session,
+    )
+    outcome = svc.acquire_captions(db_session, "vid_ta_skip")
+    assert outcome.outcome_status == "available"
+    assert outcome.provider_used == "youtube_transcript_api"
+    assert fake_session.calls == []
+
+
+def test_transcriptapi_fallback_handles_quota_not_found_and_bad_timestamps(db_session):
+    # 402/429 -> blocked
+    svc_quota = YouTubeCaptionService(
+        enable_transcript_api=False,
+        transcriptapi_key="sk_test_fake",
+        transcriptapi_session=_FakeTranscriptApiSession(_FakeTranscriptApiResponse(402, {})),
+    )
+    out_quota = svc_quota.acquire_captions(db_session, "vid_ta_4020")
+    assert out_quota.outcome_status == "blocked"
+    assert out_quota.provider_used == "transcriptapi_com"
+
+    # 404 -> no_captions
+    svc_404 = YouTubeCaptionService(
+        enable_transcript_api=False,
+        transcriptapi_key="sk_test_fake",
+        transcriptapi_session=_FakeTranscriptApiSession(_FakeTranscriptApiResponse(404, {})),
+    )
+    out_404 = svc_404.acquire_captions(db_session, "vid_ta_4040")
+    assert out_404.outcome_status == "no_captions"
+    assert out_404.captions_exist is False
+    assert out_404.provider_used == "transcriptapi_com"
+
+    # Negative timestamp -> failed (never fabricated)
+    svc_neg = YouTubeCaptionService(
+        enable_transcript_api=False,
+        transcriptapi_key="sk_test_fake",
+        transcriptapi_session=_FakeTranscriptApiSession(
+            _FakeTranscriptApiResponse(
+                200,
+                {
+                    "video_id": "vid_ta_neg0",
+                    "language": "en",
+                    "transcript": [{"text": "Bad ts", "start": -1.0, "duration": 2.0}],
+                },
+            )
+        ),
+    )
+    out_neg = svc_neg.acquire_captions(db_session, "vid_ta_neg0")
+    assert out_neg.outcome_status == "failed"
+    assert "negative" in out_neg.message.lower()

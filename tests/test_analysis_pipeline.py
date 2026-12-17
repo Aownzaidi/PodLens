@@ -154,3 +154,55 @@ def test_pipeline_fails_cleanly_on_invalid_url(db_session):
     result = repository.get_analysis_result(db_session, analysis.id)
     assert result.status == AnalysisStatus.FAILED
     assert result.error_message is not None
+
+
+def test_pipeline_batches_writes_without_per_comment_lazy_selects(db_session):
+    from sqlalchemy import event
+    from app.models.database_models import Video
+
+    n = 40
+    comments = [_make_comment(f"c_{i}", f"Thoughtful podcast point #{i}", likes=i) for i in range(n)]
+    spam_preds = [
+        ClassificationPrediction(label="not_spam", confidence=0.9, raw_label_id=0)
+        for _ in range(n)
+    ]
+    sent_preds = [
+        ClassificationPrediction(label="positive", confidence=0.92, raw_label_id=2)
+        for _ in range(n)
+    ]
+
+    pipeline = AnalysisPipeline(
+        youtube_service=FakeYouTubeService(comments),
+        spam_service=SpamService(FakeClassifier(spam_preds)),
+        sentiment_service=SentimentService(FakeClassifier(sent_preds)),
+        llm_service=LLMService(api_key=None, model="gpt-4o-mini"),
+    )
+
+    video = Video(video_id="batch123456", url="https://youtu.be/batch123456")
+    db_session.add(video)
+    db_session.flush()
+    analysis = repository.create_analysis_result(db_session, video)
+    db_session.commit()
+
+    select_stmts: list[str] = []
+
+    def _trace(_conn, _cur, stmt, *_a):
+        if stmt.lstrip().upper().startswith("SELECT"):
+            select_stmts.append(stmt)
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", _trace)
+    try:
+        pipeline.run(db_session, analysis.id, "https://youtu.be/batch123456")
+    finally:
+        event.remove(engine, "before_cursor_execute", _trace)
+
+    result = repository.get_analysis_result(db_session, analysis.id)
+    assert result.status == AnalysisStatus.PARTIAL
+    assert result.total_comments_collected == n
+    assert result.total_comments_analyzed == n
+    assert result.positive_count == n
+    # Bounded constant number of SELECTs (never O(n) lazy SELECTs per comment)
+    comment_selects = [s for s in select_stmts if "FROM comments" in s or "FROM comment_analyses" in s]
+    assert len(comment_selects) <= 6, f"Unexpected per-comment SELECTs: {len(comment_selects)}"
+    assert len(select_stmts) <= 20, f"Too many SELECTs ({len(select_stmts)}) for {n} comments"

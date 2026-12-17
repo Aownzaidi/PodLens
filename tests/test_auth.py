@@ -109,22 +109,23 @@ def code_of(response) -> str:
 # ---------------------------------------------------------------------------
 
 
-def test_signup_creates_an_unapproved_account_and_signs_it_in(client, db):
+def test_signup_creates_an_approved_account_and_signs_it_in(client, db):
     response = signup(client)
 
     assert response.status_code == 201
     assert response.json() == {
         "email": "user@example.com",
         "name": "Test Person",
-        "is_approved": False,
+        "is_approved": True,
         "is_admin": False,
     }
-    # Signed in immediately: /auth/me answers without a further login.
+    # Signed in and approved immediately: /auth/me and /api/* work right away.
     assert client.get("/auth/me").status_code == 200
+    assert client.get("/api/history").status_code == 200
 
     user = auth_service.get_user_by_email(db, "user@example.com")
     assert user is not None
-    assert user.is_approved is False
+    assert user.is_approved is True
     assert user.is_admin is False
     assert user.google_sub is None
     assert user.last_login_at is not None
@@ -334,9 +335,12 @@ def test_me_returns_401_not_signed_in_when_signed_out(client):
     assert code_of(response) == "not_signed_in"
 
 
-def test_me_reports_an_unapproved_account_rather_than_403(client):
-    """The waiting-for-approval screen needs to be able to read its own status."""
+def test_me_reports_an_unapproved_account_rather_than_403(client, db):
+    """The /auth/me endpoint reports status without 403 even if approval is false."""
     signup(client)
+    user = auth_service.get_user_by_email(db, "user@example.com")
+    user.is_approved = False
+    db.commit()
 
     response = client.get("/auth/me")
 
@@ -452,8 +456,11 @@ def test_api_returns_401_not_signed_in_when_signed_out(client, path):
 
 
 @pytest.mark.parametrize("path", GATED_PATHS)
-def test_api_returns_403_pending_approval_for_an_unapproved_account(client, path):
+def test_api_returns_403_pending_approval_for_an_unapproved_account(client, db, path):
     signup(client)
+    user = auth_service.get_user_by_email(db, "user@example.com")
+    user.is_approved = False
+    db.commit()
 
     response = client.get(path)
 
@@ -461,9 +468,8 @@ def test_api_returns_403_pending_approval_for_an_unapproved_account(client, path
     assert code_of(response) == "pending_approval"
 
 
-def test_api_returns_200_for_an_approved_account(client, db):
+def test_api_returns_200_for_an_approved_account(client):
     signup(client)
-    approve(db, "user@example.com")
 
     response = client.get("/api/history")
 
@@ -474,6 +480,9 @@ def test_api_returns_200_for_an_approved_account(client, db):
 def test_approval_takes_effect_without_signing_in_again(client, db):
     """Approval state is read per request, not baked into the cookie."""
     signup(client)
+    user = auth_service.get_user_by_email(db, "user@example.com")
+    user.is_approved = False
+    db.commit()
     assert client.get("/api/history").status_code == 403
 
     approve(db, "user@example.com")
@@ -564,7 +573,7 @@ def test_an_admin_email_is_auto_approved_on_signup(make_client, db):
     assert user.is_admin is True and user.is_approved is True
 
 
-def test_a_non_admin_email_still_starts_unapproved(make_client):
+def test_a_non_admin_email_is_approved_without_admin_privileges(make_client):
     settings = Settings(_env_file=None, admin_emails="boss@example.com")
     with make_client(settings) as test_client:
         response = test_client.post(
@@ -573,7 +582,7 @@ def test_a_non_admin_email_still_starts_unapproved(make_client):
         )
 
         assert response.status_code == 201
-        assert response.json()["is_approved"] is False
+        assert response.json()["is_approved"] is True
         assert response.json()["is_admin"] is False
 
 
@@ -679,13 +688,13 @@ def test_google_callback_creates_and_signs_in_a_new_account(google_client, db):
 
         assert response.status_code == 303
         assert response.headers["location"] == "/"
-        # The redirect landed the browser in a signed-in session.
+        # The redirect landed the browser in a signed-in, auto-approved session.
         me = test_client.get("/auth/me")
         assert me.status_code == 200
         assert me.json()["email"] == "g@example.com"
-        # Same approval rule as sign-up: a new Google account waits too.
-        assert me.json()["is_approved"] is False
-        assert test_client.get("/api/history").status_code == 403
+        assert me.json()["is_approved"] is True
+        assert me.json()["is_admin"] is False
+        assert test_client.get("/api/history").status_code == 200
 
     user = auth_service.get_user_by_email(db, "g@example.com")
     assert user.google_sub == "google-sub-123"

@@ -522,6 +522,9 @@ def generate_whole_video_summary(
         ),
         transcript_api_languages=cfg.youtube_transcript_languages,
         transcript_api_timeout=cfg.youtube_transcript_timeout_seconds,
+        transcriptapi_key=cfg.transcript_api_key,
+        transcriptapi_base_url=cfg.transcript_api_base,
+        transcriptapi_timeout=cfg.transcript_api_timeout_seconds,
         max_segment_seconds=cfg.transcript_segment_max_seconds,
         max_segment_chars=cfg.transcript_segment_max_chars,
     )

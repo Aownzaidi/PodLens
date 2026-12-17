@@ -29,6 +29,7 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.sql.elements import ClauseElement
 
 
 class Base(DeclarativeBase):
@@ -37,6 +38,98 @@ class Base(DeclarativeBase):
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _enum_values(enum_cls: type[enum.Enum]) -> list[str]:
+    return [member.value for member in enum_cls]
+
+
+class _LegacyCompatibleEnum(Enum):
+    """Non-native VARCHAR Enum storing lowercase `.value` while reading/filtering legacy `.name` rows.
+
+    Existing SQLite rows in `comment_analyses` and `analysis_results` store uppercase
+    enum member names (`'POSITIVE'`, `'COMPLETED'`) written before `values_callable`
+    was standardized. Keeping `values_callable=_enum_values` + `native_enum=False`
+    ensures PostgreSQL compatibility while remaining backward-compatible with legacy
+    SQLite records without modifying existing data.
+    """
+
+    cache_ok = True
+
+    class Comparator(Enum.Comparator):
+        def _expand_variants(self, value):
+            if isinstance(value, enum.Enum):
+                variants = [value.value]
+                if value.name != value.value:
+                    variants.append(value.name)
+                return variants
+            if isinstance(value, str):
+                variants = [value]
+                low = value.lower()
+                up = value.upper()
+                if low not in variants:
+                    variants.append(low)
+                if up not in variants:
+                    variants.append(up)
+                return variants
+            return [value]
+
+        def __eq__(self, other):
+            if other is None or isinstance(other, ClauseElement):
+                return super().__eq__(other)
+            return self.in_(self._expand_variants(other))
+
+        def __ne__(self, other):
+            if other is None or isinstance(other, ClauseElement):
+                return super().__ne__(other)
+            return self.not_in(self._expand_variants(other))
+
+        def in_(self, other):
+            if isinstance(other, (list, tuple, set, frozenset)):
+                expanded = []
+                for item in other:
+                    for variant in self._expand_variants(item):
+                        if variant not in expanded:
+                            expanded.append(variant)
+                return super().in_(expanded)
+            return super().in_(other)
+
+        def not_in(self, other):
+            if isinstance(other, (list, tuple, set, frozenset)):
+                expanded = []
+                for item in other:
+                    for variant in self._expand_variants(item):
+                        if variant not in expanded:
+                            expanded.append(variant)
+                return super().not_in(expanded)
+            return super().not_in(other)
+
+    comparator_factory = Comparator
+
+    def __init__(self, *enums, **kwargs):
+        kwargs.setdefault("values_callable", _enum_values)
+        kwargs.setdefault("native_enum", False)
+        kwargs.setdefault("create_constraint", False)
+        kwargs.setdefault("length", 32)
+        super().__init__(*enums, **kwargs)
+        self._legacy_lookup: dict[str, enum.Enum] = {}
+        if self.enum_class is not None:
+            for member in self.enum_class:
+                self._legacy_lookup[member.name] = member
+                self._legacy_lookup[member.name.lower()] = member
+                self._legacy_lookup[str(member.value).lower()] = member
+
+    def _object_value_for_elem(self, elem):
+        if elem in self._object_lookup:
+            return self._object_lookup[elem]
+        if isinstance(elem, str):
+            stripped = elem.strip()
+            if stripped in self._legacy_lookup:
+                return self._legacy_lookup[stripped]
+            lowered = stripped.lower()
+            if lowered in self._legacy_lookup:
+                return self._legacy_lookup[lowered]
+        return super()._object_value_for_elem(elem)
 
 
 class AnalysisStatus(str, enum.Enum):
@@ -154,7 +247,7 @@ class CommentAnalysis(Base):
 
     # Sentiment analysis (RoBERTa) - only populated for non-spam comments
     sentiment_label: Mapped[SentimentLabel | None] = mapped_column(
-        Enum(SentimentLabel), nullable=True
+        _LegacyCompatibleEnum(SentimentLabel), nullable=True
     )
     sentiment_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     sentiment_model_version: Mapped[str | None] = mapped_column(String(128), nullable=True)
@@ -176,7 +269,7 @@ class AnalysisResult(Base):
     video_id: Mapped[int] = mapped_column(ForeignKey("videos.id"), nullable=False)
 
     status: Mapped[AnalysisStatus] = mapped_column(
-        Enum(AnalysisStatus), default=AnalysisStatus.PENDING, nullable=False
+        _LegacyCompatibleEnum(AnalysisStatus), default=AnalysisStatus.PENDING, nullable=False
     )
     current_stage: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -217,9 +310,6 @@ class AnalysisResult(Base):
 # ---------------------------------------------------------------------------
 # Module A — Podcast Content Intelligence (Additive Tables)
 # ---------------------------------------------------------------------------
-
-def _enum_values(enum_cls: type[enum.Enum]) -> list[str]:
-    return [member.value for member in enum_cls]
 
 
 class TranscriptSourceType(str, enum.Enum):
@@ -507,8 +597,8 @@ class CommentTranscriptMatch(Base):
             name="ck_match_explicit_ts_non_negative",
         ),
         CheckConstraint(
-            "(is_matched = 0 AND alignment_source = 'unmatched' AND segment_id IS NULL) OR "
-            "(is_matched = 1 AND alignment_source IN ('semantic', 'explicit_timestamp') AND segment_id IS NOT NULL)",
+            "(is_matched = FALSE AND alignment_source = 'unmatched' AND segment_id IS NULL) OR "
+            "(is_matched = TRUE AND alignment_source IN ('semantic', 'explicit_timestamp') AND segment_id IS NOT NULL)",
             name="ck_match_state_consistency",
         ),
         Index("ix_matches_comment_id", "comment_id"),
@@ -880,9 +970,9 @@ class CommentAlignmentDecision(Base):
             name="ck_align_decision_expected_cnt_nonneg",
         ),
         CheckConstraint(
-            "(is_matched = 1 AND expected_match_count >= 1 AND "
+            "(is_matched = TRUE AND expected_match_count >= 1 AND "
             "outcome_status IN ('matched_semantic', 'matched_timestamp_only', 'matched_semantic_and_timestamp')) "
-            "OR (is_matched = 0 AND expected_match_count = 0 AND "
+            "OR (is_matched = FALSE AND expected_match_count = 0 AND "
             "outcome_status IN ('unmatched', 'unresolved_conflict', 'excluded', 'failed'))",
             name="ck_align_decision_state_consistency",
         ),

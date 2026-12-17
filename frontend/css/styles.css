@@ -2106,26 +2106,38 @@ main.container {
 }
 
 .tl-applied {
-  border-color: var(--accent);
+  display: inline-block;
+  margin-top: 10px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
   color: var(--accent);
   background: var(--accent-soft);
+  font-size: 0.76rem;
 }
 
 .tl-svg {
   display: block;
   width: 100%;
   height: auto;
+  margin-top: 10px;
+  padding: 12px 14px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
   overflow: visible;
 }
 
 .tl-grid {
   stroke: var(--border);
   stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.75;
 }
 
 .tl-axis {
   stroke: var(--border-strong);
-  stroke-width: 1;
+  stroke-width: 1.25;
 }
 
 .tl-axis-label {
@@ -2140,7 +2152,7 @@ main.container {
 }
 
 .tl-bar {
-  transition: opacity 0.15s ease;
+  transition: opacity 0.16s ease, filter 0.16s ease;
 }
 
 .tl-bar-positive {
@@ -2157,17 +2169,19 @@ main.container {
 
 /* A bucket the server would not label: drawn, but visibly not a measurement. */
 .tl-bar-unlabeled {
-  fill: var(--surface-2);
+  fill: var(--surface);
   stroke: var(--border-strong);
 }
 
+/* Never override SVG fill="url(#tl-hatch)" here, or estimated-mode bars turn solid grey. */
 .tl-bar-hatch {
-  fill: var(--muted);
+  pointer-events: none;
 }
 
 .tl-hatch-line {
-  stroke: var(--muted);
-  stroke-width: 1;
+  stroke: var(--bg);
+  stroke-opacity: 0.25;
+  stroke-width: 1.4;
 }
 
 /* Low-sample buckets are faded AND outlined AND marked, never opacity alone. */
@@ -2191,6 +2205,19 @@ main.container {
 .tl-net-label {
   fill: var(--muted);
   font-size: 10px;
+  font-weight: 700;
+}
+
+.tl-net-pos {
+  fill: var(--pos);
+}
+
+.tl-net-neg {
+  fill: var(--neg);
+}
+
+.tl-net-neu {
+  fill: var(--muted);
 }
 
 .tl-bucket {
@@ -2199,11 +2226,22 @@ main.container {
 
 .tl-hit {
   fill: transparent;
+  transition: fill 0.15s ease, stroke 0.15s ease;
 }
 
-.tl-bucket:hover .tl-hit,
+.tl-bucket:hover .tl-hit {
+  fill: var(--accent-soft);
+}
+
+.tl-bucket:hover .tl-bar {
+  filter: brightness(1.09);
+}
+
 .tl-selected .tl-hit {
   fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-opacity: 0.45;
+  stroke-width: 1;
 }
 
 .tl-selected .tl-bar {
@@ -2223,16 +2261,20 @@ main.container {
 .tl-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
-  margin-top: 14px;
+  gap: 8px 10px;
+  margin-top: 12px;
   font-size: 0.78rem;
   color: var(--muted);
 }
 
 .tl-legend-item {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
 }
 
 .tl-swatch {
