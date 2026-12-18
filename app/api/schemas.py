@@ -58,6 +58,32 @@ class AuthUserOut(BaseModel):
     name: Optional[str] = None
     is_approved: bool
     is_admin: bool
+    role: str = "user"
+
+
+class AdminUserOut(BaseModel):
+    id: int
+    email: str
+    name: Optional[str] = None
+    role: str
+    is_approved: bool
+    is_admin: bool
+    analyzed_videos_count: int = 0
+    created_at: datetime
+    last_login_at: Optional[datetime] = None
+
+
+class AdminUserRoleUpdateRequest(BaseModel):
+    role: Literal["user", "admin"]
+    is_approved: Optional[bool] = None
+
+
+class AdminOverviewOut(BaseModel):
+    total_users: int
+    admin_count: int
+    approved_users: int
+    total_videos: int
+    total_analyses: int
 
 
 class LogoutResponse(BaseModel):

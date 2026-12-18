@@ -24,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.api.auth import require_approved_user
 from app.api.schemas import (
     CommentAlignmentCancelRequest,
     CommentAlignmentCancelResponse,
@@ -1052,12 +1053,16 @@ async def process_comment_alignment(
     video_id: str,
     payload: CommentAlignmentProcessRequest = Body(default_factory=CommentAlignmentProcessRequest),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     video_id = _validate_video_id(video_id)
     with _ca_error_guard(video_id):
         settings = _get_effective_settings()
         session_factory = _session_factory_for_db(db)
         _begin_consistent_deferred_read_tx(db)
+        if not repository.check_video_ownership_for_user(db, user, video_id):
+            db.rollback()
+            raise HTTPException(status_code=404, detail=f"Video '{video_id}' not found.")
         _video_pk, tx, selection_mode = _resolve_video_and_transcript_ro(
             db, video_id, transcript_id=payload.transcript_id
         )
@@ -1108,6 +1113,7 @@ def get_comment_alignment_status(
     transcript_id: Optional[int] = Query(default=None, ge=1),
     job_id: Optional[str] = Query(default=None, min_length=1),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     video_id = _validate_video_id(video_id)
     with _ca_error_guard(video_id):
@@ -1172,6 +1178,9 @@ def get_comment_alignment_status(
 
         session_factory = _session_factory_for_db(db)
         _begin_consistent_deferred_read_tx(db)
+        if not repository.check_video_ownership_for_user(db, user, video_id):
+            db.rollback()
+            raise HTTPException(status_code=404, detail=f"Video '{video_id}' not found.")
         _video_pk, tx, selection_mode = _resolve_video_and_transcript_ro(
             db, video_id, transcript_id=transcript_id
         )
@@ -1278,12 +1287,16 @@ def get_comment_alignment_overview(
     video_id: str,
     transcript_id: Optional[int] = Query(default=None, ge=1),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     video_id = _validate_video_id(video_id)
     with _ca_error_guard(video_id):
         settings = _get_effective_settings()
         session_factory = _session_factory_for_db(db)
         _begin_consistent_deferred_read_tx(db)
+        if not repository.check_video_ownership_for_user(db, user, video_id):
+            db.rollback()
+            raise HTTPException(status_code=404, detail=f"Video '{video_id}' not found.")
         video_pk, tx, selection_mode = _resolve_video_and_transcript_ro(
             db, video_id, transcript_id=transcript_id
         )
@@ -1333,6 +1346,7 @@ def list_comment_alignment_matches(
     sort_by: str = Query(default="decision_id"),
     sort_order: str = Query(default="asc"),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     video_id = _validate_video_id(video_id)
     if decision_status is not None and decision_status not in _VALID_DECISION_STATUSES:
@@ -1350,6 +1364,9 @@ def list_comment_alignment_matches(
         settings = _get_effective_settings()
         session_factory = _session_factory_for_db(db)
         _begin_consistent_deferred_read_tx(db)
+        if not repository.check_video_ownership_for_user(db, user, video_id):
+            db.rollback()
+            raise HTTPException(status_code=404, detail=f"Video '{video_id}' not found.")
         video_pk, tx, _selection_mode = _resolve_video_and_transcript_ro(
             db, video_id, transcript_id=transcript_id
         )
@@ -1428,6 +1445,7 @@ def get_single_comment_alignment_match(
     transcript_id: Optional[int] = Query(default=None, ge=1),
     run_id: Optional[int] = Query(default=None, ge=1),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     video_id = _validate_video_id(video_id)
     if comment_id < 1:
@@ -1437,6 +1455,9 @@ def get_single_comment_alignment_match(
         settings = _get_effective_settings()
         session_factory = _session_factory_for_db(db)
         _begin_consistent_deferred_read_tx(db)
+        if not repository.check_video_ownership_for_user(db, user, video_id):
+            db.rollback()
+            raise HTTPException(status_code=404, detail=f"Video '{video_id}' not found.")
         video_pk, tx, _selection_mode = _resolve_video_and_transcript_ro(
             db, video_id, transcript_id=transcript_id
         )
@@ -1518,10 +1539,14 @@ def list_comment_alignment_runs(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     video_id = _validate_video_id(video_id)
     with _ca_error_guard(video_id):
         _begin_consistent_deferred_read_tx(db)
+        if not repository.check_video_ownership_for_user(db, user, video_id):
+            db.rollback()
+            raise HTTPException(status_code=404, detail=f"Video '{video_id}' not found.")
         _video_pk, tx, _selection_mode = _resolve_video_and_transcript_ro(
             db, video_id, transcript_id=transcript_id
         )
@@ -1550,6 +1575,7 @@ def get_comment_alignment_run_detail(
     run_id: int,
     transcript_id: Optional[int] = Query(default=None, ge=1),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     video_id = _validate_video_id(video_id)
     if run_id < 1:
@@ -1559,6 +1585,9 @@ def get_comment_alignment_run_detail(
         settings = _get_effective_settings()
         session_factory = _session_factory_for_db(db)
         _begin_consistent_deferred_read_tx(db)
+        if not repository.check_video_ownership_for_user(db, user, video_id):
+            db.rollback()
+            raise HTTPException(status_code=404, detail=f"Video '{video_id}' not found.")
         video_pk, tx, _selection_mode = _resolve_video_and_transcript_ro(
             db, video_id, transcript_id=transcript_id
         )

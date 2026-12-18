@@ -26,6 +26,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.api.auth import require_approved_user
 from app.api.schemas import (
     SentimentTimelineBucketOut,
     SentimentTimelineCountsOut,
@@ -282,6 +283,7 @@ def _resolve_currentness(
     full source-data check, so the two flags differ: the first guards the downgrade,
     the second is what the response reports as ``verification_ran``.
     """
+    from app.database import repository as _repo
     from app.api.comment_alignment import (
         _compute_currentness_ro,
         currentness_prelude_ro,
@@ -325,6 +327,7 @@ def get_sentiment_timeline(
     verify_currentness: Optional[bool] = Query(default=None),
     include_segments: bool = Query(default=False),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     """Audience sentiment timeline for a video, computed on read.
 
@@ -365,6 +368,7 @@ def get_sentiment_timeline(
       because stale source data cannot be detected without the check. Neither
       setting loads embedding-model weights.
     """
+    from app.database import repository as _repo
     from app.api.comment_alignment import (
         _ca_error_guard,
         _get_effective_settings,
@@ -391,6 +395,9 @@ def get_sentiment_timeline(
         settings = _get_effective_settings()
         session_factory = _session_factory_for_db(db)
         _begin_consistent_deferred_read_tx(db)
+        if not _repo.check_video_ownership_for_user(db, user, video_id):
+            db.rollback()
+            raise HTTPException(status_code=404, detail=f"Video '{video_id}' not found.")
         video_pk, tx, selection_mode = _resolve_video_and_transcript_ro(
             db, video_id, transcript_id=transcript_id
         )

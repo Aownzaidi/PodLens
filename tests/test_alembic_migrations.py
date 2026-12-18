@@ -43,6 +43,7 @@ EXPECTED_TABLES = {
     "comment_alignment_decisions",
     "comment_alignment_segment_matches",
     "users",
+    "user_videos",
     "youtube_search_cache",
     "user_interests",
     "user_bookmarks",
@@ -69,14 +70,18 @@ def test_alembic_config_and_metadata_discover_all_21_tables():
     assert head_rev is not None
 
     assert set(Base.metadata.tables.keys()) == EXPECTED_TABLES
-    assert len(Base.metadata.tables) == 21
+    assert len(Base.metadata.tables) == 22
 
-    # Confirm initial migration file contains expected schema objects and Postgres-safe checks
-    head_script = script_dir.get_revision(head_rev)
-    assert head_script is not None
-    migration_text = Path(head_script.path).read_text(encoding="utf-8")
+    # Confirm migration chain contains expected schema objects and Postgres-safe checks
+    migration_text = "\n".join(
+        Path(rev.path).read_text(encoding="utf-8") for rev in revisions if rev.path
+    )
     for table_name in EXPECTED_TABLES:
-        assert f"op.create_table('{table_name}'" in migration_text
+        assert (
+            f"op.create_table('{table_name}'" in migration_text
+            or f'op.create_table(\n        "{table_name}"' in migration_text
+            or f'op.create_table("{table_name}"' in migration_text
+        )
     assert "is_matched = FALSE" in migration_text
     assert "is_matched = TRUE" in migration_text
     assert "is_matched = 0" not in migration_text

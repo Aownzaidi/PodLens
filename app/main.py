@@ -11,7 +11,8 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.api.auth import require_approved_user
+from app.api.admin import router as admin_router
+from app.api.auth import require_admin_user, require_approved_user
 from app.api.auth import router as auth_router
 from app.api.discovery import router as discovery_router
 from app.api.comment_alignment import (
@@ -75,9 +76,11 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+_cors_origins = settings.cors_origin_list()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins if _cors_origins else ["*"],
+    allow_credentials=bool(_cors_origins),
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -85,17 +88,17 @@ app.add_middleware(
 # Signed session cookie. Added after CORSMiddleware, so it runs *before* it in the
 # request path -- request.session must already exist when a route reads it.
 #
-# The cookie carries only {"user_id": n}: it is signed against tampering, not
-# encrypted, so nothing confidential belongs in it. samesite="lax" keeps it off
-# cross-site POSTs (the CSRF defence) while still arriving on the top-level GET
-# that Google's OAuth callback redirects the browser to -- "strict" would drop it
-# there and break the sign-in flow.
+# The cookie carries only {"user_id": n, "refreshed_at": ts}: it is signed against
+# tampering, not encrypted, so nothing confidential belongs in it. Locally same_site="lax"
+# keeps it off cross-site POSTs while arriving on Google's OAuth GET callback; in
+# cross-domain production deployments (e.g. Vercel + Render), set COOKIE_SAME_SITE=none,
+# COOKIE_SECURE=true, and CORS_ORIGINS=https://your-frontend.vercel.app.
 app.add_middleware(
     SessionMiddleware,
     secret_key=settings.resolved_secret_key(),
     session_cookie="podlens_session",
     max_age=settings.session_max_age_seconds,
-    same_site="lax",
+    same_site=settings.cookie_same_site,
     https_only=settings.cookie_secure,
 )
 
@@ -137,6 +140,11 @@ app.include_router(
     api_router,
     prefix="/api",
     dependencies=[Depends(require_approved_user)],
+)
+app.include_router(
+    admin_router,
+    prefix="/api/admin",
+    dependencies=[Depends(require_admin_user)],
 )
 
 # Static frontend, public by design: login.html and its css/js must load for a

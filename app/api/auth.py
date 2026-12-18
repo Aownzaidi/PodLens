@@ -15,6 +15,7 @@ an account takes effect immediately rather than when its cookie expires.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Optional
 from urllib.parse import urlencode
 
@@ -34,6 +35,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 SESSION_USER_ID_KEY = "user_id"
+SESSION_REFRESHED_AT_KEY = "refreshed_at"
 
 # Where the Google callback sends the browser. The callback is the one route here
 # that a *browser* lands on directly, so it redirects instead of returning JSON;
@@ -59,6 +61,7 @@ def _user_out(user: User) -> AuthUserOut:
         name=user.name,
         is_approved=bool(user.is_approved),
         is_admin=bool(user.is_admin),
+        role="admin" if user.is_admin else "user",
     )
 
 
@@ -71,6 +74,21 @@ def _sign_in(request: Request, user: User) -> None:
     """
     request.session.clear()
     request.session[SESSION_USER_ID_KEY] = user.id
+    request.session[SESSION_REFRESHED_AT_KEY] = int(time.time())
+
+
+def maybe_refresh_session(request: Request, settings: Settings) -> None:
+    """Extend the 15-day cookie lifetime on activity once per renewal interval."""
+    if SESSION_USER_ID_KEY not in request.session:
+        return
+    now_ts = int(time.time())
+    last_raw = request.session.get(SESSION_REFRESHED_AT_KEY)
+    try:
+        last_ts = int(last_raw) if last_raw is not None else 0
+    except (TypeError, ValueError):
+        last_ts = 0
+    if (now_ts - last_ts) >= int(settings.session_sliding_renewal_interval_seconds):
+        request.session[SESSION_REFRESHED_AT_KEY] = now_ts
 
 
 # ---------------------------------------------------------------------------
@@ -81,6 +99,7 @@ def _sign_in(request: Request, user: User) -> None:
 def get_current_user(
     request: Request,
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> User:
     """The signed-in account, or 401.
 
@@ -95,12 +114,14 @@ def get_current_user(
     if user is None:
         request.session.clear()
         raise _error(401, "not_signed_in", "Sign in to continue.")
+    maybe_refresh_session(request, settings)
     return user
 
 
 def get_optional_user(
     request: Request,
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> User | None:
     """Return the signed-in account if a valid session cookie is present, else None.
 
@@ -120,6 +141,7 @@ def get_optional_user(
     if user is None:
         request.session.clear()
         return None
+    maybe_refresh_session(request, settings)
     return user
 
 
@@ -134,6 +156,17 @@ def require_approved_user(user: User = Depends(get_current_user)) -> User:
             403,
             "pending_approval",
             "Your account is waiting for approval by the project team.",
+        )
+    return user
+
+
+def require_admin_user(user: User = Depends(require_approved_user)) -> User:
+    """Role-based access guard for administrator-only endpoints."""
+    if not user.is_admin:
+        raise _error(
+            403,
+            "admin_required",
+            "Administrator privileges are required.",
         )
     return user
 
@@ -154,13 +187,17 @@ def signup(
 
     try:
         auth_service.validate_password(payload.password, settings)
-    except auth_service.PasswordTooShortError as exc:
+    except (auth_service.PasswordTooShortError, auth_service.PasswordWeakError) as exc:
         raise _error(400, "weak_password", str(exc)) from exc
     except auth_service.PasswordTooLongError as exc:
         raise _error(400, "password_too_long", str(exc)) from exc
 
     if auth_service.get_user_by_email(db, email) is not None:
-        raise _error(409, "email_taken", "An account with this email already exists.")
+        raise _error(
+            409,
+            "email_taken",
+            "An account with this email already exists. Please sign in instead.",
+        )
 
     try:
         user = auth_service.create_user(
@@ -176,7 +213,11 @@ def signup(
         # Lost the race against a concurrent sign-up with the same address. The
         # UNIQUE constraint, not the SELECT above, is what actually guarantees it.
         db.rollback()
-        raise _error(409, "email_taken", "An account with this email already exists.") from exc
+        raise _error(
+            409,
+            "email_taken",
+            "An account with this email already exists. Please sign in instead.",
+        ) from exc
 
     db.refresh(user)
     _sign_in(request, user)

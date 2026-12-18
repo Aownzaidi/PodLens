@@ -1,38 +1,42 @@
 /* ---------------------------------------------------------------------------
-   PodLens sign-in page.
+   PodLens sign-in / sign-up page.
 
-   Deliberately independent of css/styles.css: the signed-out page shares no
-   component with the workspace, and keeping them apart means a change to one
-   cannot restyle the other. Light and dark are the same layout with a different
-   set of custom properties -- no glow, no gradients, no uppercase, no emoji.
+   Single-viewport split-screen layout on desktop (zero vertical/horizontal
+   scroll at 1366x768 and 1440x900), responsive stacking on narrow screens.
    --------------------------------------------------------------------------- */
 
 :root {
-  --bg: #F6F6F3;
+  --bg: #F4F6FB;
   --surface: #FFFFFF;
-  --border: #D9D8D2;
-  --text: #1B1C1E;
-  --muted: #5D6168;
-  --accent: #3346C8;
-  --brand-panel: #2F3DB0;
-  --danger: #B3261E;
-  --danger-bg: #FCEEED;
-  --focus-ring: rgba(51, 70, 200, 0.35);
+  --input-bg: #F9FAFC;
+  --border: #DCE1EB;
+  --text: #0F172A;
+  --muted: #5B6475;
+  --accent: #3B4CE2;
+  --accent-hover: #2E3DD0;
+  --cyan: #22D3EE;
+  --danger: #DC2626;
+  --danger-bg: #FEF2F2;
+  --danger-border: #FECACA;
+  --focus-ring: rgba(59, 76, 226, 0.22);
+  --card-shadow: 0 14px 36px -8px rgba(15, 23, 42, 0.1), 0 4px 12px -2px rgba(15, 23, 42, 0.05);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #121315;
-    --surface: #1B1D20;
-    --border: #2F3238;
-    --text: #ECEDEE;
-    --muted: #A2A7AF;
-    --accent: #8E9CFF;
-    /* The brand panel keeps its solid colour in both schemes: it is the brand. */
-    --brand-panel: #2F3DB0;
-    --danger: #F2B8B5;
-    --danger-bg: #2A1A1A;
-    --focus-ring: rgba(142, 156, 255, 0.4);
+    --bg: #0B1020;
+    --surface: #12192E;
+    --input-bg: #0E1426;
+    --border: #25304D;
+    --text: #F1F5F9;
+    --muted: #94A3B8;
+    --accent: #6375FF;
+    --accent-hover: #7B8BFF;
+    --danger: #FCA5A5;
+    --danger-bg: rgba(127, 29, 29, 0.35);
+    --danger-border: rgba(248, 113, 113, 0.45);
+    --focus-ring: rgba(99, 117, 255, 0.3);
+    --card-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.55);
   }
 }
 
@@ -45,32 +49,38 @@
 html,
 body {
   height: 100%;
+  margin: 0;
 }
 
 body {
-  margin: 0;
   background: var(--bg);
   color: var(--text);
   font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
-  font-size: 15px;
-  line-height: 1.55;
+  font-size: 14.5px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
 
-/* --- Layout ------------------------------------------------------------- */
+/* --- Zero-scroll desktop layout ----------------------------------------- */
 
 .auth-layout {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
 }
 
+/* --- Left branding panel ------------------------------------------------ */
+
 .auth-brand {
-  flex: 0 0 600px;
-  width: 600px;
-  background: var(--brand-panel);
+  flex: 0 0 44%;
+  max-width: 560px;
+  min-width: 380px;
+  background: linear-gradient(155deg, #070B19 0%, #131B45 52%, #24338E 100%);
   color: #FFFFFF;
-  padding: 56px 64px;
+  padding: clamp(28px, 4.5vh, 48px) clamp(32px, 4vw, 56px);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -78,49 +88,77 @@ body {
   overflow: hidden;
 }
 
+.auth-brand-glow {
+  position: absolute;
+  inset: -20% -20% auto auto;
+  width: 420px;
+  height: 420px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.22) 0%, rgba(59, 76, 226, 0.14) 45%, transparent 72%);
+  pointer-events: none;
+}
+
 .auth-brand-inner {
-  max-width: 420px;
+  position: relative;
+  z-index: 1;
+  max-width: 430px;
+}
+
+.auth-brand-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: clamp(28px, 6vh, 64px);
+}
+
+.auth-brand-logo {
+  height: 52px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+  mix-blend-mode: lighten;
+  filter: drop-shadow(0 4px 14px rgba(34, 211, 238, 0.22));
 }
 
 .auth-brand-mark {
-  margin: 0 0 96px;
-  font-size: 1.1rem;
+  font-size: 1.25rem;
   font-weight: 700;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
+  color: #FFFFFF;
 }
 
 .auth-brand-headline {
-  margin: 0 0 20px;
-  font-size: 2.5rem;
+  margin: 0 0 16px;
+  font-size: clamp(1.85rem, 3vw, 2.5rem);
   font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  line-height: 1.14;
+  letter-spacing: -0.025em;
 }
 
 .auth-brand-description {
   margin: 0;
-  font-size: 1rem;
-  color: rgba(255, 255, 255, 0.76);
+  font-size: 0.96rem;
+  line-height: 1.6;
+  color: rgba(226, 232, 240, 0.82);
 }
 
-/* Decorative waveform: a row of white bars at low opacity along the bottom. */
+/* Decorative waveform along the bottom */
 .auth-waveform {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: flex-end;
-  gap: 8px;
-  height: 120px;
-  margin-top: 48px;
+  gap: 7px;
+  height: clamp(64px, 11vh, 108px);
+  margin-top: 24px;
 }
 
 .wave-bar {
   flex: 1 1 auto;
-  background: #FFFFFF;
-  opacity: 0.14;
-  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(34, 211, 238, 0.55) 0%, rgba(255, 255, 255, 0.12) 100%);
+  border-radius: 3px;
 }
 
-/* A fixed pattern rather than a random one, so the panel looks the same on every
-   load and nothing shifts between renders. */
 .wave-bar:nth-child(6n + 1) { height: 38%; }
 .wave-bar:nth-child(6n + 2) { height: 72%; }
 .wave-bar:nth-child(6n + 3) { height: 24%; }
@@ -128,41 +166,47 @@ body {
 .wave-bar:nth-child(6n + 5) { height: 52%; }
 .wave-bar:nth-child(6n)     { height: 66%; }
 
+/* --- Right form panel --------------------------------------------------- */
+
 .auth-panel {
   flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 48px 24px;
+  padding: 12px 24px;
+  overflow: hidden;
 }
 
 .auth-card {
-  width: 380px;
+  width: 400px;
   max-width: 100%;
 }
 
-/* --- Sign in / Sign up switch ------------------------------------------- */
+/* --- Switch tabs -------------------------------------------------------- */
 
 .auth-switch {
   display: flex;
   gap: 4px;
-  padding: 4px;
-  margin-bottom: 28px;
+  padding: 3px;
+  margin-bottom: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
 }
 
 .auth-switch-btn {
   flex: 1 1 50%;
-  padding: 9px 12px;
+  padding: 6px 12px;
   border: none;
   border-radius: 7px;
   background: transparent;
   color: var(--muted);
   font: inherit;
+  font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
 }
 
 .auth-switch-btn:hover {
@@ -174,20 +218,14 @@ body {
   color: #FFFFFF;
 }
 
-@media (prefers-color-scheme: dark) {
-  /* The dark accent is light, so white-on-accent would not read. */
-  .auth-switch-btn.is-active {
-    color: #14161A;
-  }
-}
-
-/* --- Forms --------------------------------------------------------------- */
+/* --- Form card ---------------------------------------------------------- */
 
 .auth-form {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 28px 28px 24px;
+  border-radius: 14px;
+  padding: 16px 22px 14px;
+  box-shadow: var(--card-shadow);
 }
 
 .auth-form[hidden] {
@@ -195,32 +233,79 @@ body {
 }
 
 .auth-title {
-  margin: 0 0 20px;
-  font-size: 1.35rem;
+  margin: 0 0 10px;
+  font-size: 1.15rem;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 
 .auth-field {
-  margin-bottom: 16px;
+  margin-bottom: 8px;
 }
 
 .auth-field label {
   display: block;
-  margin-bottom: 6px;
-  font-size: 0.875rem;
+  margin-bottom: 3px;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--text);
 }
 
 .auth-field input {
   width: 100%;
-  padding: 10px 12px;
+  height: 35px;
+  padding: 6px 11px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--bg);
+  background: var(--input-bg);
   color: var(--text);
   font: inherit;
+  font-size: 0.88rem;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.auth-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.auth-password-wrap input {
+  padding-right: 40px;
+}
+
+.auth-eye-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.auth-eye-btn:hover {
+  color: var(--text);
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.auth-eye-icon {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+
+.auth-eye-icon[hidden] {
+  display: none;
 }
 
 .auth-field input:focus-visible,
@@ -228,55 +313,48 @@ body {
 .auth-submit-btn:focus-visible,
 .auth-google-btn:focus-visible,
 .auth-link-btn:focus-visible,
+.auth-eye-btn:focus-visible,
 .auth-alert-action:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 4px var(--focus-ring);
-}
-
-.auth-field input:focus {
+  outline: none;
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .auth-field input[aria-invalid="true"] {
   border-color: var(--danger);
 }
 
+.auth-field input[aria-invalid="true"]:focus-visible {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18);
+}
+
 .auth-field-hint,
 .auth-help {
-  margin: 6px 0 0;
-  font-size: 0.8125rem;
+  margin: 4px 0 0;
+  font-size: 0.75rem;
+  line-height: 1.32;
   color: var(--muted);
+  transition: color 0.15s ease;
 }
 
-.auth-submit-btn {
-  width: 100%;
-  margin-top: 8px;
-  padding: 11px 16px;
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  background: var(--accent);
-  color: #FFFFFF;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
+.auth-field-hint.is-error {
+  color: var(--danger);
+  font-weight: 500;
 }
 
-@media (prefers-color-scheme: dark) {
-  .auth-submit-btn {
-    color: #14161A;
-  }
+.auth-field-error {
+  margin: 3px 0 0;
+  font-size: 0.76rem;
+  line-height: 1.32;
+  font-weight: 500;
+  color: var(--danger);
 }
 
-.auth-submit-btn:hover:not(:disabled) {
-  filter: brightness(0.94);
+.auth-field-error[hidden] {
+  display: none;
 }
 
-.auth-submit-btn:disabled,
-.auth-google-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
+/* --- Buttons & divider -------------------------------------------------- */
 
 .auth-google-btn {
   display: flex;
@@ -284,33 +362,37 @@ body {
   justify-content: center;
   gap: 10px;
   width: 100%;
-  padding: 11px 16px;
+  height: 36px;
+  padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
   color: var(--text);
   font: inherit;
+  font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.1s ease;
 }
 
 .auth-google-btn:hover:not(:disabled) {
   border-color: var(--muted);
+  background: var(--input-bg);
 }
 
 .auth-google-icon {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
 }
 
 .auth-divider {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin: 20px 0;
+  gap: 10px;
+  margin: 9px 0;
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: 0.76rem;
 }
 
 .auth-divider::before,
@@ -321,6 +403,37 @@ body {
   background: var(--border);
 }
 
+.auth-submit-btn {
+  width: 100%;
+  height: 37px;
+  margin-top: 4px;
+  padding: 0 16px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--accent) 0%, #2B3BC7 100%);
+  color: #FFFFFF;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.16s ease, transform 0.1s ease, box-shadow 0.16s ease;
+}
+
+.auth-submit-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 6px 18px -4px rgba(59, 76, 226, 0.45);
+}
+
+.auth-submit-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.auth-submit-btn:disabled,
+.auth-google-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .auth-link-btn {
   padding: 0;
   margin: 0 0 4px;
@@ -328,25 +441,41 @@ body {
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: 0.82rem;
+  font-weight: 600;
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .auth-note {
-  margin: 16px 0 0;
-  font-size: 0.8125rem;
+  margin: 8px 0 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
   color: var(--muted);
 }
 
-/* --- Alert --------------------------------------------------------------- */
+.auth-discovery-note {
+  text-align: center;
+}
+
+.auth-discovery-link {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.auth-discovery-link:hover {
+  text-decoration: underline;
+}
+
+/* --- Alert -------------------------------------------------------------- */
 
 .auth-alert {
-  margin-bottom: 16px;
-  padding: 12px 14px;
-  border: 1px solid var(--danger);
-  border-radius: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--danger-border);
+  border-radius: 9px;
   background: var(--danger-bg);
 }
 
@@ -356,19 +485,21 @@ body {
 
 .auth-alert-text {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: 0.82rem;
+  line-height: 1.4;
   color: var(--danger);
+  font-weight: 500;
 }
 
 .auth-alert-action {
-  margin-top: 10px;
-  padding: 7px 12px;
+  margin-top: 8px;
+  padding: 5px 10px;
   border: 1px solid var(--danger);
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   color: var(--danger);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -378,30 +509,37 @@ body {
 }
 
 .auth-alert-action:hover {
-  background: rgba(179, 38, 30, 0.08);
+  background: rgba(220, 38, 38, 0.08);
 }
 
-/* --- Narrow viewports ---------------------------------------------------- */
+/* --- Narrow / Mobile viewports ------------------------------------------ */
 
-@media (max-width: 1000px) {
+@media (max-width: 900px) {
   .auth-layout {
     display: block;
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
   }
 
-  /* The brand panel is decoration plus a value proposition; on a phone the form
-     is the whole job, so the panel collapses to a short banner. */
   .auth-brand {
     width: 100%;
+    max-width: none;
+    min-width: 0;
     flex: none;
-    padding: 28px 24px;
+    padding: 24px 20px;
   }
 
-  .auth-brand-mark {
-    margin-bottom: 20px;
+  .auth-brand-header {
+    margin-bottom: 16px;
+  }
+
+  .auth-brand-logo {
+    height: 40px;
   }
 
   .auth-brand-headline {
-    font-size: 1.6rem;
+    font-size: 1.55rem;
   }
 
   .auth-waveform {
@@ -409,6 +547,7 @@ body {
   }
 
   .auth-panel {
-    padding: 32px 20px 56px;
+    padding: 24px 16px 40px;
+    overflow: visible;
   }
 }
