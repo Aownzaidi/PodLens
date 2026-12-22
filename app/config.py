@@ -219,11 +219,17 @@ class Settings(BaseSettings):
     admin_emails: str = ""
 
     # Send the session cookie only over HTTPS. Keep false for local http development;
-    # set true in any deployment that terminates TLS.
+    # set true in any deployment that terminates TLS (required when cookie_same_site="none").
     cookie_secure: bool = False
+    cookie_same_site: str = "lax"
 
-    # Session lifetime, seconds. 7 days.
-    session_max_age_seconds: int = 7 * 24 * 60 * 60
+    # Comma-separated allowed frontend origins for cross-origin cookie requests
+    # (e.g. "https://podlens.vercel.app"). When empty, CORS allows "*" without credentials.
+    cors_origins: str = ""
+
+    # Session lifetime, seconds. 15 days default + sliding renewal interval (24 hours).
+    session_max_age_seconds: int = 15 * 24 * 60 * 60
+    session_sliding_renewal_interval_seconds: int = 24 * 60 * 60
 
     # Password login throttling.
     auth_max_failed_attempts: int = 5
@@ -498,6 +504,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "session_max_age_seconds",
+        "session_sliding_renewal_interval_seconds",
         "auth_max_failed_attempts",
         "auth_lockout_minutes",
     )
@@ -507,6 +514,16 @@ class Settings(BaseSettings):
         if v < 1:
             raise ValueError(f"{info.field_name} must be >= 1, got {v}")
         return v
+
+    @field_validator("cookie_same_site")
+    @classmethod
+    def _validate_cookie_same_site(cls, v: str) -> str:
+        norm = (v or "").strip().lower()
+        if norm not in ("lax", "strict", "none"):
+            raise ValueError(
+                f"cookie_same_site must be one of 'lax', 'strict', or 'none', got {v!r}"
+            )
+        return norm
 
     @field_validator("auth_min_password_length")
     @classmethod
@@ -520,6 +537,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_alignment_threshold_relationships(self) -> "Settings":
+        if self.cookie_same_site == "none" and not self.cookie_secure:
+            raise ValueError(
+                "cookie_same_site='none' requires cookie_secure=True (HTTPS) so browsers do not reject the session cookie."
+            )
         if self.alignment_secondary_min_similarity > self.alignment_min_similarity:
             raise ValueError(
                 "alignment_secondary_min_similarity "
@@ -570,6 +591,14 @@ class Settings(BaseSettings):
     @property
     def youtube_oauth_configured(self) -> bool:
         return bool(self.youtube_oauth_token_file and self.youtube_oauth_token_file.strip())
+
+    def cors_origin_list(self) -> list[str]:
+        """Parse comma-separated CORS_ORIGINS into clean origin strings."""
+        return [
+            origin.strip().rstrip("/")
+            for origin in (self.cors_origins or "").split(",")
+            if origin.strip()
+        ]
 
     def resolved_secret_key(self) -> str:
         """Session-cookie signing key, falling back to a random per-process key.

@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Sign in - PodLens</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=14" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=15" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <!-- Manrope is not vendored in this repo (no frontend/fonts directory), so it is
      loaded from Google Fonts with a local system-font stack as the fallback. -->
@@ -14,16 +14,24 @@
   href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/login.css?v=14" />
+<link rel="stylesheet" href="css/login.css?v=16" />
 </head>
 <body>
 
 <main class="auth-layout">
 
-  <!-- Left brand panel: fixed 600px, hidden on narrow viewports. -->
+  <!-- Left brand panel: rich dark-to-indigo gradient with PodLens logo & waveform -->
   <section class="auth-brand" aria-labelledby="auth-brand-title">
+    <div class="auth-brand-glow" aria-hidden="true"></div>
     <div class="auth-brand-inner">
-      <p class="auth-brand-mark">PodLens</p>
+      <div class="auth-brand-header">
+        <img
+          src="PODLENS%20LOGO.webp"
+          alt="PodLens logo"
+          class="auth-brand-logo"
+        />
+        <span class="auth-brand-mark">PodLens</span>
+      </div>
       <h1 class="auth-brand-headline" id="auth-brand-title">
         Hear what your audience really thinks.
       </h1>
@@ -45,7 +53,7 @@
     </div>
   </section>
 
-  <!-- Right: the form. -->
+  <!-- Right: centered form card fitting cleanly inside 100vh on desktop -->
   <section class="auth-panel">
     <div class="auth-card">
 
@@ -100,19 +108,39 @@
             autocomplete="email"
             autocapitalize="none"
             spellcheck="false"
+            placeholder="you@example.com"
             required
           />
         </div>
 
         <div class="auth-field">
           <label for="auth-signin-password">Password</label>
-          <input
-            type="password"
-            id="auth-signin-password"
-            name="password"
-            autocomplete="current-password"
-            required
-          />
+          <div class="auth-password-wrap">
+            <input
+              type="password"
+              id="auth-signin-password"
+              name="password"
+              autocomplete="current-password"
+              placeholder="Enter your password"
+              required
+            />
+            <button
+              type="button"
+              class="auth-eye-btn"
+              data-toggle-password="auth-signin-password"
+              aria-label="Show password"
+              aria-pressed="false"
+            >
+              <svg class="auth-eye-icon auth-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg class="auth-eye-icon auth-eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                <line x1="1" y1="1" x2="23" y2="23"/>
+              </svg>
+            </button>
+          </div>
         </div>
 
         <button type="button" class="auth-link-btn" id="auth-forgot-btn">Forgot password?</button>
@@ -123,9 +151,9 @@
 
         <button type="submit" class="auth-submit-btn" id="auth-signin-submit">Sign in</button>
 
-        <p class="auth-note" style="margin-top: 14px; text-align: center;">
+        <p class="auth-note auth-discovery-note">
           Want to browse &amp; summarize podcasts without an account?
-          <a href="/discovery.html" style="color: var(--accent); font-weight: 600;">Open Pod Discovery</a>
+          <a href="/discovery.html" class="auth-discovery-link">Open Pod Discovery</a>
         </p>
       </form>
 
@@ -147,7 +175,14 @@
 
         <div class="auth-field">
           <label for="auth-signup-name">Full name</label>
-          <input type="text" id="auth-signup-name" name="name" autocomplete="name" required />
+          <input
+            type="text"
+            id="auth-signup-name"
+            name="name"
+            autocomplete="name"
+            placeholder="Your full name"
+            required
+          />
         </div>
 
         <div class="auth-field">
@@ -159,20 +194,43 @@
             autocomplete="email"
             autocapitalize="none"
             spellcheck="false"
+            placeholder="you@example.com"
             required
           />
+          <p class="auth-field-error" id="auth-signup-email-error" role="status" hidden></p>
         </div>
 
         <div class="auth-field">
           <label for="auth-signup-password">Password</label>
-          <input
-            type="password"
-            id="auth-signup-password"
-            name="password"
-            autocomplete="new-password"
-            required
-          />
-          <p class="auth-field-hint">At least 8 characters.</p>
+          <div class="auth-password-wrap">
+            <input
+              type="password"
+              id="auth-signup-password"
+              name="password"
+              autocomplete="new-password"
+              placeholder="Create a strong password"
+              required
+            />
+            <button
+              type="button"
+              class="auth-eye-btn"
+              data-toggle-password="auth-signup-password"
+              aria-label="Show password"
+              aria-pressed="false"
+            >
+              <svg class="auth-eye-icon auth-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg class="auth-eye-icon auth-eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                <line x1="1" y1="1" x2="23" y2="23"/>
+              </svg>
+            </button>
+          </div>
+          <p class="auth-field-hint" id="auth-signup-password-hint">
+            Password must be at least 8 characters with at least one uppercase letter and one special character.
+          </p>
         </div>
 
         <button type="submit" class="auth-submit-btn" id="auth-signup-submit">Create account</button>
@@ -187,6 +245,6 @@
 
 </main>
 
-<script src="js/login.js?v=14"></script>
+<script src="js/login.js?v=16"></script>
 </body>
 </html>

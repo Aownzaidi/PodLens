@@ -186,6 +186,11 @@ class Video(Base):
         uselist=False,
         cascade="all, delete-orphan",
     )
+    user_videos: Mapped[list["UserVideo"]] = relationship(
+        "UserVideo",
+        back_populates="video",
+        cascade="all, delete-orphan",
+    )
 
 
 class Comment(Base):
@@ -263,10 +268,16 @@ class CommentAnalysis(Base):
 
 class AnalysisResult(Base):
     __tablename__ = "analysis_results"
-    __table_args__ = (Index("ix_analysis_results_video_id", "video_id"),)
+    __table_args__ = (
+        Index("ix_analysis_results_video_id", "video_id"),
+        Index("ix_analysis_results_user_id", "user_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     video_id: Mapped[int] = mapped_column(ForeignKey("videos.id"), nullable=False)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
 
     status: Mapped[AnalysisStatus] = mapped_column(
         _LegacyCompatibleEnum(AnalysisStatus), default=AnalysisStatus.PENDING, nullable=False
@@ -300,6 +311,7 @@ class AnalysisResult(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     video: Mapped["Video"] = relationship("Video", back_populates="analyses")
+    user: Mapped["User | None"] = relationship("User", back_populates="analyses")
     module_a_runs: Mapped[list["ModuleARun"]] = relationship(
         "ModuleARun",
         back_populates="analysis",
@@ -1184,6 +1196,16 @@ class User(Base):
     bookmarks: Mapped[list["UserBookmark"]] = relationship(
         "UserBookmark", back_populates="user", cascade="all, delete-orphan"
     )
+    analyses: Mapped[list["AnalysisResult"]] = relationship(
+        "AnalysisResult", back_populates="user"
+    )
+    user_videos: Mapped[list["UserVideo"]] = relationship(
+        "UserVideo", back_populates="user", cascade="all, delete-orphan"
+    )
+
+    @property
+    def role(self) -> str:
+        return "admin" if self.is_admin else "user"
 
 
 class YouTubeSearchCache(Base):
@@ -1240,4 +1262,27 @@ class UserBookmark(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, nullable=False)
 
     user: Mapped["User"] = relationship("User", back_populates="bookmarks")
+
+
+class UserVideo(Base):
+    """Per-user ownership of analyzed podcast videos (isolates history & workspace data)."""
+
+    __tablename__ = "user_videos"
+    __table_args__ = (
+        UniqueConstraint("user_id", "video_id", name="uq_user_videos_user_video"),
+        Index("ix_user_videos_user_id", "user_id"),
+        Index("ix_user_videos_video_id", "video_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    video_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, nullable=False)
+
+    user: Mapped["User"] = relationship("User", back_populates="user_videos")
+    video: Mapped["Video"] = relationship("Video", back_populates="user_videos")
 

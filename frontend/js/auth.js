@@ -34,6 +34,15 @@ const PodLensAuth = (() => {
     return !!(currentUser && currentUser.is_approved);
   }
 
+  function isAdmin() {
+    return !!(currentUser && currentUser.is_admin);
+  }
+
+  function getRole() {
+    if (!currentUser) return "guest";
+    return currentUser.role || (currentUser.is_admin ? "admin" : "user");
+  }
+
   async function signOut() {
     try {
       await fetch("/auth/logout", { method: "POST", credentials: "same-origin" });
@@ -59,6 +68,12 @@ const PodLensAuth = (() => {
     name.textContent = user.name || user.email;
     name.title = user.email;
     slot.appendChild(name);
+
+    const roleBadge = document.createElement("span");
+    roleBadge.className = user.is_admin ? "auth-header-role auth-role-admin" : "auth-header-role";
+    roleBadge.id = "auth-header-role";
+    roleBadge.textContent = user.is_admin ? "Admin" : "Member";
+    slot.appendChild(roleBadge);
 
     const button = document.createElement("button");
     button.type = "button";
@@ -158,5 +173,5 @@ const PodLensAuth = (() => {
     return true;
   }
 
-  return { init, signOut, getUser, isApproved, redirectToLogin };
+  return { init, signOut, getUser, isApproved, isAdmin, getRole, redirectToLogin };
 })();

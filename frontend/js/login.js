@@ -7,18 +7,18 @@ const PodLensLogin = (() => {
   "use strict";
 
   const AUTH = "/auth";
+  const PASSWORD_RULE_MESSAGE =
+    "Password must be at least 8 characters with at least one uppercase letter and one special character.";
+  const SPECIAL_CHAR_RE = /[!@#$%^&*(),.?":{}|<>_\-+=\[\]\\/'`~;]/;
 
-  // One message per code the backend can return, so the user never sees a raw
-  // code or a bare HTTP status. Anything unlisted falls back to the server's own
-  // message, then to a generic line.
   const MESSAGES = {
     no_account: "No account found for this email. Create one first.",
     bad_credentials: "Incorrect email or password. Try again.",
     locked:
       "Too many failed attempts. This account is locked for 15 minutes. " +
       "Try again later, or contact the project team.",
-    email_taken: "An account with this email already exists. Sign in instead.",
-    weak_password: "Choose a password with at least 8 characters.",
+    email_taken: "An account with this email already exists. Please sign in instead.",
+    weak_password: PASSWORD_RULE_MESSAGE,
     password_too_long: "That password is too long. Use 72 characters or fewer.",
     google_not_configured:
       "Google sign-in is not set up on this server. Use your email and password.",
@@ -31,6 +31,51 @@ const PodLensLogin = (() => {
   const el = (id) => document.getElementById(id);
 
   let elements = {};
+  let signupPasswordTouched = false;
+
+  // --- Validation helpers --------------------------------------------------
+
+  function validatePasswordStrength(password) {
+    const pw = password || "";
+    if (pw.length < 8) return PASSWORD_RULE_MESSAGE;
+    if (!/[A-Z]/.test(pw)) return PASSWORD_RULE_MESSAGE;
+    if (!SPECIAL_CHAR_RE.test(pw)) return PASSWORD_RULE_MESSAGE;
+    if (new TextEncoder().encode(pw).length > 72) return MESSAGES.password_too_long;
+    return "";
+  }
+
+  function setFieldError(inputEl, errorEl, message) {
+    if (!inputEl || !errorEl) return;
+    if (message) {
+      inputEl.setAttribute("aria-invalid", "true");
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+    } else {
+      inputEl.removeAttribute("aria-invalid");
+      errorEl.textContent = "";
+      errorEl.hidden = true;
+    }
+  }
+
+  function setPasswordHintError(message) {
+    const inputEl = elements.signupPassword;
+    const hintEl = elements.signupPasswordHint;
+    if (!inputEl || !hintEl) return;
+    if (message) {
+      inputEl.setAttribute("aria-invalid", "true");
+      hintEl.textContent = message;
+      hintEl.classList.add("is-error");
+    } else {
+      inputEl.removeAttribute("aria-invalid");
+      hintEl.textContent = PASSWORD_RULE_MESSAGE;
+      hintEl.classList.remove("is-error");
+    }
+  }
+
+  function clearSignupFieldErrors() {
+    setFieldError(elements.signupEmail, elements.signupEmailError, "");
+    setPasswordHintError("");
+  }
 
   // --- Alert ---------------------------------------------------------------
 
@@ -42,11 +87,6 @@ const PodLensLogin = (() => {
     elements.alertAction.onclick = null;
   }
 
-  /**
-   * Show an inline alert.
-   * @param {string} message plain text, inserted with textContent
-   * @param {{label: string, onClick: Function}=} action optional button
-   */
   function showAlert(message, action) {
     elements.alertText.textContent = message;
     elements.alert.hidden = false;
@@ -64,6 +104,26 @@ const PodLensLogin = (() => {
     return MESSAGES[code] || serverMessage || "Something went wrong. Try again.";
   }
 
+  // --- Password visibility toggle ------------------------------------------
+
+  function initPasswordToggles() {
+    document.querySelectorAll("[data-toggle-password]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const targetId = btn.getAttribute("data-toggle-password");
+        const input = el(targetId);
+        if (!input) return;
+        const showing = input.type === "text";
+        input.type = showing ? "password" : "text";
+        btn.setAttribute("aria-pressed", String(!showing));
+        btn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+        const openIcon = btn.querySelector(".auth-eye-open");
+        const closedIcon = btn.querySelector(".auth-eye-closed");
+        if (openIcon) openIcon.hidden = !showing;
+        if (closedIcon) closedIcon.hidden = showing;
+      });
+    });
+  }
+
   // --- Tabs ----------------------------------------------------------------
 
   function showPanel(which) {
@@ -78,10 +138,10 @@ const PodLensLogin = (() => {
     elements.signupTab.setAttribute("aria-selected", String(!signingIn));
 
     elements.forgotHelp.hidden = true;
+    clearSignupFieldErrors();
     hideAlert();
   }
 
-  /** Switch to sign-up, carrying the address the user already typed. */
   function switchToSignupWithEmail(email) {
     showPanel("signup");
     if (email) elements.signupEmail.value = email;
@@ -95,8 +155,6 @@ const PodLensLogin = (() => {
     const response = await fetch(`${AUTH}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      // The session cookie is same-origin, but being explicit keeps this working
-      // if the page is ever served from a different origin than the API.
       credentials: "same-origin",
       body: JSON.stringify(body),
     });
@@ -110,8 +168,6 @@ const PodLensLogin = (() => {
 
     if (response.ok) return { ok: true, data: payload };
 
-    // Errors are {"detail": {"code", "message"}}; a 422 from pydantic is a list of
-    // field errors instead, which has no code.
     const detail = payload && payload.detail;
     if (detail && typeof detail === "object" && !Array.isArray(detail)) {
       return { ok: false, status: response.status, code: detail.code, message: detail.message };
@@ -138,7 +194,6 @@ const PodLensLogin = (() => {
     });
   }
 
-  /** A successful sign-in lands on the workspace, which re-checks /auth/me. */
   function goToApp() {
     window.location.href = "/";
   }
@@ -166,8 +221,6 @@ const PodLensLogin = (() => {
       }
 
       if (result.code === "no_account") {
-        // The requested path: say so plainly and offer the way forward, keeping
-        // the address the user already typed.
         showAlert(MESSAGES.no_account, {
           label: "Create my account →",
           onClick: () => switchToSignupWithEmail(email),
@@ -186,9 +239,10 @@ const PodLensLogin = (() => {
   async function handleSignup(event) {
     event.preventDefault();
     hideAlert();
+    clearSignupFieldErrors();
 
     const name = elements.signupName.value.trim();
-    const email = elements.signupEmail.value.trim();
+    const email = elements.signupEmail.value.trim().toLowerCase();
     const password = elements.signupPassword.value;
 
     if (!name) {
@@ -197,14 +251,15 @@ const PodLensLogin = (() => {
       return;
     }
     if (!email) {
-      showAlert("Enter your email address.");
+      setFieldError(elements.signupEmail, elements.signupEmailError, "Enter your email address.");
       elements.signupEmail.focus();
       return;
     }
-    // Checked here too so the common mistake does not need a round trip; the
-    // server enforces the same minimum regardless.
-    if (password.length < 8) {
-      showAlert(MESSAGES.weak_password);
+
+    signupPasswordTouched = true;
+    const pwErr = validatePasswordStrength(password);
+    if (pwErr) {
+      setPasswordHintError(pwErr);
       elements.signupPassword.focus();
       return;
     }
@@ -218,14 +273,15 @@ const PodLensLogin = (() => {
       }
 
       if (result.code === "email_taken") {
-        showAlert(MESSAGES.email_taken, {
-          label: "Sign in instead",
-          onClick: () => {
-            showPanel("signin");
-            elements.signinEmail.value = email;
-            elements.signinPassword.focus();
-          },
-        });
+        setFieldError(elements.signupEmail, elements.signupEmailError, MESSAGES.email_taken);
+        elements.signupEmail.focus();
+        return;
+      }
+
+      if (result.code === "weak_password" || result.code === "password_too_long") {
+        const msg = describe(result.code, result.message);
+        setPasswordHintError(msg);
+        elements.signupPassword.focus();
         return;
       }
 
@@ -254,7 +310,9 @@ const PodLensLogin = (() => {
       signinSubmit: el("auth-signin-submit"),
       signupName: el("auth-signup-name"),
       signupEmail: el("auth-signup-email"),
+      signupEmailError: el("auth-signup-email-error"),
       signupPassword: el("auth-signup-password"),
+      signupPasswordHint: el("auth-signup-password-hint"),
       signupSubmit: el("auth-signup-submit"),
       googleSignin: el("auth-google-signin"),
       googleSignup: el("auth-google-signup"),
@@ -265,30 +323,44 @@ const PodLensLogin = (() => {
       alertAction: el("auth-alert-action"),
     };
 
+    initPasswordToggles();
+
     elements.signinTab.addEventListener("click", () => showPanel("signin"));
     elements.signupTab.addEventListener("click", () => showPanel("signup"));
 
     elements.signinForm.addEventListener("submit", handleSignin);
     elements.signupForm.addEventListener("submit", handleSignup);
 
+    elements.signupEmail.addEventListener("input", () => {
+      setFieldError(elements.signupEmail, elements.signupEmailError, "");
+    });
+
+    elements.signupPassword.addEventListener("blur", () => {
+      signupPasswordTouched = true;
+      const err = validatePasswordStrength(elements.signupPassword.value);
+      setPasswordHintError(err);
+    });
+
+    elements.signupPassword.addEventListener("input", () => {
+      if (!signupPasswordTouched && !elements.signupPassword.value) return;
+      const err = validatePasswordStrength(elements.signupPassword.value);
+      setPasswordHintError(err);
+    });
+
     elements.forgotBtn.addEventListener("click", () => {
       elements.forgotHelp.hidden = !elements.forgotHelp.hidden;
     });
 
     const startGoogle = () => {
-      // A full navigation, not fetch: the OAuth flow needs the browser to follow
-      // redirects to Google and back.
       window.location.href = `${AUTH}/google/login`;
     };
     elements.googleSignin.addEventListener("click", startGoogle);
     elements.googleSignup.addEventListener("click", startGoogle);
 
-    // A failed Google round trip comes back as /login.html?error=<code>.
     const params = new URLSearchParams(window.location.search);
     const error = params.get("error");
     if (error) {
       showAlert(describe(error, null));
-      // Drop the parameter so a reload does not show a stale message.
       window.history.replaceState({}, "", window.location.pathname);
     }
 
@@ -300,5 +372,13 @@ const PodLensLogin = (() => {
     document.addEventListener("DOMContentLoaded", init);
   }
 
-  return { init, showPanel, switchToSignupWithEmail, describe, handleLogout, MESSAGES };
+  return {
+    init,
+    showPanel,
+    switchToSignupWithEmail,
+    validatePasswordStrength,
+    describe,
+    handleLogout,
+    MESSAGES,
+  };
 })();

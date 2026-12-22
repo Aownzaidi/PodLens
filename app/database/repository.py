@@ -41,6 +41,7 @@ from app.models.database_models import (
     TranscriptStatus,
     TranscriptSummary,
     TranscriptSummaryStatus,
+    UserVideo,
     Video,
     VideoTranscriptPreference,
 )
@@ -221,10 +222,78 @@ def save_comment_analysis(
     return analysis
 
 
-def create_analysis_result(db: Session, video: Video) -> AnalysisResult:
-    result = AnalysisResult(video_id=video.id, status=AnalysisStatus.PENDING)
+def effective_user_id(user) -> int | None:
+    """Return a real persisted user PK (> 0), or None for detached test-harness stubs."""
+    if user is None:
+        return None
+    uid = getattr(user, "id", None)
+    if uid is None or int(uid) <= 0:
+        return None
+    return int(uid)
+
+
+def link_user_video(db: Session, user_id: int, video_db_id: int) -> None:
+    """Idempotently record that ``user_id`` owns/analyzed ``video_db_id``."""
+    existing = db.execute(
+        select(UserVideo.id).where(
+            UserVideo.user_id == user_id,
+            UserVideo.video_id == video_db_id,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return
+    try:
+        with db.begin_nested():
+            db.add(UserVideo(user_id=user_id, video_id=video_db_id))
+            db.flush()
+    except IntegrityError:
+        pass
+
+
+def user_owns_video(db: Session, user_id: int, video_id_or_pk: str | int) -> bool:
+    """Return True iff ``user_id`` has a UserVideo ownership link for the given video."""
+    if isinstance(video_id_or_pk, int):
+        stmt = select(UserVideo.id).where(
+            UserVideo.user_id == user_id,
+            UserVideo.video_id == video_id_or_pk,
+        )
+    else:
+        stmt = (
+            select(UserVideo.id)
+            .join(Video, Video.id == UserVideo.video_id)
+            .where(UserVideo.user_id == user_id, Video.video_id == video_id_or_pk)
+        )
+    return db.execute(stmt).scalar_one_or_none() is not None
+
+
+def check_video_ownership_for_user(db: Session, user, video_id: str) -> bool:
+    """Return False if ``video_id`` is owned by other user(s) and not by ``user``."""
+    uid = effective_user_id(user)
+    if uid is None:
+        return True
+    video = get_video_by_video_id(db, video_id)
+    if video is None:
+        return True
+    if user_owns_video(db, uid, video.id):
+        return True
+    any_owner = db.execute(
+        select(UserVideo.id).where(UserVideo.video_id == video.id).limit(1)
+    ).scalar_one_or_none()
+    return any_owner is None
+
+
+def create_analysis_result(
+    db: Session, video: Video, *, user_id: int | None = None
+) -> AnalysisResult:
+    result = AnalysisResult(
+        video_id=video.id,
+        user_id=user_id,
+        status=AnalysisStatus.PENDING,
+    )
     db.add(result)
     db.flush()
+    if user_id is not None:
+        link_user_video(db, user_id, video.id)
     return result
 
 
@@ -325,9 +394,25 @@ def get_comments_by_ids_for_analysis(db: Session, comment_ids: list[int]) -> lis
     )
 
 
-def get_analysis_history(db: Session) -> list[dict]:
-    """Retrieve all analyzed videos along with their latest analysis status and comment count."""
-    videos = db.execute(select(Video).order_by(Video.id.desc())).scalars().all()
+def get_analysis_history(db: Session, *, user_id: int | None = None) -> list[dict]:
+    """Retrieve analyzed videos along with their latest analysis status and comment count.
+
+    When ``user_id`` is provided, only videos owned by that user (via ``user_videos``)
+    are returned, isolating history per user.
+    """
+    if user_id is not None:
+        videos = (
+            db.execute(
+                select(Video)
+                .join(UserVideo, UserVideo.video_id == Video.id)
+                .where(UserVideo.user_id == user_id)
+                .order_by(Video.id.desc())
+            )
+            .scalars()
+            .all()
+        )
+    else:
+        videos = db.execute(select(Video).order_by(Video.id.desc())).scalars().all()
     if not videos:
         return []
 
@@ -340,12 +425,16 @@ def get_analysis_history(db: Session) -> list[dict]:
         ).all()
     )
 
+    completed_filters = [
+        AnalysisResult.video_id.in_(video_ids),
+        AnalysisResult.status.in_([AnalysisStatus.COMPLETED, AnalysisStatus.PARTIAL]),
+    ]
+    if user_id is not None:
+        completed_filters.append(AnalysisResult.user_id == user_id)
+
     completed_subq = (
         select(func.max(AnalysisResult.id))
-        .where(
-            AnalysisResult.video_id.in_(video_ids),
-            AnalysisResult.status.in_([AnalysisStatus.COMPLETED, AnalysisStatus.PARTIAL]),
-        )
+        .where(*completed_filters)
         .group_by(AnalysisResult.video_id)
     )
     latest_by_video: dict[int, AnalysisResult] = {
@@ -359,9 +448,12 @@ def get_analysis_history(db: Session) -> list[dict]:
 
     missing_vids = [vid for vid in video_ids if vid not in latest_by_video]
     if missing_vids:
+        fallback_filters = [AnalysisResult.video_id.in_(missing_vids)]
+        if user_id is not None:
+            fallback_filters.append(AnalysisResult.user_id == user_id)
         fallback_subq = (
             select(func.max(AnalysisResult.id))
-            .where(AnalysisResult.video_id.in_(missing_vids))
+            .where(*fallback_filters)
             .group_by(AnalysisResult.video_id)
         )
         for ar in (
@@ -399,6 +491,51 @@ def get_analysis_history(db: Session) -> list[dict]:
     return history
 
 
+def delete_video_for_user(db: Session, video_id: str, user_id: int) -> bool:
+    """Remove ``user_id``'s ownership & analyses for ``video_id``; delete video only if unowned."""
+    video = db.execute(select(Video).where(Video.video_id == video_id)).scalar_one_or_none()
+    if not video and video_id.isdigit():
+        video = db.get(Video, int(video_id))
+    if not video:
+        return False
+
+    link = db.execute(
+        select(UserVideo).where(
+            UserVideo.user_id == user_id,
+            UserVideo.video_id == video.id,
+        )
+    ).scalar_one_or_none()
+    if link is None:
+        return False
+
+    other_owner = db.execute(
+        select(UserVideo.id).where(
+            UserVideo.video_id == video.id,
+            UserVideo.user_id != user_id,
+        )
+    ).scalar_one_or_none()
+
+    if other_owner is None:
+        return delete_video_by_video_id(db, video.video_id)
+
+    user_analysis_ids = list(
+        db.execute(
+            select(AnalysisResult.id).where(
+                AnalysisResult.video_id == video.id,
+                AnalysisResult.user_id == user_id,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if user_analysis_ids:
+        db.execute(delete(ModuleARun).where(ModuleARun.analysis_id.in_(user_analysis_ids)))
+        db.execute(delete(AnalysisResult).where(AnalysisResult.id.in_(user_analysis_ids)))
+    db.execute(delete(UserVideo).where(UserVideo.id == link.id))
+    db.commit()
+    return True
+
+
 def delete_video_by_video_id(db: Session, video_id: str) -> bool:
     """Delete a video and all associated comments, analyses, results, and Module A data from SQLite."""
     video = db.execute(select(Video).where(Video.video_id == video_id)).scalar_one_or_none()
@@ -424,6 +561,7 @@ def delete_video_by_video_id(db: Session, video_id: str) -> bool:
 
         comment_ids_subq = select(Comment.id).where(Comment.video_id == video.id)
 
+        db.execute(delete(UserVideo).where(UserVideo.video_id == video.id))
         db.execute(
             delete(VideoTranscriptPreference).where(VideoTranscriptPreference.video_id == video.id)
         )

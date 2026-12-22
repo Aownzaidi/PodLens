@@ -96,6 +96,8 @@ class AnalysisPipeline:
 
             video = repository.get_or_create_video(db, collection.metadata, url)
             analysis.video_id = video.id
+            if analysis.user_id is not None:
+                repository.link_user_video(db, analysis.user_id, video.id)
             db.commit()
 
             repository.update_analysis_status(

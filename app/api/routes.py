@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from sqlalchemy.orm import Session
 
+from app.api.auth import require_approved_user
 from app.api.schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
@@ -148,9 +149,26 @@ def _validate_podcast_video(settings, video_id: str) -> None:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+def _require_analysis_access(db: Session, user, analysis_id: int):
+    analysis = repository.get_analysis_result(db, analysis_id)
+    if analysis is None:
+        raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
+    uid = repository.effective_user_id(user)
+    if uid is not None:
+        if analysis.user_id is not None:
+            if int(analysis.user_id) != uid:
+                raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
+        elif not repository.user_owns_video(db, uid, analysis.video_id):
+            raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
+    return analysis
+
+
 @router.post("/analyze", response_model=AnalyzeResponse, status_code=202)
 def start_analysis(
-    payload: AnalyzeRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)
+    payload: AnalyzeRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     try:
         video_id = extract_video_id(payload.url)
@@ -186,29 +204,32 @@ def start_analysis(
     # the analysis to immediately; youtube_service.collect() will refresh it.
     from app.models.database_models import AnalysisResult, AnalysisStatus, Video
 
+    uid = repository.effective_user_id(user)
     existing_video = db.query(Video).filter(Video.video_id == video_id).one_or_none()
     if existing_video is None:
         existing_video = Video(video_id=video_id, url=payload.url)
         db.add(existing_video)
         db.flush()
     else:
-        # Prevent duplicate concurrent analysis for the same video if one is active
-        active_analysis = (
-            db.query(AnalysisResult)
-            .filter(
-                AnalysisResult.video_id == existing_video.id,
-                AnalysisResult.status.in_([
-                    AnalysisStatus.PENDING,
-                    AnalysisStatus.COLLECTING,
-                    AnalysisStatus.PREPROCESSING,
-                    AnalysisStatus.SPAM_DETECTION,
-                    AnalysisStatus.SENTIMENT_ANALYSIS,
-                    AnalysisStatus.GENERATING_INSIGHTS,
-                ]),
-            )
-            .first()
-        )
+        # Prevent duplicate concurrent analysis for the same user & video if one is active
+        active_filters = [
+            AnalysisResult.video_id == existing_video.id,
+            AnalysisResult.status.in_([
+                AnalysisStatus.PENDING,
+                AnalysisStatus.COLLECTING,
+                AnalysisStatus.PREPROCESSING,
+                AnalysisStatus.SPAM_DETECTION,
+                AnalysisStatus.SENTIMENT_ANALYSIS,
+                AnalysisStatus.GENERATING_INSIGHTS,
+            ]),
+        ]
+        if uid is not None:
+            active_filters.append(AnalysisResult.user_id == uid)
+        active_analysis = db.query(AnalysisResult).filter(*active_filters).first()
         if active_analysis:
+            if uid is not None:
+                repository.link_user_video(db, uid, existing_video.id)
+                db.commit()
             return AnalyzeResponse(
                 analysis_id=active_analysis.id,
                 video_id=video_id,
@@ -216,7 +237,7 @@ def start_analysis(
                 message="Analysis already in progress. Poll /api/analysis/{id}/status for progress.",
             )
 
-    analysis = repository.create_analysis_result(db, existing_video)
+    analysis = repository.create_analysis_result(db, existing_video, user_id=uid)
     db.commit()
 
     background_tasks.add_task(_run_pipeline_background, analysis.id, payload.url)
@@ -230,10 +251,12 @@ def start_analysis(
 
 
 @router.get("/analysis/{analysis_id}/status", response_model=StatusResponse)
-def get_status(analysis_id: int, db: Session = Depends(get_db)):
-    analysis = repository.get_analysis_result(db, analysis_id)
-    if analysis is None:
-        raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
+def get_status(
+    analysis_id: int,
+    db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
+):
+    analysis = _require_analysis_access(db, user, analysis_id)
 
     warnings = json.loads(analysis.warnings) if analysis.warnings else []
     return StatusResponse(
@@ -291,7 +314,12 @@ def _insights_out(view: report_service.AnalysisView) -> InsightsOut:
 
 
 @router.get("/analysis/{analysis_id}/dashboard", response_model=DashboardResponse)
-def get_dashboard(analysis_id: int, db: Session = Depends(get_db)):
+def get_dashboard(
+    analysis_id: int,
+    db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
+):
+    _require_analysis_access(db, user, analysis_id)
     try:
         view = report_service.load_analysis_view(db, analysis_id)
     except AnalysisNotFoundError as exc:
@@ -324,12 +352,14 @@ def get_dashboard(analysis_id: int, db: Session = Depends(get_db)):
 def get_comments(
     analysis_id: int,
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
     spam: str | None = Query(default=None, pattern="^(spam|not_spam)$"),
     sentiment: str | None = Query(default=None, pattern="^(positive|negative|neutral)$"),
     search: str | None = Query(default=None, max_length=256),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
 ):
+    _require_analysis_access(db, user, analysis_id)
     try:
         view = report_service.load_analysis_view(db, analysis_id)
     except AnalysisNotFoundError as exc:
@@ -347,7 +377,12 @@ def get_comments(
 
 
 @router.get("/analysis/{analysis_id}/report", response_model=ReportResponse)
-def get_report(analysis_id: int, db: Session = Depends(get_db)):
+def get_report(
+    analysis_id: int,
+    db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
+):
+    _require_analysis_access(db, user, analysis_id)
     try:
         view = report_service.load_analysis_view(db, analysis_id)
     except AnalysisNotFoundError as exc:
@@ -380,15 +415,27 @@ def get_report(analysis_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/history", response_model=list[HistoryItem])
-def get_history(db: Session = Depends(get_db)):
-    """Return all analyzed videos with their latest analysis status and comment count."""
-    return repository.get_analysis_history(db)
+def get_history(
+    db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
+):
+    """Return analyzed videos owned by the signed-in user."""
+    uid = repository.effective_user_id(user)
+    return repository.get_analysis_history(db, user_id=uid)
 
 
 @router.delete("/history/{video_id}", response_model=DeleteResponse)
-def delete_video_history(video_id: str, db: Session = Depends(get_db)):
-    """Delete a video and all associated comments, analyses, and results from SQLite."""
-    deleted = repository.delete_video_by_video_id(db, video_id)
+def delete_video_history(
+    video_id: str,
+    db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
+):
+    """Delete the signed-in user's ownership/analysis for ``video_id`` (and video data if unowned)."""
+    uid = repository.effective_user_id(user)
+    if uid is not None:
+        deleted = repository.delete_video_for_user(db, video_id, uid)
+    else:
+        deleted = repository.delete_video_by_video_id(db, video_id)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Video '{video_id}' not found.")
     return DeleteResponse(success=True, message=f"Video '{video_id}' and all its data deleted successfully.")
@@ -557,10 +604,20 @@ def _transcript_detail_out(
     )
 
 
+def _require_video_access(db: Session, user, video_id: str) -> None:
+    if not repository.check_video_ownership_for_user(db, user, video_id):
+        raise HTTPException(status_code=404, detail=f"Video '{video_id}' was not found.")
+
+
 @router.get("/videos/{video_id}/transcript/status", response_model=TranscriptAvailabilityResponse)
-def get_transcript_status(video_id: str, db: Session = Depends(get_db)):
+def get_transcript_status(
+    video_id: str,
+    db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
+):
     """Check transcript availability, active selection state, and available upload options."""
     _validate_youtube_video_id_param(video_id)
+    _require_video_access(db, user, video_id)
     settings = get_settings()
     caption_svc = _build_caption_service()
     whisper_svc = _build_whisper_service()
@@ -739,9 +796,14 @@ async def upload_audio_for_whisper(
 
 
 @router.get("/videos/{video_id}/transcripts", response_model=TranscriptVersionsResponse)
-def list_video_transcript_versions(video_id: str, db: Session = Depends(get_db)):
+def list_video_transcript_versions(
+    video_id: str,
+    db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
+):
     """List all transcript versions and current Option C selection preference for a video."""
     _validate_youtube_video_id_param(video_id)
+    _require_video_access(db, user, video_id)
     video = repository.get_video_by_video_id(db, video_id)
     if video is None:
         raise HTTPException(status_code=404, detail=f"Video '{video_id}' was not found.")
@@ -763,9 +825,14 @@ def list_video_transcript_versions(video_id: str, db: Session = Depends(get_db))
 
 
 @router.get("/videos/{video_id}/transcript", response_model=TranscriptDetailOut)
-def get_selected_video_transcript(video_id: str, db: Session = Depends(get_db)):
+def get_selected_video_transcript(
+    video_id: str,
+    db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
+):
     """Retrieve the currently resolved transcript details and ordered segments."""
     _validate_youtube_video_id_param(video_id)
+    _require_video_access(db, user, video_id)
     video = repository.get_video_by_video_id(db, video_id)
     if video is None:
         raise HTTPException(status_code=404, detail=f"Video '{video_id}' was not found.")
@@ -790,9 +857,11 @@ def select_video_transcript_version(
     video_id: str,
     payload: TranscriptSelectRequest,
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     """Switch Option C transcript selection between automatic (latest) and manual (pinned version)."""
     _validate_youtube_video_id_param(video_id)
+    _require_video_access(db, user, video_id)
     video = repository.get_video_by_video_id(db, video_id)
     if video is None:
         raise HTTPException(status_code=404, detail=f"Video '{video_id}' was not found.")

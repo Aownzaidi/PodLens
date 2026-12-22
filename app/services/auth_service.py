@@ -11,6 +11,7 @@ as the rest of app/services does.
 from __future__ import annotations
 
 import logging
+import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -70,15 +71,29 @@ class PasswordTooLongError(ValueError):
     """Raised when a chosen password exceeds what bcrypt can hash."""
 
 
+class PasswordWeakError(ValueError):
+    """Raised when a chosen password lacks an uppercase letter or special character."""
+
+
+_SPECIAL_CHAR_RE = re.compile(r"[!@#$%^&*(),.?\":{}|<>_\-+=\[\]\\/'`~;]")
+
+
 def validate_password(password: str, settings: Settings) -> None:
     """Raise if `password` may not be used as a new password."""
-    if len(password or "") < settings.auth_min_password_length:
+    pw = password or ""
+    if len(pw) < settings.auth_min_password_length:
         raise PasswordTooShortError(
-            f"Password must be at least {settings.auth_min_password_length} characters."
+            f"Password must be at least {settings.auth_min_password_length} characters "
+            "with at least one uppercase letter and one special character."
         )
-    if len((password or "").encode("utf-8")) > BCRYPT_MAX_PASSWORD_BYTES:
+    if len(pw.encode("utf-8")) > BCRYPT_MAX_PASSWORD_BYTES:
         raise PasswordTooLongError(
             f"Password must be at most {BCRYPT_MAX_PASSWORD_BYTES} bytes."
+        )
+    if not any("A" <= ch <= "Z" for ch in pw) or not _SPECIAL_CHAR_RE.search(pw):
+        raise PasswordWeakError(
+            f"Password must be at least {settings.auth_min_password_length} characters "
+            "with at least one uppercase letter and one special character."
         )
 
 

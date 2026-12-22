@@ -31,7 +31,7 @@ from app.services import auth_service
 pytestmark = pytest.mark.real_auth
 
 
-GOOD_PASSWORD = "correct horse battery"
+GOOD_PASSWORD = "Correct-Horse-Battery!"
 OTHER_PASSWORD = "incorrect horse battery"
 
 
@@ -118,6 +118,7 @@ def test_signup_creates_an_approved_account_and_signs_it_in(client, db):
         "name": "Test Person",
         "is_approved": True,
         "is_admin": False,
+        "role": "user",
     }
     # Signed in and approved immediately: /auth/me and /api/* work right away.
     assert client.get("/auth/me").status_code == 200
@@ -176,7 +177,7 @@ def test_signup_rejects_a_password_under_eight_characters(client, password):
 
 
 def test_signup_accepts_exactly_eight_characters(client):
-    assert signup(client, password="12345678").status_code == 201
+    assert signup(client, password="Abcd123!").status_code == 201
 
 
 def test_signup_rejects_a_malformed_email(client):
@@ -395,7 +396,7 @@ def test_session_middleware_is_configured_as_specified():
 
     assert options["session_cookie"] == "podlens_session"
     assert options["same_site"] == "lax"
-    assert options["max_age"] == 7 * 24 * 60 * 60
+    assert options["max_age"] == 15 * 24 * 60 * 60
     assert options["secret_key"], "the session cookie is signed with an empty key"
 
     # The Secure flag is wired directly to COOKIE_SECURE, asserted against the very
@@ -840,9 +841,9 @@ def test_users_is_standalone_and_changes_no_existing_table():
 
     assert users.foreign_keys == set(), "users must not reference any existing table"
 
-    # Discovery user preferences/bookmarks are deliberately linked to users;
-    # all existing analysis/transcript tables must remain un-owned.
-    allowed_user_linked = {"user_interests", "user_bookmarks"}
+    # Discovery preferences/bookmarks and per-user video/analysis ownership are linked to users;
+    # shared transcript/comment/alignment tables remain un-owned.
+    allowed_user_linked = {"user_interests", "user_bookmarks", "user_videos", "analysis_results"}
     for name, table in Base.metadata.tables.items():
         if name == "users" or name in allowed_user_linked:
             continue
@@ -956,3 +957,224 @@ def test_resolved_secret_key_is_stable_within_a_process():
     assert settings.secret_key_configured is False
     assert Settings(_env_file=None, secret_key="xyz").resolved_secret_key() == "xyz"
     assert Settings(_env_file=None, secret_key="xyz").secret_key_configured is True
+
+
+# ---------------------------------------------------------------------------
+# Role-Based Access Control & Per-User Video Isolation
+# ---------------------------------------------------------------------------
+
+
+def test_guest_can_access_discovery_but_blocked_from_all_core_api_endpoints(make_client):
+    with make_client() as anon:
+        # Discovery public endpoints work without sign-in
+        assert anon.get("/discovery/topics").status_code == 200
+        # Personal Discovery endpoints require sign-in
+        assert anon.get("/discovery/interests").status_code == 401
+        assert anon.get("/discovery/bookmarks").status_code == 401
+        # All core analysis, history, transcript, alignment, and admin endpoints require sign-in
+        assert anon.get("/api/history").status_code == 401
+        assert anon.post("/api/analyze", json={"url": "https://youtu.be/dQw4w9WgXcQ"}).status_code == 401
+        assert anon.get("/api/analysis/1/dashboard").status_code == 401
+        assert anon.get("/api/videos/dQw4w9WgXcQ/transcript/status").status_code == 401
+        assert anon.get("/api/videos/dQw4w9WgXcQ/comment-alignment").status_code == 401
+        assert anon.get("/api/videos/dQw4w9WgXcQ/sentiment-timeline").status_code == 401
+        assert anon.get("/api/admin/users").status_code == 401
+
+
+def test_role_based_access_admin_vs_regular_user(make_client, db):
+    settings = Settings(_env_file=None, admin_emails="admin@example.com")
+    with make_client(settings) as admin_client:
+        r_admin = admin_client.post(
+            "/auth/signup",
+            json={"name": "Admin", "email": "admin@example.com", "password": GOOD_PASSWORD},
+        )
+        assert r_admin.status_code == 201
+        assert r_admin.json()["role"] == "admin"
+
+        with make_client(settings) as user_client:
+            r_user = user_client.post(
+                "/auth/signup",
+                json={"name": "Member", "email": "member@example.com", "password": GOOD_PASSWORD},
+            )
+            assert r_user.status_code == 201
+            assert r_user.json()["role"] == "user"
+
+            # Regular member is blocked from admin endpoints (403)
+            r_forbidden = user_client.get("/api/admin/users")
+            assert r_forbidden.status_code == 403
+            assert code_of(r_forbidden) == "admin_required"
+            assert user_client.get("/api/admin/overview").status_code == 403
+
+        # Admin can list users, inspect overview, and update another user's role
+        overview = admin_client.get("/api/admin/overview")
+        assert overview.status_code == 200
+        assert overview.json()["total_users"] == 2
+        assert overview.json()["admin_count"] == 1
+
+        users = admin_client.get("/api/admin/users").json()
+        member_row = next(u for u in users if u["email"] == "member@example.com")
+        admin_row = next(u for u in users if u["email"] == "admin@example.com")
+
+        promoted = admin_client.patch(
+            f"/api/admin/users/{member_row['id']}/role",
+            json={"role": "admin"},
+        )
+        assert promoted.status_code == 200
+        assert promoted.json()["is_admin"] is True
+        assert promoted.json()["role"] == "admin"
+
+        # Admin cannot revoke their own admin role
+        self_demote = admin_client.patch(
+            f"/api/admin/users/{admin_row['id']}/role",
+            json={"role": "user"},
+        )
+        assert self_demote.status_code == 400
+
+
+def test_analyzed_videos_are_isolated_per_user_and_shared_delete_preserves_other_owner(
+    make_client, db
+):
+    from app.database import repository
+    from app.models.database_models import AnalysisStatus, Video
+
+    with make_client() as client_a:
+        assert (
+            client_a.post(
+                "/auth/signup",
+                json={"name": "Alice", "email": "alice@example.com", "password": GOOD_PASSWORD},
+            ).status_code
+            == 201
+        )
+        alice = auth_service.get_user_by_email(db, "alice@example.com")
+
+        with make_client() as client_b:
+            assert (
+                client_b.post(
+                    "/auth/signup",
+                    json={"name": "Bob", "email": "bob@example.com", "password": GOOD_PASSWORD},
+                ).status_code
+                == 201
+            )
+            bob = auth_service.get_user_by_email(db, "bob@example.com")
+
+            # Seed a video analyzed by Alice ONLY
+            vid = Video(
+                video_id="isoVid00001",
+                url="https://www.youtube.com/watch?v=isoVid00001",
+                title="Alice Private Podcast",
+            )
+            db.add(vid)
+            db.flush()
+            ar_alice = repository.create_analysis_result(db, vid, user_id=alice.id)
+            ar_alice.status = AnalysisStatus.COMPLETED
+            db.commit()
+
+            # Alice sees it; Bob does NOT see it anywhere
+            assert [h["video_id"] for h in client_a.get("/api/history").json()] == ["isoVid00001"]
+            assert client_b.get("/api/history").json() == []
+            assert client_a.get(f"/api/analysis/{ar_alice.id}/dashboard").status_code == 200
+            assert client_b.get(f"/api/analysis/{ar_alice.id}/dashboard").status_code == 404
+            assert client_b.get(f"/api/analysis/{ar_alice.id}/comments").status_code == 404
+            assert client_b.get(f"/api/analysis/{ar_alice.id}/report").status_code == 404
+            assert client_b.get("/api/videos/isoVid00001/transcript/status").status_code == 404
+            assert client_b.get("/api/videos/isoVid00001/comment-alignment").status_code == 404
+            assert client_b.get("/api/videos/isoVid00001/sentiment-timeline").status_code == 404
+            assert client_b.delete("/api/history/isoVid00001").status_code == 404
+
+            # Now Bob also analyzes the same YouTube video
+            ar_bob = repository.create_analysis_result(db, vid, user_id=bob.id)
+            ar_bob.status = AnalysisStatus.COMPLETED
+            db.commit()
+
+            assert [h["video_id"] for h in client_b.get("/api/history").json()] == ["isoVid00001"]
+
+            # Alice deletes it from her history -> Alice's copy is gone, Bob's remains intact!
+            assert client_a.delete("/api/history/isoVid00001").status_code == 200
+            assert client_a.get("/api/history").json() == []
+            assert [h["video_id"] for h in client_b.get("/api/history").json()] == ["isoVid00001"]
+            assert client_b.get(f"/api/analysis/{ar_bob.id}/dashboard").status_code == 200
+
+
+def test_session_defaults_to_15_days_and_validates_cross_domain_cookie_and_cors():
+    default_settings = Settings(_env_file=None)
+    assert default_settings.session_max_age_seconds == 15 * 24 * 60 * 60
+    assert default_settings.session_sliding_renewal_interval_seconds == 24 * 60 * 60
+    assert default_settings.cookie_same_site == "lax"
+
+    with pytest.raises(ValueError, match="cookie_secure=True"):
+        Settings(_env_file=None, cookie_same_site="none", cookie_secure=False)
+
+    prod_settings = Settings(
+        _env_file=None,
+        cookie_same_site="None",
+        cookie_secure=True,
+        cors_origins=" https://podlens.vercel.app/ , https://app.podlens.io ",
+    )
+    assert prod_settings.cookie_same_site == "none"
+    assert prod_settings.cors_origin_list() == [
+        "https://podlens.vercel.app",
+        "https://app.podlens.io",
+    ]
+
+
+def test_sliding_session_renewal_reissues_cookie_after_interval(make_client, monkeypatch):
+    import app.api.auth as auth_mod
+
+    now = {"t": 1_700_000_000}
+    monkeypatch.setattr(auth_mod.time, "time", lambda: now["t"])
+
+    settings = Settings(
+        _env_file=None,
+        session_max_age_seconds=15 * 24 * 60 * 60,
+        session_sliding_renewal_interval_seconds=3600,
+    )
+    with make_client(settings) as client:
+        r_signup = signup(client)
+        assert r_signup.status_code == 201
+        set_cookie_initial = r_signup.headers.get("set-cookie", "")
+        assert "podlens_session=" in set_cookie_initial
+        assert f"Max-Age={15 * 24 * 60 * 60}" in set_cookie_initial
+
+        # Within renewal interval: no redundant Set-Cookie
+        now["t"] += 600
+        r_soon = client.get("/auth/me")
+        assert r_soon.status_code == 200
+        assert "podlens_session=" not in r_soon.headers.get("set-cookie", "")
+
+        # Past renewal interval: cookie is re-issued with fresh 15-day Max-Age
+        now["t"] += 3600
+        r_renewed = client.get("/auth/me")
+        assert r_renewed.status_code == 200
+        set_cookie_renewed = r_renewed.headers.get("set-cookie", "")
+        assert "podlens_session=" in set_cookie_renewed
+        assert f"Max-Age={15 * 24 * 60 * 60}" in set_cookie_renewed
+
+
+def test_signup_enforces_uppercase_special_char_and_duplicate_email_message(client):
+    # Missing uppercase
+    r1 = signup(client, email="pw1@example.com", password="lowercase123!")
+    assert r1.status_code == 400
+    assert code_of(r1) == "weak_password"
+
+    # Missing special character
+    r2 = signup(client, email="pw2@example.com", password="Uppercase123")
+    assert r2.status_code == 400
+    assert code_of(r2) == "weak_password"
+
+    # Too short
+    r3 = signup(client, email="pw3@example.com", password="Ab1!")
+    assert r3.status_code == 400
+    assert code_of(r3) == "weak_password"
+
+    # Valid signup succeeds
+    r_ok = signup(client, email="dup@example.com", password=GOOD_PASSWORD)
+    assert r_ok.status_code == 201
+
+    # Duplicate email (even with whitespace/uppercase) returns 409 with clear message
+    r_dup = signup(client, email="  DUP@Example.COM ", password=GOOD_PASSWORD)
+    assert r_dup.status_code == 409
+    assert code_of(r_dup) == "email_taken"
+    assert (
+        r_dup.json()["detail"]["message"]
+        == "An account with this email already exists. Please sign in instead."
+    )
