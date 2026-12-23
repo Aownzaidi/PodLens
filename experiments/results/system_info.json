@@ -1,0 +1,27 @@
+{
+  "os": "Windows-11-10.0.26300-SP0",
+  "machine": "AMD64",
+  "processor": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel",
+  "cpu_count_logical": 12,
+  "python_version": "3.14.7",
+  "cuda_available": false,
+  "torch_device": "CPU only",
+  "packages": {
+    "fastapi": "0.149.0",
+    "uvicorn": "0.54.0",
+    "sqlalchemy": "2.1.5",
+    "psycopg": "3.3.10",
+    "alembic": "1.20.1",
+    "torch": "2.14.1+cpu",
+    "transformers": "5.20.2",
+    "sentence_transformers": "6.3.0",
+    "sklearn": "1.9.1",
+    "numpy": "2.5.4",
+    "pandas": "3.0.6",
+    "matplotlib": "NOT_INSTALLED"
+  },
+  "windows_hardware": {
+    "cpu_name": "Intel(R) Core(TM) i7-10850H CPU @ 2.70GHz",
+    "ram_gb": 15.61
+  }
+}
