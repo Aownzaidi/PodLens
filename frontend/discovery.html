@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>PodLens — Podcast Discovery &amp; AI Video Summary</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=32" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=33" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,136 +12,206 @@
   href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=32" />
-<link rel="stylesheet" href="css/discovery.css?v=32" />
-<script src="js/theme.js?v=32"></script>
+<link rel="stylesheet" href="css/styles.css?v=33" />
+<link rel="stylesheet" href="css/discovery.css?v=33" />
+<script src="js/theme.js?v=33"></script>
 </head>
 <body class="discovery-body">
 
-<header class="discovery-header">
-  <div class="discovery-header-inner">
-    <!-- The way back to the workspace list, matching the one on the episode
-         bar. A plain link, so the browser's own history keeps working exactly
-         as it did. It shares .episode-back-label with the workspace button so
-         both are clipped to the arrow alone at the same width. -->
-    <a href="/" class="discovery-back" id="discovery-back-link">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <line x1="19" y1="12" x2="5" y2="12"></line>
-        <polyline points="11 18 5 12 11 6"></polyline>
-      </svg>
-      <span class="sr-only">Back to</span>
-      <span class="episode-back-label">My videos</span>
-    </a>
-
-    <a href="/discovery.html" class="discovery-brand" id="discovery-brand-link" title="PodLens Discovery">
-      <!-- The shared brand mark, same file as the workspace header and the
-           sign-in page: Discover used to draw its own microphone glyph, so the
-           three pages did not look like the same product. Decorative beside the
-           "PodLens" wordmark next to it. -->
-      <img src="logo.webp?v=32" alt="" class="brand-logo" width="28" height="28" />
-      <div class="brand-meta">
+<!-- The workspace header, unchanged: same bar, same brand, same nav pills,
+     same yellow Analyze and the same account menu. Discover is the active
+     pill. Nothing here is Discover's own any more -- the old Back button, the
+     "Analyzer workspace" link and the second row are gone, and the search
+     moved into the hero where it belongs. -->
+<header class="site-header">
+  <div class="container header-inner">
+    <a href="/" class="brand-wrapper" id="discovery-brand-link" title="Back to My videos">
+      <img src="logo.webp?v=33" alt="" class="brand-logo" width="28" height="28" />
+      <span class="brand-meta">
         <span class="brand-name">PodLens</span>
-        <span class="brand-tagline">Podcast discovery</span>
-      </div>
+      </span>
     </a>
 
-    <form id="discovery-search-form" class="discovery-search-form" role="search" autocomplete="off">
-      <label class="sr-only" for="discovery-search-input">Search YouTube podcasts</label>
-      <div class="discovery-search-box">
-        <svg class="discovery-search-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="11" cy="11" r="7"></circle>
-          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-        </svg>
-        <input
-          id="discovery-search-input"
-          class="discovery-search-input"
-          type="search"
-          name="q"
-          placeholder="Search podcasts…"
-          minlength="2"
-          maxlength="120"
-        />
-        <button type="button" id="discovery-search-clear" class="discovery-clear-btn" hidden aria-label="Clear search">
-          Clear
-        </button>
+    <nav class="workspace-nav-bar" aria-label="Main">
+      <div class="nav-tabs">
+        <a href="/" class="nav-tab-btn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><polygon points="11 9.5 15 12 11 14.5"></polygon></svg>
+          My videos
+        </a>
+        <a href="/discovery.html" class="nav-tab-btn active" aria-current="page">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          Discover
+        </a>
       </div>
-      <button type="submit" id="discovery-search-submit" class="discovery-btn-primary">
-        Search
-      </button>
-    </form>
+    </nav>
 
-    <div class="discovery-header-actions">
-      <a href="/" id="discovery-analyzer-link" class="discovery-nav-link" hidden>
-        Analyzer workspace
+    <div class="header-right">
+      <!-- Same id as the old "Analyzer workspace" link, so js/discovery.js
+           still shows it only to an approved account and no other rule
+           changes. It is the workspace's own Analyze button now. -->
+      <a href="/" id="discovery-analyzer-link" class="btn-analyze-header" hidden>
+        <span class="btn-label">Analyze</span>
+        <span class="btn-plus" aria-hidden="true">+</span>
+        <span class="sr-only">a new episode</span>
       </a>
-      <button type="button" id="discovery-bookmarks-toggle" class="discovery-btn-secondary" hidden>
-        Saved (<span id="discovery-bookmarks-count">0</span>)
-      </button>
-      <button type="button" id="theme-toggle" class="theme-toggle discovery-theme-btn"></button>
-      <div id="discovery-auth-slot" class="discovery-auth-slot">
-        <span class="discovery-mode-pill" id="discovery-mode-pill">Guest session</span>
-        <a href="/login.html" class="discovery-btn-secondary" id="discovery-signin-link">Sign in</a>
+
+      <div class="account">
+        <button
+          type="button"
+          id="account-menu-btn"
+          class="account-trigger"
+          aria-expanded="false"
+          aria-controls="account-menu"
+          aria-haspopup="true"
+        >
+          <span id="account-avatar" class="account-avatar" aria-hidden="true"></span>
+          <svg class="account-caret" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          <span class="sr-only">Account</span>
+        </button>
+
+        <div id="account-menu" class="account-menu" hidden>
+          <!-- js/discovery.js fills this from the bootstrap it already
+               fetches: who is signed in, and Sign out or Sign in. No extra
+               request is made for it. -->
+          <div class="account-menu-head">
+            <div id="discovery-auth-slot" class="auth-header-slot"></div>
+          </div>
+          <button type="button" id="theme-toggle" class="account-menu-item theme-toggle"></button>
+          <div id="discovery-account-actions"></div>
+        </div>
       </div>
     </div>
   </div>
 </header>
 
 <main class="discovery-main">
-  <!-- Interest customization bar -->
-  <section class="discovery-interests-section" aria-label="Podcast interests">
-    <div class="discovery-interests-top">
-      <div class="discovery-interests-heading">
-        <h1 class="discovery-page-title" id="discovery-heading">Discover podcasts</h1>
-        <p class="discovery-storage-hint" id="discovery-storage-hint">
-          Select topics to personalize recommendations. Guest selections stay in this browser session.
-        </p>
+
+  <!-- The same hero as My videos: the gradient runs up behind the floating
+       header, the wave crosses its foot and the white sheet slides over it.
+       The look is css/styles.css's .home-hero / .home-wave / .home-sheet and
+       the wave is built by js/hero.js, both shared with that page. -->
+  <section class="home-hero disc-hero" id="discovery-hero">
+    <div class="home-copy disc-copy">
+      <h1 id="discovery-heading">Find your next <span class="home-mark">podcast</span></h1>
+      <p>Pick the topics you like, choose an episode, and see what its listeners think.</p>
+
+      <form id="discovery-search-form" class="discovery-search-form" role="search" autocomplete="off">
+        <label class="sr-only" for="discovery-search-input">Search YouTube podcasts</label>
+        <div class="discovery-search-box">
+          <input
+            id="discovery-search-input"
+            class="discovery-search-input"
+            type="search"
+            name="q"
+            placeholder="Search podcasts…"
+            minlength="2"
+            maxlength="120"
+          />
+          <button type="button" id="discovery-search-clear" class="discovery-clear-btn" hidden aria-label="Clear search">
+            Clear
+          </button>
+        </div>
+        <button type="submit" id="discovery-search-submit" class="discovery-btn-primary">
+          Search
+        </button>
+      </form>
+
+      <!-- The chips keep their own container, their role and their
+           aria-pressed state; Reset simply sits at the end of the same row. -->
+      <div class="disc-topics">
+        <div class="disc-topics-chips" id="discovery-interest-chips" role="group" aria-label="Interest topics"></div>
+        <button type="button" id="discovery-reset-interests" class="disc-reset" hidden>
+          Reset
+        </button>
       </div>
-      <button type="button" id="discovery-reset-interests" class="discovery-link-btn" hidden>
-        Reset interests
-      </button>
-    </div>
-    <div class="discovery-chips-row" id="discovery-interest-chips" role="group" aria-label="Interest topics"></div>
-  </section>
 
-  <!-- Quota / Cache / Mode notice banner -->
-  <div id="discovery-notice-banner" class="discovery-notice" role="status" hidden></div>
-
-  <!-- Error alert -->
-  <div id="discovery-error-banner" class="discovery-error" role="alert" hidden></div>
-
-  <!-- Signed-in Saved Bookmarks Drawer -->
-  <section id="discovery-bookmarks-panel" class="discovery-bookmarks-panel" hidden aria-label="Saved podcast episodes">
-    <div class="discovery-section-header">
-      <h2 class="discovery-section-title">Saved episodes</h2>
-      <button type="button" id="discovery-bookmarks-close" class="discovery-link-btn">Close</button>
-    </div>
-    <div id="discovery-bookmarks-list" class="discovery-grid"></div>
-    <p id="discovery-bookmarks-empty" class="discovery-empty-copy" hidden>
-      No saved episodes yet. Click Save on any episode card or player to keep it here.
-    </p>
-  </section>
-
-  <!-- BROWSE / SEARCH RESULTS GRID VIEW -->
-  <section id="discovery-browse-view" aria-live="polite">
-    <div class="discovery-section-header">
-      <h2 class="discovery-section-title" id="discovery-feed-title">Recommended for you</h2>
-      <span class="discovery-result-meta" id="discovery-result-meta"></span>
-    </div>
-
-    <div id="discovery-loading-grid" class="discovery-loading-box" hidden>
-      <div class="cyber-spinner" aria-hidden="true"></div>
-      <span>Loading YouTube podcast episodes…</span>
-    </div>
-
-    <div id="discovery-video-grid" class="discovery-grid"></div>
-
-    <div id="discovery-empty-state" class="discovery-empty-box" hidden>
-      <p class="discovery-empty-title" id="discovery-empty-title">No episodes found</p>
-      <p class="discovery-empty-copy" id="discovery-empty-copy">
-        Try another keyword or clear your search filter to return to your personalized feed.
+      <p class="disc-hint" id="discovery-storage-hint">
+        Guest — topics are kept for this browser session.
       </p>
     </div>
+
+    <div class="home-wave" id="discovery-wave" aria-hidden="true"></div>
   </section>
+
+  <section class="home-sheet disc-sheet">
+    <div class="home-in">
+
+      <div class="disc-top">
+        <div class="disc-top-head">
+          <h2 class="discovery-section-title" id="discovery-feed-title">Picked for you</h2>
+          <p class="discovery-result-meta" id="discovery-result-meta"></p>
+        </div>
+
+        <!-- Two tabs instead of the old Saved button. The Saved tab keeps that
+             button's id and its count, so the logic behind it is unchanged. -->
+        <div class="disc-tabs" role="tablist" aria-label="Episode lists">
+          <button
+            type="button"
+            role="tab"
+            id="discovery-tab-foryou"
+            aria-selected="true"
+            aria-controls="discovery-browse-view"
+          >
+            For you
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="discovery-bookmarks-toggle"
+            aria-selected="false"
+            aria-controls="discovery-bookmarks-panel"
+            hidden
+          >
+            Saved <span id="discovery-bookmarks-count">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Warnings the reader needs: a search that failed, results that are
+           not fresh. The feed's own cache chatter is no longer shown. -->
+      <div id="discovery-notice-banner" class="discovery-notice" role="status" hidden></div>
+
+      <div id="discovery-error-banner" class="discovery-error" role="alert" hidden>
+        <p class="discovery-state-copy" id="discovery-error-text"></p>
+        <button type="button" id="discovery-error-retry" class="discovery-btn-primary">
+          Try again
+        </button>
+      </div>
+
+      <!-- SAVED TAB -->
+      <section id="discovery-bookmarks-panel" class="disc-panel" hidden aria-labelledby="discovery-bookmarks-toggle" role="tabpanel">
+        <div id="discovery-bookmarks-list" class="disc-eps"></div>
+        <div id="discovery-bookmarks-empty" class="disc-state" hidden>
+          <p class="discovery-state-title">Nothing saved yet</p>
+          <p class="discovery-state-copy">
+            Use the bookmark on any episode and it will wait for you here.
+          </p>
+          <button type="button" id="discovery-bookmarks-browse" class="discovery-btn-primary">
+            Browse episodes
+          </button>
+        </div>
+      </section>
+
+      <!-- FOR YOU TAB: feed and search results -->
+      <section id="discovery-browse-view" role="tabpanel" aria-labelledby="discovery-tab-foryou" aria-live="polite">
+        <div id="discovery-loading-grid" class="disc-state" hidden>
+          <div class="cyber-spinner" aria-hidden="true"></div>
+          <p class="discovery-state-title">Finding episodes…</p>
+          <p class="discovery-state-copy">Reading YouTube for podcasts in your topics.</p>
+        </div>
+
+        <div id="discovery-video-grid" class="disc-eps"></div>
+
+        <div id="discovery-empty-state" class="disc-state" hidden>
+          <p class="discovery-state-title" id="discovery-empty-title">No episodes found</p>
+          <p class="discovery-state-copy" id="discovery-empty-copy">
+            Try another keyword, or clear the search to go back to your topics.
+          </p>
+          <button type="button" id="discovery-empty-action" class="discovery-btn-primary">
+            Clear search
+          </button>
+        </div>
+      </section>
 
   <!-- INTERACTIVE VIDEO PLAYER + TIMESTAMPS + WHOLE-VIDEO SUMMARY VIEW -->
   <section id="discovery-player-view" class="discovery-player-view" hidden>
@@ -265,8 +335,13 @@
       </aside>
     </div>
   </section>
+
+    </div>
+  </section>
 </main>
 
-<script defer src="js/discovery.js?v=32"></script>
+<!-- The hero's wave and its off-screen pause, shared with My videos. -->
+<script defer src="js/hero.js?v=33"></script>
+<script defer src="js/discovery.js?v=33"></script>
 </body>
 </html>

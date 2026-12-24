@@ -136,37 +136,61 @@ const PodLensDiscovery = (() => {
 
   function showError(msg) {
     const box = document.getElementById("discovery-error-banner");
+    const text = document.getElementById("discovery-error-text");
     if (!box) return;
     if (!msg) {
       box.hidden = true;
-      box.textContent = "";
+      if (text) text.textContent = "";
       return;
     }
-    box.textContent = msg;
+    // The server's own sentence, unchanged, through textContent.
+    if (text) text.textContent = msg;
     box.hidden = false;
   }
 
   // --- Header & Interest UI ------------------------------------------------
 
+  /**
+   * Fill the account menu in the shared header.
+   *
+   * Everything here comes from the bootstrap this page already fetches for its
+   * topics, so the menu costs no extra request. Signed out, it still offers
+   * exactly the Sign in link it offered before.
+   */
   function renderAuthHeader() {
     const slot = document.getElementById("discovery-auth-slot");
+    const actions = document.getElementById("discovery-account-actions");
+    const avatar = document.getElementById("account-avatar");
     const analyzerLink = document.getElementById("discovery-analyzer-link");
     const bookmarksBtn = document.getElementById("discovery-bookmarks-toggle");
     const storageHint = document.getElementById("discovery-storage-hint");
     if (!slot) return;
 
     while (slot.firstChild) slot.removeChild(slot.firstChild);
+    if (actions) {
+      while (actions.firstChild) actions.removeChild(actions.firstChild);
+    }
 
     if (userState.authenticated) {
-      const pill = document.createElement("span");
-      pill.className = "discovery-mode-pill";
-      pill.textContent = userState.name || userState.email || "Signed in";
-      pill.title = userState.email || "";
-      slot.appendChild(pill);
+      const who = userState.name || userState.email || "Signed in";
+
+      const name = document.createElement("span");
+      name.className = "auth-user-name";
+      name.textContent = who;
+      slot.appendChild(name);
+
+      if (userState.email) {
+        const mail = document.createElement("span");
+        mail.className = "auth-user-role";
+        mail.textContent = userState.email;
+        slot.appendChild(mail);
+      }
+
+      if (avatar) avatar.textContent = who.trim().charAt(0).toUpperCase() || "?";
 
       const signOutBtn = document.createElement("button");
       signOutBtn.type = "button";
-      signOutBtn.className = "discovery-btn-secondary";
+      signOutBtn.className = "account-menu-item";
       signOutBtn.textContent = "Sign out";
       signOutBtn.addEventListener("click", async () => {
         try {
@@ -176,34 +200,49 @@ const PodLensDiscovery = (() => {
         }
         window.location.reload();
       });
-      slot.appendChild(signOutBtn);
+      if (actions) actions.appendChild(signOutBtn);
 
       if (analyzerLink) analyzerLink.hidden = !userState.is_approved;
       if (bookmarksBtn) bookmarksBtn.hidden = false;
       if (storageHint) {
-        storageHint.textContent =
-          "Signed in: your topic interests and saved episodes stay stored on your account.";
+        storageHint.textContent = "Signed in — your topics and saved episodes are kept on your account.";
       }
     } else {
-      const pill = document.createElement("span");
-      pill.className = "discovery-mode-pill";
-      pill.textContent = "Guest session";
-      slot.appendChild(pill);
+      const name = document.createElement("span");
+      name.className = "auth-user-name";
+      name.textContent = "Guest session";
+      slot.appendChild(name);
+
+      if (avatar) avatar.textContent = "?";
 
       const signInLink = document.createElement("a");
       signInLink.href = "/login.html";
-      signInLink.className = "discovery-btn-secondary";
+      signInLink.className = "account-menu-item";
+      signInLink.id = "discovery-signin-link";
       signInLink.textContent = "Sign in";
-      slot.appendChild(signInLink);
+      if (actions) actions.appendChild(signInLink);
 
       if (analyzerLink) analyzerLink.hidden = true;
       if (bookmarksBtn) bookmarksBtn.hidden = true;
       if (storageHint) {
-        storageHint.textContent =
-          "Guest mode: topic interests are kept temporarily for this browser session. Sign in to save them.";
+        storageHint.textContent = "Guest — topics are kept for this browser session. Sign in to save them.";
       }
     }
   }
+
+  // One dot colour per topic, cycled by position. Decoration: the label beside
+  // the dot is what names the topic, and the selected state is a solid blue
+  // pill with a tick, so nothing here is carried by colour alone.
+  const TOPIC_DOTS = [
+    "#1557D6",
+    "#FFD45C",
+    "#1FB56B",
+    "#A9C8FF",
+    "#FF7547",
+    "#C3A6FF",
+    "#6F82A3",
+    "#8FE0B5",
+  ];
 
   function renderInterestChips() {
     const container = document.getElementById("discovery-interest-chips");
@@ -213,12 +252,13 @@ const PodLensDiscovery = (() => {
     while (container.firstChild) container.removeChild(container.firstChild);
     const selectedSet = new Set(activeInterests);
 
-    topics.forEach((topic) => {
+    topics.forEach((topic, index) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "discovery-chip" + (selectedSet.has(topic.id) ? " is-active" : "");
+      btn.className = "disc-topic" + (selectedSet.has(topic.id) ? " is-active" : "");
       btn.textContent = topic.label;
       btn.title = topic.description;
+      btn.style.setProperty("--c", TOPIC_DOTS[index % TOPIC_DOTS.length]);
       btn.setAttribute("aria-pressed", selectedSet.has(topic.id) ? "true" : "false");
       btn.addEventListener("click", () => toggleInterest(topic.id));
       container.appendChild(btn);
@@ -226,6 +266,45 @@ const PodLensDiscovery = (() => {
 
     if (resetBtn) resetBtn.hidden = activeInterests.length === 0;
   }
+
+  // --- The two lists -------------------------------------------------------
+
+  /**
+   * Switch between "For you" and "Saved".
+   *
+   * The Saved tab is the old Saved button, with its id and its count intact;
+   * only what the press does has changed, from toggling a drawer to selecting
+   * a tab. The player is a third state and is left alone here.
+   */
+  function setDiscoverTab(name) {
+    const forYouBtn = document.getElementById("discovery-tab-foryou");
+    const savedBtn = document.getElementById("discovery-bookmarks-toggle");
+    const browse = document.getElementById("discovery-browse-view");
+    const saved = document.getElementById("discovery-bookmarks-panel");
+    const player = document.getElementById("discovery-player-view");
+    const title = document.getElementById("discovery-feed-title");
+    const onSaved = name === "saved";
+
+    if (player && !player.hidden) return;
+
+    activeTab = onSaved ? "saved" : "foryou";
+    if (forYouBtn) forYouBtn.setAttribute("aria-selected", onSaved ? "false" : "true");
+    if (savedBtn) savedBtn.setAttribute("aria-selected", onSaved ? "true" : "false");
+    if (browse) browse.hidden = onSaved;
+    if (saved) saved.hidden = !onSaved;
+    if (title && onSaved) title.textContent = "Saved episodes";
+    if (title && !onSaved) title.textContent = currentFeedTitle;
+    const meta = document.getElementById("discovery-result-meta");
+    if (meta) {
+      meta.textContent = onSaved
+        ? `${bookmarks.length} ${bookmarks.length === 1 ? "episode" : "episodes"} you kept`
+        : currentFeedMeta;
+    }
+  }
+
+  let currentFeedTitle = "Picked for you";
+  let currentFeedMeta = "";
+  let activeTab = "foryou";
 
   async function persistInterests(nextTags) {
     activeInterests = nextTags.slice();
@@ -263,22 +342,63 @@ const PodLensDiscovery = (() => {
     return bookmarks.some((b) => b.video_id === videoId);
   }
 
-  function buildVideoCard(video) {
+  // A microphone, drawn here rather than loaded, for an episode whose
+  // thumbnail is missing or will not load. Decorative: the title underneath
+  // names the episode.
+  function buildMicFallback(index) {
+    const box = document.createElement("div");
+    box.className = "disc-pic-fallback";
+    box.style.setProperty("--c", TOPIC_DOTS[(index + 3) % TOPIC_DOTS.length]);
+    box.setAttribute("aria-hidden", "true");
+
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.8");
+    svg.setAttribute("stroke-linecap", "round");
+
+    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    rect.setAttribute("x", "9");
+    rect.setAttribute("y", "2");
+    rect.setAttribute("width", "6");
+    rect.setAttribute("height", "12");
+    rect.setAttribute("rx", "3");
+    svg.appendChild(rect);
+
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M5 11a7 7 0 0 0 14 0M12 18v4");
+    svg.appendChild(path);
+
+    box.appendChild(svg);
+    return box;
+  }
+
+  function buildVideoCard(video, index = 0) {
     const card = document.createElement("article");
-    card.className = "discovery-video-card";
+    card.className = "disc-ep";
 
     const thumbBtn = document.createElement("button");
     thumbBtn.type = "button";
-    thumbBtn.className = "discovery-thumb-btn";
+    thumbBtn.className = "disc-pic";
     thumbBtn.setAttribute("aria-label", `Play ${video.title}`);
     thumbBtn.addEventListener("click", () => openVideoPlayer(video.video_id));
 
-    const img = document.createElement("img");
-    img.className = "discovery-thumb-img";
-    img.src = video.thumbnail_url || "";
-    img.alt = video.title || "Podcast thumbnail";
-    img.loading = "lazy";
-    thumbBtn.appendChild(img);
+    if (video.thumbnail_url) {
+      const img = document.createElement("img");
+      img.className = "disc-pic-img";
+      img.src = video.thumbnail_url;
+      img.alt = "";
+      img.loading = "lazy";
+      // A thumbnail that 404s leaves an empty box otherwise; the coloured
+      // panel takes its place, exactly as a missing one does.
+      img.addEventListener("error", () => {
+        if (img.parentNode === thumbBtn) thumbBtn.replaceChild(buildMicFallback(index), img);
+      });
+      thumbBtn.appendChild(img);
+    } else {
+      thumbBtn.appendChild(buildMicFallback(index));
+    }
 
     const durLabel = formatDuration(video.duration_seconds);
     if (durLabel) {
@@ -289,8 +409,38 @@ const PodLensDiscovery = (() => {
     }
     card.appendChild(thumbBtn);
 
+    // Save, as a bookmark on the thumbnail. Same toggleBookmark, same
+    // signed-in-only rule as the text button it replaces; aria-pressed and the
+    // label say which state it is in, so the fill is not doing that alone.
+    if (userState.authenticated) {
+      const saved = isBookmarked(video.video_id);
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.className = "disc-save";
+      saveBtn.setAttribute("aria-pressed", saved ? "true" : "false");
+      saveBtn.setAttribute("aria-label", saved ? "Saved — remove from saved" : "Save episode");
+      saveBtn.title = saved ? "Saved" : "Save episode";
+
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("width", "20");
+      svg.setAttribute("height", "20");
+      svg.setAttribute("fill", saved ? "currentColor" : "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "2.2");
+      svg.setAttribute("stroke-linejoin", "round");
+      svg.setAttribute("aria-hidden", "true");
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      mark.setAttribute("d", "M6 3h12v18l-6-5-6 5z");
+      svg.appendChild(mark);
+      saveBtn.appendChild(svg);
+
+      saveBtn.addEventListener("click", () => toggleBookmark(video));
+      card.appendChild(saveBtn);
+    }
+
     const body = document.createElement("div");
-    body.className = "discovery-card-body";
+    body.className = "disc-txt";
 
     const badges = document.createElement("div");
     badges.className = "discovery-card-badges";
@@ -317,13 +467,13 @@ const PodLensDiscovery = (() => {
 
     const titleBtn = document.createElement("button");
     titleBtn.type = "button";
-    titleBtn.className = "discovery-video-title-btn";
+    titleBtn.className = "disc-ep-title";
     titleBtn.textContent = video.title;
     titleBtn.addEventListener("click", () => openVideoPlayer(video.video_id));
     body.appendChild(titleBtn);
 
     const meta = document.createElement("div");
-    meta.className = "discovery-card-meta";
+    meta.className = "disc-ep-meta";
     const parts = [
       video.channel_title,
       formatCount(video.view_count, "views"),
@@ -332,26 +482,13 @@ const PodLensDiscovery = (() => {
     meta.textContent = parts.join(" · ");
     body.appendChild(meta);
 
-    const footer = document.createElement("div");
-    footer.className = "discovery-card-footer";
-
     const playBtn = document.createElement("button");
     playBtn.type = "button";
-    playBtn.className = "discovery-btn-primary";
+    playBtn.className = "disc-go";
     playBtn.textContent = "Play & summarize";
     playBtn.addEventListener("click", () => openVideoPlayer(video.video_id));
-    footer.appendChild(playBtn);
+    body.appendChild(playBtn);
 
-    if (userState.authenticated) {
-      const saveBtn = document.createElement("button");
-      saveBtn.type = "button";
-      saveBtn.className = "discovery-btn-secondary";
-      saveBtn.textContent = isBookmarked(video.video_id) ? "Saved" : "Save";
-      saveBtn.addEventListener("click", () => toggleBookmark(video));
-      footer.appendChild(saveBtn);
-    }
-
-    body.appendChild(footer);
     card.appendChild(body);
     return card;
   }
@@ -362,17 +499,46 @@ const PodLensDiscovery = (() => {
     const titleEl = document.getElementById("discovery-feed-title");
     const metaEl = document.getElementById("discovery-result-meta");
 
+    currentFeedTitle = title;
+    currentFeedMeta = metaText || "";
     if (titleEl) titleEl.textContent = title;
-    if (metaEl) metaEl.textContent = metaText || "";
+    if (metaEl) metaEl.textContent = currentFeedMeta;
     if (!grid) return;
 
     while (grid.firstChild) grid.removeChild(grid.firstChild);
     if (!videos || videos.length === 0) {
       if (empty) empty.hidden = false;
+      updateEmptyAction();
       return;
     }
     if (empty) empty.hidden = true;
-    videos.forEach((v) => grid.appendChild(buildVideoCard(v)));
+    videos.forEach((v, i) => grid.appendChild(buildVideoCard(v, i)));
+  }
+
+  /**
+   * The empty state offers the one thing that will actually change the result:
+   * drop the search when there is one, drop the topic filter when there is
+   * not, and otherwise simply look again.
+   */
+  function updateEmptyAction() {
+    const btn = document.getElementById("discovery-empty-action");
+    const copy = document.getElementById("discovery-empty-copy");
+    const titleEl = document.getElementById("discovery-empty-title");
+    if (!btn) return;
+
+    if (activeQuery) {
+      if (titleEl) titleEl.textContent = "Nothing matched that search";
+      if (copy) copy.textContent = "Try another keyword, or go back to your topics.";
+      btn.textContent = "Clear search";
+    } else if (activeInterests.length > 0) {
+      if (titleEl) titleEl.textContent = "No episodes in these topics";
+      if (copy) copy.textContent = "Pick different topics, or clear them to see everything.";
+      btn.textContent = "Reset topics";
+    } else {
+      if (titleEl) titleEl.textContent = "No episodes found";
+      if (copy) copy.textContent = "YouTube returned nothing this time.";
+      btn.textContent = "Try again";
+    }
   }
 
   // --- Feed & Search Loaders ----------------------------------------------
@@ -392,18 +558,23 @@ const PodLensDiscovery = (() => {
       const qs = params.toString();
       const data = await apiJson(`/discovery/feed${qs ? "?" + qs : ""}`);
       currentVideos = data.videos || [];
-      showNotice(data.notice || (data.from_cache ? "Loaded from PodLens quota-safe feed cache." : ""));
-      const title =
-        activeInterests.length > 0
-          ? "Recommended for your selected topics"
-          : "Featured podcasts from YouTube";
+      // Only what the reader needs. Whether the feed came from our own cache
+      // is housekeeping, not news, so it is no longer announced; a real
+      // warning from the server still is.
+      showNotice(data.notice || "");
+      const title = activeInterests.length > 0 ? "Picked for you" : "Featured podcasts";
+      const count = currentVideos.length;
       renderVideoGrid(currentVideos, {
         title,
-        metaText: `${currentVideos.length} episodes`,
+        metaText: count
+          ? `${count} ${count === 1 ? "episode" : "episodes"}${
+              activeInterests.length > 0 ? " from your topics" : " from YouTube"
+            }`
+          : "",
       });
     } catch (err) {
       showError(err.message);
-      renderVideoGrid([], { title: "Recommended podcasts", metaText: "" });
+      renderVideoGrid([], { title: "Picked for you", metaText: "" });
     } finally {
       if (loading) loading.hidden = true;
     }
@@ -431,13 +602,14 @@ const PodLensDiscovery = (() => {
       });
       currentVideos = data.videos || [];
       showNotice(data.notice || "");
+      const count = currentVideos.length;
       renderVideoGrid(currentVideos, {
-        title: `Search results for "${data.query}"`,
-        metaText: `${currentVideos.length} episodes`,
+        title: `Results for “${data.query}”`,
+        metaText: count ? `${count} ${count === 1 ? "episode" : "episodes"}` : "",
       });
     } catch (err) {
-      showError(err.message);
-      renderVideoGrid([], { title: `Search results for "${cleaned}"`, metaText: "" });
+      showError(`That search did not go through: ${err.message}`);
+      renderVideoGrid([], { title: `Results for “${cleaned}”`, metaText: "" });
     } finally {
       if (loading) loading.hidden = true;
     }
@@ -474,18 +646,21 @@ const PodLensDiscovery = (() => {
     }
     if (emptyEl) emptyEl.hidden = true;
 
-    bookmarks.forEach((b) => {
+    bookmarks.forEach((b, i) => {
       listEl.appendChild(
-        buildVideoCard({
-          video_id: b.video_id,
-          title: b.title || `YouTube Video (${b.video_id})`,
-          channel_title: b.channel_title,
-          thumbnail_url: b.thumbnail_url,
-          has_description_timestamps: false,
-          timestamp_count: 0,
-          has_cached_summary: false,
-          matched_interests: [],
-        })
+        buildVideoCard(
+          {
+            video_id: b.video_id,
+            title: b.title || `YouTube Video (${b.video_id})`,
+            channel_title: b.channel_title,
+            thumbnail_url: b.thumbnail_url,
+            has_description_timestamps: false,
+            timestamp_count: 0,
+            has_cached_summary: false,
+            matched_interests: [],
+          },
+          i
+        )
       );
     });
   }
@@ -509,11 +684,16 @@ const PodLensDiscovery = (() => {
         });
       }
       await loadBookmarks();
+      // Redrawn from the remembered feed heading, not from whatever the
+      // heading says right now -- on the Saved tab that would be "Saved
+      // episodes" and the For you list would come back wearing it.
       if (!document.getElementById("discovery-browse-view").hidden) {
         renderVideoGrid(currentVideos, {
-          title: document.getElementById("discovery-feed-title").textContent,
-          metaText: document.getElementById("discovery-result-meta").textContent,
+          title: currentFeedTitle,
+          metaText: currentFeedMeta,
         });
+      } else {
+        setDiscoverTab("saved");
       }
       if (activeDetail && activeDetail.video.video_id === video.video_id) {
         updatePlayerBookmarkBtn(video.video_id);
@@ -848,13 +1028,20 @@ const PodLensDiscovery = (() => {
       while (mount.firstChild) mount.removeChild(mount.firstChild);
     }
     document.getElementById("discovery-player-view").hidden = true;
-    document.getElementById("discovery-browse-view").hidden = false;
+    const top = document.querySelector(".disc-top");
+    if (top) top.hidden = false;
+    // Back to whichever tab was open when the player was entered.
+    setDiscoverTab(activeTab);
   }
 
   async function openVideoPlayer(videoId) {
     showError("");
     stopPolling();
     document.getElementById("discovery-browse-view").hidden = true;
+    const savedPanel = document.getElementById("discovery-bookmarks-panel");
+    if (savedPanel) savedPanel.hidden = true;
+    const topRow = document.querySelector(".disc-top");
+    if (topRow) topRow.hidden = true;
     document.getElementById("discovery-player-view").hidden = false;
     window.scrollTo({ top: 0, behavior: "smooth" });
 
@@ -928,6 +1115,57 @@ const PodLensDiscovery = (() => {
       persistInterests([]);
     });
 
+    // The one button each state offers. All three end in a reload of the list,
+    // so nothing here is a dead end.
+    document.getElementById("discovery-empty-action")?.addEventListener("click", () => {
+      if (activeQuery) {
+        if (clearBtn) clearBtn.hidden = true;
+        if (input) input.value = "";
+        activeQuery = null;
+        loadFeed();
+      } else if (activeInterests.length > 0) {
+        persistInterests([]);
+      } else {
+        loadFeed();
+      }
+    });
+
+    document.getElementById("discovery-error-retry")?.addEventListener("click", () => {
+      showError("");
+      if (activeQuery) submitSearch(activeQuery);
+      else loadFeed();
+    });
+
+    document.getElementById("discovery-bookmarks-browse")?.addEventListener("click", () => {
+      setDiscoverTab("foryou");
+    });
+
+    document.getElementById("discovery-tab-foryou")?.addEventListener("click", () => {
+      setDiscoverTab("foryou");
+    });
+
+    // The account menu, the same one the workspace header has. app.js is not
+    // loaded here, so the open/close lives with this page's own wiring.
+    const accountBtn = document.getElementById("account-menu-btn");
+    const accountMenu = document.getElementById("account-menu");
+    if (accountBtn && accountMenu) {
+      const setOpen = (open) => {
+        accountMenu.hidden = !open;
+        accountBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      };
+      accountBtn.addEventListener("click", () => setOpen(accountMenu.hidden));
+      document.addEventListener("click", (evt) => {
+        if (accountMenu.hidden) return;
+        if (!accountMenu.contains(evt.target) && !accountBtn.contains(evt.target)) setOpen(false);
+      });
+      document.addEventListener("keydown", (evt) => {
+        if (evt.key === "Escape" && !accountMenu.hidden) {
+          setOpen(false);
+          accountBtn.focus();
+        }
+      });
+    }
+
     document.getElementById("discovery-back-btn")?.addEventListener("click", () => {
       showBrowseView();
     });
@@ -947,18 +1185,20 @@ const PodLensDiscovery = (() => {
     });
 
     document.getElementById("discovery-bookmarks-toggle")?.addEventListener("click", () => {
-      const panel = document.getElementById("discovery-bookmarks-panel");
-      if (panel) panel.hidden = !panel.hidden;
-    });
-
-    document.getElementById("discovery-bookmarks-close")?.addEventListener("click", () => {
-      const panel = document.getElementById("discovery-bookmarks-panel");
-      if (panel) panel.hidden = true;
+      setDiscoverTab("saved");
     });
   }
 
   async function init() {
     bindEvents();
+
+    // The hero's wave and its off-screen pause, from js/hero.js, exactly as
+    // My videos builds its own.
+    if (typeof PodLensHero !== "undefined") {
+      PodLensHero.buildWave(document.getElementById("discovery-wave"));
+      PodLensHero.watch(document.getElementById("discovery-hero"));
+    }
+
     try {
       const bootstrap = await apiJson("/discovery/topics");
       topics = bootstrap.topics || [];

@@ -1,0 +1,63 @@
+// The hero decoration shared by My videos and Discover.
+//
+// Both pages open with the same gradient hero, the same bar wave across its
+// foot and the same white sheet sliding over it. The look lives in
+// css/styles.css (.home-hero / .home-wave / .home-sheet); the two moving parts
+// live here, so neither page keeps its own copy of them.
+//
+// Nothing in this file reads, writes or displays data. The wave is a podcast
+// motif drawn from a fixed formula, which is why its element is aria-hidden
+// and carries no labels: there is nothing in it to read.
+const PodLensHero = (() => {
+  const BARS = 72;
+
+  /**
+   * Fill a .home-wave element with decorative bars.
+   *
+   * Every height comes from the bar's own index, never from an analysis:
+   * `edge` lifts the two ends so the middle stays low and clear of the search
+   * pill above it, and the sine term gives the row its ragged look. Runs once
+   * per element; a second call is a no-op, because re-running it would only
+   * draw the same shape again.
+   */
+  function buildWave(wave) {
+    if (!wave || wave.dataset.built === "1") return;
+    wave.dataset.built = "1";
+
+    for (let i = 0; i < BARS; i += 1) {
+      const x = i / (BARS - 1);
+      const edge = Math.abs(x - 0.5) * 2;
+      const bar = document.createElement("i");
+      bar.style.height = `${42 + edge * 32 + Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.6)) * 30}%`;
+      bar.style.animationDelay = `${-((i * 37) % 26) / 10}s`;
+      wave.appendChild(bar);
+    }
+  }
+
+  /**
+   * Park the hero's drift and beat while it is off screen.
+   *
+   * The animations only move transform and opacity, so this is about not
+   * burning frames on something nobody can see rather than about correctness:
+   * with no IntersectionObserver the hero simply keeps animating.
+   *
+   * `shouldAnimate` lets the caller veto as well -- My videos uses it to keep
+   * the hero parked while another view is open.
+   */
+  function watch(hero, shouldAnimate) {
+    if (!hero || typeof window.IntersectionObserver !== "function") return;
+
+    const allowed = typeof shouldAnimate === "function" ? shouldAnimate : () => true;
+
+    new window.IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          hero.classList.toggle("is-paused", !allowed() || !entry.isIntersecting);
+        });
+      },
+      { rootMargin: "80px" }
+    ).observe(hero);
+  }
+
+  return { buildWave, watch };
+})();

@@ -335,7 +335,7 @@ def test_page_scripts_are_deferred_and_html2pdf_is_not_in_the_head():
         assert not re.search(r'<script[^>]*html2pdf', head), (
             f"{page} still loads html2pdf in the head"
         )
-        assert "?v=32" in html and "?v=31" not in html, f"{page} has a stale ?v= value"
+        assert "?v=33" in html and "?v=32" not in html, f"{page} has a stale ?v= value"
 
 
 def test_html_pages_are_served_no_cache():

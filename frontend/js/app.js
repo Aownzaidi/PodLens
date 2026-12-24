@@ -180,51 +180,21 @@ const PodLensApp = (() => {
   }
 
   /**
-   * Fill the hero's wave with decorative bars.
-   *
-   * Every height here comes from the bar's own position, never from an
-   * analysis: `edge` lifts the ends so the middle stays low and clear of the
-   * form, and the sine term gives the row its ragged podcast look. There is
-   * nothing to read in it, which is why the element is aria-hidden and carries
-   * no labels. Built once; re-running it would only redraw the same shape.
+   * The wave and the off-screen pause are js/hero.js's, shared with Discover,
+   * which opens with the same hero. The veto passed to watch() is what keeps
+   * this page's copy parked while another view is open.
    */
-  const HOME_WAVE_BARS = 72;
-  let homeWaveBuilt = false;
-
   function buildHomeWave() {
-    const wave = document.getElementById("home-wave");
-    if (!wave || homeWaveBuilt) return;
-    homeWaveBuilt = true;
-
-    for (let i = 0; i < HOME_WAVE_BARS; i += 1) {
-      const x = i / (HOME_WAVE_BARS - 1);
-      const edge = Math.abs(x - 0.5) * 2;
-      const bar = document.createElement("i");
-      bar.style.height = `${42 + edge * 32 + Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.6)) * 30}%`;
-      bar.style.animationDelay = `${-((i * 37) % 26) / 10}s`;
-      wave.appendChild(bar);
-    }
+    if (typeof PodLensHero === "undefined") return;
+    PodLensHero.buildWave(document.getElementById("home-wave"));
   }
 
-  /**
-   * Stop the drift and the beat while the hero is scrolled out of sight. The
-   * animations only move transform and opacity, so this is about not burning
-   * frames on something nobody can see rather than about correctness.
-   */
   function watchHomeHero() {
-    const hero = document.getElementById("home-hero");
-    if (!hero || typeof window.IntersectionObserver !== "function") return;
-
-    new window.IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          // Never un-pause a hero that is parked because another page is open.
-          const atHome = currentViewId === "view-target";
-          hero.classList.toggle("is-paused", !atHome || !entry.isIntersecting);
-        });
-      },
-      { rootMargin: "80px" }
-    ).observe(hero);
+    if (typeof PodLensHero === "undefined") return;
+    PodLensHero.watch(
+      document.getElementById("home-hero"),
+      () => currentViewId === "view-target"
+    );
   }
 
   /**

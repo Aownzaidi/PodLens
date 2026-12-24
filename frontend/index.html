@@ -8,7 +8,7 @@
      browser which ignores these tags and asks for /favicon.ico anyway gets a
      file instead of a 404. Both are served by the StaticFiles mount, so no
      route and no backend change is involved. -->
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=32" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=33" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <!-- Bricolage Grotesque for headings, Figtree for body text. Neither is
      vendored in this repo (there is no frontend/fonts directory), so both come
@@ -20,11 +20,11 @@
   href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=32" />
+<link rel="stylesheet" href="css/styles.css?v=33" />
 <!-- In <head> on purpose: applies a stored light/dark choice before the first
      paint. Light is the default for a new visitor, so there is nothing to apply
      unless dark was explicitly chosen. -->
-<script src="js/theme.js?v=32"></script>
+<script src="js/theme.js?v=33"></script>
 <!-- html2pdf is NOT loaded here. It is ~0.3 MB and only the report export uses
      it, so js/report.js fetches it from the CDN on the first export instead. -->
 </head>
@@ -48,7 +48,7 @@
          wordmark next to it, so it carries an empty alt rather than repeating
          the name. -->
     <button type="button" class="brand-wrapper" id="brand-home-link" title="Back to My videos">
-      <img src="logo.webp?v=32" alt="" class="brand-logo" width="28" height="28" />
+      <img src="logo.webp?v=33" alt="" class="brand-logo" width="28" height="28" />
       <span class="brand-meta">
         <span class="brand-name">PodLens</span>
       </span>
@@ -857,19 +857,22 @@
 
 <!-- Frontend Scripts (Cache-busted) -->
 <!-- auth.js first: app.js waits on PodLensAuth.init() before loading any data. -->
-<script defer src="js/auth.js?v=32"></script>
+<script defer src="js/auth.js?v=33"></script>
 <!-- Presentation only. Loaded before app.js, which calls into it from navigateTo. -->
-<script defer src="js/motion.js?v=32"></script>
-<script defer src="js/api.js?v=32"></script>
+<script defer src="js/motion.js?v=33"></script>
+<!-- The hero's wave and its off-screen pause, shared with Discover. Before
+     app.js, which asks it to build this page's wave. -->
+<script defer src="js/hero.js?v=33"></script>
+<script defer src="js/api.js?v=33"></script>
 <!-- wave.js before dashboard.js, which asks it to load the episode's wave. -->
-<script defer src="js/wave.js?v=32"></script>
-<script defer src="js/dashboard.js?v=32"></script>
-<script defer src="js/comments.js?v=32"></script>
-<script defer src="js/report.js?v=32"></script>
-<script defer src="js/currentness.js?v=32"></script>
-<script defer src="js/timeline.js?v=32"></script>
-<script defer src="js/matches.js?v=32"></script>
-<script defer src="js/alignment.js?v=32"></script>
-<script defer src="js/app.js?v=32"></script>
+<script defer src="js/wave.js?v=33"></script>
+<script defer src="js/dashboard.js?v=33"></script>
+<script defer src="js/comments.js?v=33"></script>
+<script defer src="js/report.js?v=33"></script>
+<script defer src="js/currentness.js?v=33"></script>
+<script defer src="js/timeline.js?v=33"></script>
+<script defer src="js/matches.js?v=33"></script>
+<script defer src="js/alignment.js?v=33"></script>
+<script defer src="js/app.js?v=33"></script>
 </body>
 </html>
