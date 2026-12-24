@@ -319,9 +319,9 @@ def get_dashboard(
     db: Session = Depends(get_db),
     user=Depends(require_approved_user),
 ):
-    _require_analysis_access(db, user, analysis_id)
+    accessed = _require_analysis_access(db, user, analysis_id)
     try:
-        view = report_service.load_analysis_view(db, analysis_id)
+        view = report_service.load_analysis_view(db, analysis_id, analysis=accessed)
     except AnalysisNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -357,20 +357,23 @@ def get_comments(
     sentiment: str | None = Query(default=None, pattern="^(positive|negative|neutral)$"),
     search: str | None = Query(default=None, max_length=256),
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=25, ge=1, le=100),
+    page_size: int = Query(default=25, ge=1, le=500),
 ):
-    _require_analysis_access(db, user, analysis_id)
-    try:
-        view = report_service.load_analysis_view(db, analysis_id)
-    except AnalysisNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    # _require_analysis_access already loaded (and access-checked) the analysis
+    # with its video joined, so it is reused here rather than re-selected.
+    analysis = _require_analysis_access(db, user, analysis_id)
 
-    filtered = report_service.filter_comments(
-        view.comments, spam_filter=spam, sentiment_filter=sentiment, search=search
+    # Filtering, counting and paging all happen in SQL: only this page's rows come
+    # back, instead of every comment for the video being loaded and sliced in Python.
+    page_items, total = repository.get_comments_page(
+        db,
+        analysis.video.id,
+        spam_filter=spam,
+        sentiment_filter=sentiment,
+        search=search,
+        limit=page_size,
+        offset=(page - 1) * page_size,
     )
-    total = len(filtered)
-    start = (page - 1) * page_size
-    page_items = filtered[start : start + page_size]
 
     items = [_comment_out(report_service.comment_to_view(c)) for c in page_items]
     return CommentsPage(items=items, total=total, page=page, page_size=page_size)
@@ -382,9 +385,9 @@ def get_report(
     db: Session = Depends(get_db),
     user=Depends(require_approved_user),
 ):
-    _require_analysis_access(db, user, analysis_id)
+    accessed = _require_analysis_access(db, user, analysis_id)
     try:
-        view = report_service.load_analysis_view(db, analysis_id)
+        view = report_service.load_analysis_view(db, analysis_id, analysis=accessed)
     except AnalysisNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

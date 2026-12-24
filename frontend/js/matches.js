@@ -15,7 +15,10 @@
 // DOM; it never rebuilds. The alignment poller calls refresh() on every tick, and
 // refresh() re-fetches only when the video or the run id actually changed.
 const PodLensMatches = (() => {
-  const PAGE_LIMIT = 100; // the endpoint's maximum
+  // The endpoint's maximum. At 500 a typical run (181-235 decisions) and a
+  // typical comment set both arrive in a single request, so the paging loop below
+  // usually runs exactly once. It is kept for larger totals.
+  const PAGE_LIMIT = 500;
   const TEXT_PREVIEW_CHARS = 180;
 
   // --- State --------------------------------------------------------------
@@ -480,23 +483,88 @@ const PodLensMatches = (() => {
 
   // --- Loading ------------------------------------------------------------
 
-  async function fetchAllDecisions(forVideoId) {
-    const collected = [];
-    let offset = 0;
-    let total = 0;
-    do {
-      const page = await PodLensApi.getCommentAlignmentMatches(forVideoId, {
-        limit: PAGE_LIMIT,
-        offset: offset,
-        sortBy: "similarity",
-        sortOrder: "desc",
-      });
-      if (forVideoId !== videoId) return null;
-      total = Number(page.total || 0);
+  // At most this many page requests are in flight at once. Pages after the first
+  // are independent reads, but each one still costs the server a full currentness
+  // pass, so they are run in bounded batches rather than all at once.
+  const MAX_PARALLEL_PAGES = 3;
+
+  /**
+   * Run `tasks` (functions returning promises) with at most `limit` in flight,
+   * returning results in the original task order. Rejections propagate, matching
+   * the previous sequential behaviour where the first failure aborted the load.
+   */
+  async function runBounded(tasks, limit) {
+    const results = new Array(tasks.length);
+    let next = 0;
+    async function worker() {
+      while (true) {
+        const i = next++;
+        if (i >= tasks.length) return;
+        results[i] = await tasks[i]();
+      }
+    }
+    await Promise.all(
+      Array.from({ length: Math.min(limit, tasks.length) }, () => worker())
+    );
+    return results;
+  }
+
+  /**
+   * Every decision for a run.
+   *
+   * Returns `{ items, runId, transcriptId }` so the caller can confirm the rows
+   * belong to the run the overview reports. `runId` pins the request when the
+   * caller already knows which run it wants; without it the server answers for
+   * the latest clean run, which is what a speculative prefetch asks for.
+   *
+   * `include_currentness` is off: the overview endpoint already reports the
+   * status for this run, and repeating the check here costs a full comment and
+   * segment reload server-side.
+   */
+  async function fetchAllDecisions(forVideoId, options = {}) {
+    const pinnedRunId = options.runId;
+    const pageOpts = (offset) => ({
+      limit: PAGE_LIMIT,
+      offset: offset,
+      sortBy: "similarity",
+      sortOrder: "desc",
+      includeCurrentness: false,
+      runId: pinnedRunId,
+    });
+
+    // Page 1 first: it is the only way to learn `total`. The remaining pages are
+    // then fetched in bounded parallel batches and concatenated in offset order,
+    // so the resulting array is identical to the old sequential walk. At
+    // PAGE_LIMIT 500 there is usually no second page at all.
+    const first = await PodLensApi.getCommentAlignmentMatches(forVideoId, pageOpts(0));
+    if (forVideoId !== videoId) return null;
+
+    const runId = first.run_id;
+    const transcriptId = first.transcript_id;
+    const total = Number(first.total || 0);
+    const collected = (first.items || []).slice();
+    if (collected.length >= total) return { items: collected, runId, transcriptId };
+
+    const offsets = [];
+    for (let off = PAGE_LIMIT; off < total; off += PAGE_LIMIT) offsets.push(off);
+
+    const pages = await runBounded(
+      offsets.map((off) => () =>
+        // Pin every later page to the run page 1 answered for, so a run that
+        // completes mid-walk cannot splice two runs' decisions together.
+        PodLensApi.getCommentAlignmentMatches(forVideoId, {
+          ...pageOpts(off),
+          runId: pinnedRunId == null ? runId : pinnedRunId,
+        })
+      ),
+      MAX_PARALLEL_PAGES
+    );
+    if (forVideoId !== videoId) return null;
+
+    pages.forEach((page) => {
       (page.items || []).forEach((item) => collected.push(item));
-      offset += PAGE_LIMIT;
-    } while (offset < total && collected.length < total);
-    return collected;
+    });
+    return { items: collected, runId, transcriptId };
   }
 
   /**
@@ -512,19 +580,108 @@ const PodLensMatches = (() => {
     const analysisId = PodLensApp.getActiveAnalysisId();
     const map = new Map();
     if (!analysisId) return map; // no Phase 1-2 analysis selected: badges read "NO LABEL"
-    let page = 1;
-    let total = 0;
-    do {
-      const response = await PodLensApi.getComments(analysisId, {
-        page: page,
+    // Page 1 first for `total`, then the rest in bounded parallel batches. The map
+    // is filled in page order, so a comment id appearing on two pages resolves to
+    // the same label the sequential walk produced. The 50-page ceiling is kept.
+    const first = await PodLensApi.getComments(analysisId, {
+      page: 1,
+      pageSize: PAGE_LIMIT,
+    });
+    if (forVideoId !== videoId) return map;
+    const total = Number(first.total || 0);
+    (first.items || []).forEach((item) => map.set(item.id, item.sentiment_label));
+
+    const lastPage = Math.min(50, Math.ceil(total / PAGE_LIMIT));
+    const pageNums = [];
+    for (let p = 2; p <= lastPage; p += 1) pageNums.push(p);
+    if (!pageNums.length) return map;
+
+    const responses = await runBounded(
+      pageNums.map((p) => () => PodLensApi.getComments(analysisId, {
+        page: p,
         pageSize: PAGE_LIMIT,
-      });
-      if (forVideoId !== videoId) return map;
-      total = Number(response.total || 0);
+      })),
+      MAX_PARALLEL_PAGES
+    );
+    if (forVideoId !== videoId) return map;
+
+    responses.forEach((response) => {
       (response.items || []).forEach((item) => map.set(item.id, item.sentiment_label));
-      page += 1;
-    } while (map.size < total && page <= 50);
+    });
     return map;
+  }
+
+  // --- Speculative reads --------------------------------------------------
+  //
+  // The Timeline & alignment view starts the overview, the timeline, the
+  // transcript, the matches and the comments at the same time. The matches and
+  // comments reads do not need the overview at all, so they are kicked off here
+  // and validated against the overview once it lands.
+
+  const FAILED = Symbol("failed");
+  // Keeps a rejection handled even when a guard returns early, so an abandoned
+  // read can never surface as an unhandled promise rejection. unwrap() re-throws
+  // it at the await, preserving the existing error handling.
+  const hold = (p) => p.catch((err) => ({ [FAILED]: err }));
+  const unwrap = (v) => {
+    if (v && typeof v === "object" && FAILED in v) throw v[FAILED];
+    return v;
+  };
+
+  let pending = null; // { videoId, detail, decisions, sentiment }
+
+  function startReads(forVideoId) {
+    if (pending && pending.videoId === forVideoId) {
+      const reuse = pending;
+      pending = null;
+      return reuse;
+    }
+    pending = null;
+    return {
+      videoId: forVideoId,
+      detail: hold(PodLensApi.getTranscript(forVideoId)),
+      decisions: hold(fetchAllDecisions(forVideoId)),
+      sentiment: hold(fetchSentiment(forVideoId)),
+    };
+  }
+
+  /**
+   * Forget a speculative read that has not been consumed yet.
+   *
+   * Registered with PodLensApi.clearCache(): once the cache is dropped because
+   * the stored data may be stale, a prefetch started before that moment is just
+   * as stale and must not be rendered. The promises are already `hold`-wrapped,
+   * so abandoning them cannot produce an unhandled rejection.
+   */
+  function dropPrefetch() {
+    pending = null;
+  }
+
+  /**
+   * Put the loading placeholder up straight away, before the overview resolves,
+   * so the section is never a blank gap while its data is on the way.
+   */
+  function showLoading(forVideoId) {
+    if (forVideoId && forVideoId !== videoId) return;
+    if (transcript || versionWarning) return; // already rendered; leave it alone
+    loading = true;
+    draw();
+  }
+
+  if (typeof PodLensApi !== "undefined" && PodLensApi.onCacheCleared) {
+    PodLensApi.onCacheCleared(dropPrefetch);
+  }
+
+  /** Begin the reads now, without waiting for the overview. */
+  function prefetch(nextVideoId) {
+    if (!nextVideoId) return;
+    if (pending && pending.videoId === nextVideoId) return;
+    if (nextVideoId === videoId && (transcript || versionWarning)) return;
+    // videoId must be set for the in-flight guards inside fetchAllDecisions /
+    // fetchSentiment, which compare against it to abandon a superseded video.
+    if (videoId !== nextVideoId) reset();
+    videoId = nextVideoId;
+    pending = startReads(nextVideoId);
   }
 
   /**
@@ -551,7 +708,14 @@ const PodLensMatches = (() => {
     versionWarning = null;
     draw();
     try {
-      const detail = await PodLensApi.getTranscript(videoId);
+      // The transcript, the decisions and the sentiment map are three independent
+      // reads -- only the *use* of the decisions depends on the transcript, via the
+      // segmentsMatchRun guard below. They are started together (or already in
+      // flight from prefetch(), before the overview even resolved), so none of
+      // them queues behind another. The guard still runs before anything is
+      // rendered, so a run/transcript mismatch is reported exactly as before.
+      const started = startReads(videoId);
+      const detail = unwrap(await started.detail);
       if (nextVideoId !== videoId) return;
 
       if (!PodLensApi.segmentsMatchRun(detail, overview.transcript_id)) {
@@ -571,11 +735,25 @@ const PodLensMatches = (() => {
         return;
       }
 
-      const [items, sentiment] = await Promise.all([
-        fetchAllDecisions(videoId),
-        fetchSentiment(videoId),
-      ]);
-      if (nextVideoId !== videoId || items === null) return;
+      let result = unwrap(await started.decisions);
+      const sentiment = unwrap(await started.sentiment);
+      if (nextVideoId !== videoId) return;
+
+      // A speculative prefetch asks for "the latest clean run". Almost always
+      // that is the run the overview reports, but if the two disagree -- an
+      // alignment finished between the two requests -- refetch once, pinned to
+      // the overview's run, so the rendered rows and the status strip always
+      // describe the same run.
+      if (
+        result &&
+        (result.runId !== overview.run_id ||
+          result.transcriptId !== overview.transcript_id)
+      ) {
+        result = await fetchAllDecisions(videoId, { runId: overview.run_id });
+        if (nextVideoId !== videoId) return;
+      }
+      const items = result ? result.items : null;
+      if (items === null) return;
 
       transcript = detail;
       decisions = items;
@@ -616,6 +794,9 @@ const PodLensMatches = (() => {
 
   return {
     refresh,
+    prefetch,
+    dropPrefetch,
+    showLoading,
     reset,
     onTimelineSelectionChanged,
     // Pure helpers, exported for the node-based checks.

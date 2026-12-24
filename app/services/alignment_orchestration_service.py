@@ -342,8 +342,37 @@ def _begin_consistent_deferred_read_tx(ro_db: Session) -> None:
                         "Cannot start a consistent PostgreSQL read snapshot on a Session with pending uncommitted writes."
                     )
                 ro_db.rollback()
-            conn = ro_db.connection()
-            conn.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+
+            # Prefer setting the snapshot as connection characteristics rather
+            # than as its own statement. With psycopg these become part of the
+            # BEGIN that the first SELECT emits, so the snapshot costs no extra
+            # round-trip (~150-210ms to eu-west-1). The explicit SET is kept as a
+            # fallback: it is the behaviour this has always had, and the
+            # execution-option names are driver-specific, so a driver that does
+            # not accept them must not break the read.
+            #
+            # Neither path leaks into a later write on the same pooled
+            # connection. SQLAlchemy registers both of these as *connection
+            # characteristics*: setting them appends a finalize_callback on the
+            # connection record (engine/default.py _set_connection_characteristics)
+            # which the pool runs on check-in, resetting the isolation level to
+            # the dialect default and read-only to False
+            # (PGReadOnlyConnectionCharacteristic.reset_characteristic ->
+            # set_readonly(conn, False)). The fallback SET TRANSACTION applies
+            # only to the current transaction, which ends at the rollback in the
+            # caller's finally block.
+            try:
+                ro_db.connection(
+                    execution_options={
+                        "isolation_level": "REPEATABLE READ",
+                        "postgresql_readonly": True,
+                    }
+                )
+            except Exception:  # noqa: BLE001 - fall back to the explicit statement
+                conn = ro_db.connection()
+                conn.exec_driver_sql(
+                    "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
+                )
 
 
 def _lifecycle_status_from_persisted(record: PersistedAlignmentRecord, *, cache_reused: bool) -> AlignmentLifecycleStatus:

@@ -11,7 +11,7 @@ import math
 import struct
 from datetime import datetime, timezone
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import and_, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -266,12 +266,19 @@ def user_owns_video(db: Session, user_id: int, video_id_or_pk: str | int) -> boo
     return db.execute(stmt).scalar_one_or_none() is not None
 
 
-def check_video_ownership_for_user(db: Session, user, video_id: str) -> bool:
-    """Return False if ``video_id`` is owned by other user(s) and not by ``user``."""
+def check_video_ownership_for_user(db: Session, user, video_id: str, *, video=None) -> bool:
+    """Return False if ``video_id`` is owned by other user(s) and not by ``user``.
+
+    ``video`` lets a caller that has already loaded the row pass it in, so a single
+    request does not re-SELECT the same video for the ownership check and again for
+    transcript resolution. Passing it changes nothing about the access decision --
+    it must be the row for ``video_id``.
+    """
     uid = effective_user_id(user)
     if uid is None:
         return True
-    video = get_video_by_video_id(db, video_id)
+    if video is None:
+        video = get_video_by_video_id(db, video_id)
     if video is None:
         return True
     if user_owns_video(db, uid, video.id):
@@ -376,6 +383,120 @@ def get_comments_for_video(db: Session, video_id: int) -> list[Comment]:
         .scalars()
         .all()
     )
+
+
+def _comment_page_filters(
+    video_id: int,
+    *,
+    spam_filter: str | None,
+    sentiment_filter: str | None,
+    search: str | None,
+):
+    """Build the WHERE clauses for a comments page.
+
+    These mirror ``report_service.filter_comments`` exactly, so the SQL path and
+    the in-memory path select the same rows:
+
+    * ``spam``/``not_spam`` both require an analysis row to exist, and
+      ``not_spam`` means ``is_spam`` is literally ``False`` (never NULL), matching
+      the Python ``is False`` identity test.
+    * a sentiment filter requires a non-NULL label, so spam comments -- which never
+      receive one -- can never match.
+    * ``search`` is a case-insensitive substring test. ``%`` ``_`` and the escape
+      character are escaped so a user searching for "100%" gets a literal match
+      rather than a wildcard, which is what the Python ``in`` test did.
+    """
+    clauses = [Comment.video_id == video_id]
+
+    if spam_filter == "spam":
+        clauses.append(Comment.analysis.has(CommentAnalysis.is_spam.is_(True)))
+    elif spam_filter == "not_spam":
+        clauses.append(Comment.analysis.has(CommentAnalysis.is_spam.is_(False)))
+
+    if sentiment_filter in {"positive", "negative", "neutral"}:
+        clauses.append(
+            Comment.analysis.has(
+                and_(
+                    CommentAnalysis.sentiment_label.is_not(None),
+                    CommentAnalysis.sentiment_label == SentimentLabel(sentiment_filter),
+                )
+            )
+        )
+
+    if search:
+        needle = search.strip().lower()
+        if needle:
+            escaped = (
+                needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            )
+            clauses.append(
+                func.lower(Comment.original_text).like(f"%{escaped}%", escape="\\")
+            )
+
+    return clauses
+
+
+def get_comments_page(
+    db: Session,
+    video_id: int,
+    *,
+    spam_filter: str | None = None,
+    sentiment_filter: str | None = None,
+    search: str | None = None,
+    limit: int,
+    offset: int,
+) -> tuple[list[Comment], int]:
+    """Return one filtered page of comments plus the total matching count.
+
+    Replaces "load every comment for the video, filter in Python, slice". The
+    total comes from a COUNT over the same predicates, so it still reports all
+    matches rather than the length of the page.
+
+    Ordered by ``Comment.id``. The previous implementation had no ORDER BY and
+    relied on whatever order the database happened to return, which is stable on
+    SQLite but not guaranteed on PostgreSQL -- so this also makes paging
+    deterministic, where before two pages could in principle overlap or skip.
+
+    The total rides along on the page via ``count(*) OVER ()`` instead of a second
+    COUNT query. That matters: measured against the deployed Supabase instance a
+    round-trip costs ~150 ms, while the full 235-row pull this replaces took only
+    ~177 ms -- so paying an extra round-trip for the count would have made the
+    endpoint *slower* at today's data sizes and only paid off on much larger
+    videos. One statement keeps the round-trip count at one and the transferred
+    rows bounded by ``limit``, which is better than both shapes.
+
+    A separate COUNT is issued only when the page comes back empty, because a
+    window function over zero rows cannot report the total. That is the rare path
+    (no matches, or an offset past the end).
+    """
+    clauses = _comment_page_filters(
+        video_id,
+        spam_filter=spam_filter,
+        sentiment_filter=sentiment_filter,
+        search=search,
+    )
+
+    rows = (
+        db.execute(
+            select(Comment, func.count().over().label("match_total"))
+            .options(joinedload(Comment.analysis))
+            .where(*clauses)
+            .order_by(Comment.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        .unique()
+        .all()
+    )
+
+    if not rows:
+        total = int(
+            db.execute(select(func.count(Comment.id)).where(*clauses)).scalar_one() or 0
+        )
+        return [], total
+
+    total = int(rows[0][1] or 0)
+    return [row[0] for row in rows], total
 
 
 def get_comments_by_ids_for_analysis(db: Session, comment_ids: list[int]) -> list[Comment]:
@@ -887,14 +1008,23 @@ def set_transcript_preference_manual(
     return pref
 
 
-def resolve_selected_transcript(db: Session, video_id: int) -> Transcript | None:
+_PREF_NOT_SUPPLIED = object()
+
+
+def resolve_selected_transcript(db: Session, video_id: int, *, pref=_PREF_NOT_SUPPLIED) -> Transcript | None:
     """Resolve the transcript to use for a video under Option C (manual override or latest).
 
     In manual mode, if the selected transcript is missing, belongs to another
     video, or is no longer AVAILABLE, raise InvalidTranscriptSelectionError
     instead of silently falling back to a different transcript.
+
+    ``pref`` lets a caller that has already read the preference row pass it in
+    (including ``None`` for "no preference exists"), so one request does not read
+    ``video_transcript_preferences`` twice. The sentinel default keeps every
+    existing caller on the original self-loading behaviour.
     """
-    pref = get_transcript_preference(db, video_id)
+    if pref is _PREF_NOT_SUPPLIED:
+        pref = get_transcript_preference(db, video_id)
     if pref is not None and pref.selection_mode == TranscriptSelectionMode.MANUAL:
         if pref.selected_transcript_id is None:
             raise InvalidTranscriptSelectionError(

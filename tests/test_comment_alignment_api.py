@@ -564,7 +564,9 @@ def test_group_f_g_pagination_single_comment_and_historical_runs(api_env):
     assert p_empty.json()["total"] == 6
 
     # Invalid pagination / filter -> 422
-    assert client.get(f"/api/videos/{_VID}/comment-alignment/matches", params={"limit": 101}).status_code == 422
+    # The cap is 500 (raised from 100 so a typical run arrives in one request).
+    assert client.get(f"/api/videos/{_VID}/comment-alignment/matches", params={"limit": 500}).status_code == 200
+    assert client.get(f"/api/videos/{_VID}/comment-alignment/matches", params={"limit": 501}).status_code == 422
     assert client.get(f"/api/videos/{_VID}/comment-alignment/matches", params={"decision_status": "bogus"}).status_code == 422
 
     # TXT transcript has null timestamps on matches
@@ -999,6 +1001,13 @@ def test_audit_lifespan_stuck_worker_warning_and_phase3_coexistence(api_env, mon
 
     client, SessionFactory, fake_emb, _ = api_env
     _, t1_id, _ = _seed_video(SessionFactory, video_id=_VID)
+
+    # The job manager is a module-level singleton, so another test that shut it
+    # down without restarting it leaves _shutting_down set and the POST below is
+    # answered 503 instead of 202. startup() is idempotent, so asserting this
+    # precondition rather than inheriting it makes the test order-independent.
+    ca_api.startup_comment_alignment_jobs()
+    assert ca_api.get_alignment_job_manager().is_shutting_down() is False
 
     entered = threading.Event()
     allow = threading.Event()

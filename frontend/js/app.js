@@ -170,6 +170,11 @@ const PodLensApp = (() => {
           lastProcessingTime = "4.2";
         }
 
+        // The analysis job has just finished, so anything read while it was
+        // running (including a dashboard fetched for a partially written
+        // analysis) describes the old state. Cleared here, before loadResults
+        // fetches the dashboard, so the new data cannot come from the cache.
+        PodLensApi.clearCache();
         await loadResults(analysisId, lastProcessingTime);
       }
     } catch (err) {
@@ -244,6 +249,7 @@ const PodLensApp = (() => {
     analysisStartTime = Date.now();
 
     try {
+      PodLensApi.clearCache(); // a new analysis supersedes every cached read
       const result = await PodLensApi.startAnalysis(url);
       currentAnalysisId = result.analysis_id;
       pollTimer = setInterval(() => pollStatus(currentAnalysisId), POLL_INTERVAL_MS);
@@ -341,7 +347,12 @@ const PodLensApp = (() => {
           try {
             delBtn.disabled = true;
             delBtn.textContent = "...";
+            // Cleared on both sides of the delete: before, so a read started
+            // after this point cannot be answered from pre-delete data, and
+            // after, so anything that landed while it ran is dropped too.
+            PodLensApi.clearCache();
             await PodLensApi.deleteHistory(item.video_id);
+            PodLensApi.clearCache(); // the deleted video's cached reads are stale
             if (activeVideoId && activeVideoId === item.video_id) {
               // The active selection no longer exists; Module A views must not
               // keep polling or querying a deleted video.
@@ -433,7 +444,12 @@ const PodLensApp = (() => {
 
           try {
             delBtn.disabled = true;
+            // Cleared on both sides of the delete: before, so a read started
+            // after this point cannot be answered from pre-delete data, and
+            // after, so anything that landed while it ran is dropped too.
+            PodLensApi.clearCache();
             await PodLensApi.deleteHistory(item.video_id);
+            PodLensApi.clearCache(); // the deleted video's cached reads are stale
             if (activeVideoId && activeVideoId === item.video_id) {
               // The active selection no longer exists; Module A views must not
               // keep polling or querying a deleted video.

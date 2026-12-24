@@ -768,7 +768,11 @@ class CommentAlignmentMatchesResponse(BaseModel):
     transcript_id: int
     transcript_version: int
     run_id: int
-    currentness_status: str
+    # ``None`` only when the caller passed include_currentness=false, i.e. it
+    # already has the status from the overview endpoint and does not want this
+    # endpoint to repeat the check. It is never None for a default request, and
+    # an unknown status is never reported as "current_verified".
+    currentness_status: str | None
     total: int
     limit: int
     offset: int

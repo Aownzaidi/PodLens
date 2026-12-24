@@ -27,7 +27,7 @@ from app.api.transcript_intelligence import (
 from app.config import get_settings
 from app.core.exceptions import PodLensError
 from app.core.logging_config import configure_logging
-from app.database.connection import init_db
+from app.database.connection import init_db, warm_connection_pool
 from app.services.discovery_summary_service import shutdown_discovery_summary_jobs
 
 settings = get_settings()
@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    warm_connection_pool(settings)
     startup_transcript_intelligence_jobs()
     startup_comment_alignment_jobs(settings)
     logger.info("PodLens started. YouTube configured: %s. LLM configured: %s.",
@@ -147,8 +148,30 @@ app.include_router(
     dependencies=[Depends(require_admin_user)],
 )
 
+class _NoCacheHtmlStaticFiles(StaticFiles):
+    """StaticFiles that tells browsers to revalidate the HTML pages.
+
+    The CSS and JS are cache-busted with ?v=NN, so they may be cached hard. The
+    HTML that carries those query strings must not be: a browser holding an old
+    copy of index.html keeps requesting the previous ?v= assets, so a deploy only
+    reaches the user after a manual refresh. no-cache means "store it, but ask
+    before reusing it", which costs one conditional request (a 304) per page
+    load, not a full download.
+    """
+
+    async def get_response(self, path: str, scope):  # type: ignore[override]
+        response = await super().get_response(path, scope)
+        # Keyed on the content type, not the path: StaticFiles resolves "/" -- the
+        # URL people actually open -- to "." and serves index.html for it in html
+        # mode, so a path-suffix test misses exactly the case that matters.
+        content_type = response.headers.get("content-type", "")
+        if content_type.startswith("text/html"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 # Static frontend, public by design: login.html and its css/js must load for a
 # signed-out visitor. index.html is served too, but it calls /auth/me on load and
 # redirects to /login.html when that answers 401, and every piece of real data on
 # it comes from a gated /api/* call.
-app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
+app.mount("/", _NoCacheHtmlStaticFiles(directory="frontend", html=True), name="frontend")

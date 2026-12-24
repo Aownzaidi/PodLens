@@ -456,7 +456,7 @@ def test_alignment_tab_is_registered(index_html_source):
     assert 'id="tab-nav-alignment"' in index_html_source
     # The version is deliberately not pinned here: it is bumped every stage, and
     # test_every_asset_version_in_index_html_is_identical owns that invariant.
-    assert re.search(r'<script src="js/alignment\.js\?v=\d+"></script>', index_html_source)
+    assert re.search(r'<script defer src="js/alignment\.js\?v=\d+"></script>', index_html_source)
 
 
 COMMENT_ALIGNMENT_PY = (
@@ -797,7 +797,7 @@ def test_f3_containers_exist(index_html_source, element_id):
 
 
 def test_currentness_script_is_loaded_before_alignment(index_html_source):
-    assert re.search(r'<script src="js/currentness\.js\?v=\d+"></script>', index_html_source)
+    assert re.search(r'<script defer src="js/currentness\.js\?v=\d+"></script>', index_html_source)
     assert index_html_source.index("js/currentness.js") < index_html_source.index(
         "js/alignment.js"
     )
@@ -1008,12 +1008,15 @@ def test_timeline_refreshes_after_a_terminal_alignment_status():
     # The terminal branch of applyStatus refreshes the overview, which renders the
     # strip, the accounting panel and the timeline together.
     start = source.index("if (!IN_FLIGHT_STATUSES.has(lifecycle))")
-    assert "refreshOverview(viewVideoId)" in source[start : start + 900]
+    # The overview request may already be in flight (load() starts it with every
+    # other read), so the terminal branch passes that promise down rather than
+    # issuing a second request -- but it must still refresh the overview here.
+    assert "refreshOverview(viewVideoId, startedOverview)" in source[start : start + 1400]
     assert "PodLensTimeline.reset()" in source
 
 
 def test_timeline_script_is_loaded(index_html_source):
-    assert re.search(r'<script src="js/timeline\.js\?v=\d+"></script>', index_html_source)
+    assert re.search(r'<script defer src="js/timeline\.js\?v=\d+"></script>', index_html_source)
     assert index_html_source.index("js/timeline.js") < index_html_source.index("js/alignment.js")
 
 
@@ -1251,14 +1254,21 @@ def test_transcript_version_mismatch_is_warned_not_joined(matches_js_source):
 
 
 def test_decisions_are_paged_at_the_endpoint_maximum(matches_js_source):
-    assert "const PAGE_LIMIT = 100;" in matches_js_source
-    from app.api import schemas  # noqa: F401  (import kept for symmetry)
+    """The client's page size must be exactly the endpoint's maximum.
 
+    Asking for less means extra round-trips; asking for more is a 422. The
+    maximum is read from the live OpenAPI schema rather than hard-coded, so the
+    two can only ever drift if the client stops matching the server.
+    """
     operation = app.openapi()["paths"][
         "/api/videos/{video_id}/comment-alignment/matches"
     ]["get"]
     limit = next(p for p in operation["parameters"] if p["name"] == "limit")
-    assert limit["schema"]["maximum"] == 100, "the matches page limit changed"
+    server_max = limit["schema"]["maximum"]
+    assert server_max == 500, "the matches page limit changed"
+    assert f"const PAGE_LIMIT = {server_max};" in matches_js_source, (
+        f"matches.js PAGE_LIMIT must equal the endpoint maximum ({server_max})"
+    )
 
 
 def test_estimated_mode_segments_never_show_seconds(matches_js_source):
@@ -1332,7 +1342,7 @@ def test_matches_resets_on_video_switch(matches_js_source):
 
 
 def test_matches_script_is_loaded_after_the_timeline(index_html_source):
-    assert re.search(r'<script src="js/matches\.js\?v=\d+"></script>', index_html_source)
+    assert re.search(r'<script defer src="js/matches\.js\?v=\d+"></script>', index_html_source)
     assert index_html_source.index("js/matches.js") < index_html_source.index("js/alignment.js")
 
 
