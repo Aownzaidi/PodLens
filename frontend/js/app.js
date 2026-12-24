@@ -160,6 +160,73 @@ const PodLensApp = (() => {
     bar.hidden = !episodeBarReady || EPISODE_BAR_VIEWS.indexOf(currentViewId) === -1;
   }
 
+  // --- The home hero -------------------------------------------------------
+
+  /**
+   * The hero's gradient reaches the edges of the window and runs up behind the
+   * floating header, both of which need the page shell to behave differently.
+   * Rather than let the stylesheet guess, one class on <body> says "the home
+   * page is the open view" and the stylesheet keys off that. Leaving the page
+   * takes the class off again, so no other view ever sees it.
+   *
+   * It also parks the hero's decoration: another page open means nothing in
+   * the hero should still be animating.
+   */
+  function applyHomeChrome() {
+    const atHome = currentViewId === "view-target";
+    if (document.body) document.body.classList.toggle("is-home", atHome);
+    const hero = document.getElementById("home-hero");
+    if (hero) hero.classList.toggle("is-paused", !atHome);
+  }
+
+  /**
+   * Fill the hero's wave with decorative bars.
+   *
+   * Every height here comes from the bar's own position, never from an
+   * analysis: `edge` lifts the ends so the middle stays low and clear of the
+   * form, and the sine term gives the row its ragged podcast look. There is
+   * nothing to read in it, which is why the element is aria-hidden and carries
+   * no labels. Built once; re-running it would only redraw the same shape.
+   */
+  const HOME_WAVE_BARS = 72;
+  let homeWaveBuilt = false;
+
+  function buildHomeWave() {
+    const wave = document.getElementById("home-wave");
+    if (!wave || homeWaveBuilt) return;
+    homeWaveBuilt = true;
+
+    for (let i = 0; i < HOME_WAVE_BARS; i += 1) {
+      const x = i / (HOME_WAVE_BARS - 1);
+      const edge = Math.abs(x - 0.5) * 2;
+      const bar = document.createElement("i");
+      bar.style.height = `${42 + edge * 32 + Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.6)) * 30}%`;
+      bar.style.animationDelay = `${-((i * 37) % 26) / 10}s`;
+      wave.appendChild(bar);
+    }
+  }
+
+  /**
+   * Stop the drift and the beat while the hero is scrolled out of sight. The
+   * animations only move transform and opacity, so this is about not burning
+   * frames on something nobody can see rather than about correctness.
+   */
+  function watchHomeHero() {
+    const hero = document.getElementById("home-hero");
+    if (!hero || typeof window.IntersectionObserver !== "function") return;
+
+    new window.IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          // Never un-pause a hero that is parked because another page is open.
+          const atHome = currentViewId === "view-target";
+          hero.classList.toggle("is-paused", !atHome || !entry.isIntersecting);
+        });
+      },
+      { rootMargin: "80px" }
+    ).observe(hero);
+  }
+
   /**
    * Put the sliding underline under the active tab.
    *
@@ -205,6 +272,7 @@ const PodLensApp = (() => {
 
     currentViewId = viewId;
     applyEpisodeBarVisibility();
+    applyHomeChrome();
 
     document.querySelectorAll(".view").forEach((el) => {
       el.hidden = el.id !== viewId;
@@ -1286,7 +1354,10 @@ const PodLensApp = (() => {
     if (typeof PodLensAlignment !== "undefined") PodLensAlignment.init();
     setStatusPanel(false);
     setFormError(null);
+    // Before navigateTo, so the hero is complete the first time it is shown.
+    buildHomeWave();
     navigateTo("view-target");
+    watchHomeHero();
 
     const prefillUrl = new URLSearchParams(window.location.search).get("url");
     const urlInput = document.getElementById("url-input");

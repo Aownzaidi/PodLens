@@ -4,12 +4,22 @@
    responsive behavior across desktop, tablet, and mobile viewports.
    ========================================================================== */
 
+/* The same gradient the My videos hero opens with, but only as the top of the
+   page: it fades into --bg within the first 560px and nothing else on Discover
+   changes. no-repeat so it cannot tile down a long results list. */
 body.discovery-body {
   display: block;
   min-height: 100vh;
-  background: var(--bg);
+  background: linear-gradient(var(--home-hero-top), var(--bg) 88%) no-repeat top / 100% 560px,
+    var(--bg);
   color: var(--text);
   overflow-x: hidden;
+}
+
+/* The gradient has to be visible behind the floating bar, the way it is on
+   My videos; the bar itself is .discovery-header-inner and keeps its fill. */
+body.discovery-body .discovery-header {
+  background: transparent;
 }
 
 .sr-only {

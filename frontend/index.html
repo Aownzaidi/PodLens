@@ -8,7 +8,7 @@
      browser which ignores these tags and asks for /favicon.ico anyway gets a
      file instead of a 404. Both are served by the StaticFiles mount, so no
      route and no backend change is involved. -->
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=29" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=32" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <!-- Bricolage Grotesque for headings, Figtree for body text. Neither is
      vendored in this repo (there is no frontend/fonts directory), so both come
@@ -20,11 +20,11 @@
   href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=29" />
+<link rel="stylesheet" href="css/styles.css?v=32" />
 <!-- In <head> on purpose: applies a stored light/dark choice before the first
      paint. Light is the default for a new visitor, so there is nothing to apply
      unless dark was explicitly chosen. -->
-<script src="js/theme.js?v=29"></script>
+<script src="js/theme.js?v=32"></script>
 <!-- html2pdf is NOT loaded here. It is ~0.3 MB and only the report export uses
      it, so js/report.js fetches it from the CDN on the first export instead. -->
 </head>
@@ -48,7 +48,7 @@
          wordmark next to it, so it carries an empty alt rather than repeating
          the name. -->
     <button type="button" class="brand-wrapper" id="brand-home-link" title="Back to My videos">
-      <img src="logo.webp?v=29" alt="" class="brand-logo" width="28" height="28" />
+      <img src="logo.webp?v=32" alt="" class="brand-logo" width="28" height="28" />
       <span class="brand-meta">
         <span class="brand-name">PodLens</span>
       </span>
@@ -195,18 +195,39 @@
   <section id="view-target" class="view">
     <div class="target-hub">
 
-      <div class="analyze-block">
-        <h1 class="target-heading">See what listeners really think</h1>
+      <!-- The hero runs up behind the floating header (its own strip is made
+           transparent while this page is open) and down behind the white sheet
+           that carries My videos. Everything inside .home-art and .home-wave is
+           decoration: aria-hidden, pointer-events: none, no data of any kind. -->
+      <div class="home-hero" id="home-hero">
+
+        <div class="home-art" aria-hidden="true">
+          <div class="bit say l1"><em></em><em style="width:80%"></em><em style="width:55%"></em></div>
+          <div class="bit say spam l2"><em></em><em style="width:65%"></em></div>
+          <div class="bit say hot l3"><em style="width:90%"></em><em></em><em style="width:45%"></em></div>
+          <div class="bit r1"><svg width="104" height="104" viewBox="0 0 42 42" fill="none" stroke-width="7">
+            <circle cx="21" cy="21" r="16" stroke="#1FB56B" pathLength="100" stroke-dasharray="58 100" transform="rotate(-90 21 21)"/>
+            <circle cx="21" cy="21" r="16" stroke="#6F82A3" pathLength="100" stroke-dasharray="24 100" stroke-dashoffset="-60" transform="rotate(-90 21 21)"/>
+            <circle cx="21" cy="21" r="16" stroke="#FF7547" pathLength="100" stroke-dasharray="12 100" stroke-dashoffset="-86" transform="rotate(-90 21 21)"/></svg></div>
+          <div class="bit r2"><em></em><em style="width:70%"></em>
+            <svg style="display:block;margin:16px 0 0 auto" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#12151F" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></div>
+          <div class="bit r3"><s style="height:35%"></s><s style="height:60%"></s><s style="height:100%"></s><s style="height:75%"></s><s style="height:45%"></s></div>
+        </div>
+
+      <div class="analyze-block home-copy">
+        <h1 class="target-heading">See what listeners <span class="home-mark">really think</span></h1>
         <p class="target-lede">
           Paste a YouTube podcast episode. PodLens reads its comments, throws out
           the spam, and tells you what the audience actually said.
         </p>
 
         <form id="analyze-form" autocomplete="off">
-          <!-- A visible label, not a placeholder standing in for one: the
-               placeholder disappears the moment you type, and it is the field
-               this whole page exists for. -->
-          <label for="url-input" class="target-field-label">Episode URL</label>
+          <!-- The label is still here and still bound to the field; it is only
+               visually hidden, because in this layout the field and its button
+               are one pill and a label above it would break that shape. The
+               placeholder is not standing in for it: screen readers still get
+               "Episode URL". -->
+          <label for="url-input" class="target-field-label sr-only">Episode URL</label>
           <div class="target-input-row">
             <input
               id="url-input"
@@ -279,9 +300,16 @@
         </div>
       </div>
 
+        <!-- Filled by js/wave.js's home-hero routine with fixed decorative
+             bars. Lowest in the middle, so the pill above it stays clear. -->
+        <div class="home-wave" id="home-wave" aria-hidden="true"></div>
+      </div>
+
       <!-- Was two separate things: "Recent analyses" here and a History page in
            the rail. They listed the same rows from the same endpoint, so they
-           are one list now. -->
+           are one list now. The sheet slides up over the bottom of the wave. -->
+      <div class="home-sheet">
+        <div class="home-in">
       <div class="videos-block">
         <div class="videos-head">
           <h2>My videos</h2>
@@ -325,6 +353,8 @@
           <button type="button" id="quick-history-empty-cta" class="cyber-btn-secondary">
             Paste an episode URL
           </button>
+        </div>
+      </div>
         </div>
       </div>
     </div>
@@ -827,19 +857,19 @@
 
 <!-- Frontend Scripts (Cache-busted) -->
 <!-- auth.js first: app.js waits on PodLensAuth.init() before loading any data. -->
-<script defer src="js/auth.js?v=29"></script>
+<script defer src="js/auth.js?v=32"></script>
 <!-- Presentation only. Loaded before app.js, which calls into it from navigateTo. -->
-<script defer src="js/motion.js?v=29"></script>
-<script defer src="js/api.js?v=29"></script>
+<script defer src="js/motion.js?v=32"></script>
+<script defer src="js/api.js?v=32"></script>
 <!-- wave.js before dashboard.js, which asks it to load the episode's wave. -->
-<script defer src="js/wave.js?v=29"></script>
-<script defer src="js/dashboard.js?v=29"></script>
-<script defer src="js/comments.js?v=29"></script>
-<script defer src="js/report.js?v=29"></script>
-<script defer src="js/currentness.js?v=29"></script>
-<script defer src="js/timeline.js?v=29"></script>
-<script defer src="js/matches.js?v=29"></script>
-<script defer src="js/alignment.js?v=29"></script>
-<script defer src="js/app.js?v=29"></script>
+<script defer src="js/wave.js?v=32"></script>
+<script defer src="js/dashboard.js?v=32"></script>
+<script defer src="js/comments.js?v=32"></script>
+<script defer src="js/report.js?v=32"></script>
+<script defer src="js/currentness.js?v=32"></script>
+<script defer src="js/timeline.js?v=32"></script>
+<script defer src="js/matches.js?v=32"></script>
+<script defer src="js/alignment.js?v=32"></script>
+<script defer src="js/app.js?v=32"></script>
 </body>
 </html>

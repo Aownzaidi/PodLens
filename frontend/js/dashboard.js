@@ -196,6 +196,53 @@ const PodLensDashboard = (() => {
     setText("hero-bubble-meta", meta.join(" \u00b7 "));
 
     bubble.hidden = false;
+    makeHeroBubbleJumpToTopComments(bubble);
+  }
+
+  // The bubble is a shortcut to the section it was taken from. It is a figure,
+  // not a button -- a button may not contain a blockquote -- so the role and
+  // the key handling are added here, once, and the quote itself stays a quote.
+  let heroJumpBound = false;
+
+  function makeHeroBubbleJumpToTopComments(bubble) {
+    if (heroJumpBound) return;
+    heroJumpBound = true;
+
+    bubble.setAttribute("role", "button");
+    bubble.setAttribute("tabindex", "0");
+    bubble.setAttribute("aria-label", "Read this and the other top comments");
+
+    const jump = () => {
+      const target = document.getElementById("important-comments-grid");
+      if (!target) return;
+      // The stylesheet gives the grid a scroll-margin-top clear of the two
+      // sticky bars, so the heading is not left underneath them.
+      target.scrollIntoView({
+        behavior:
+          typeof PodLensMotion !== "undefined" && PodLensMotion.prefersReducedMotion()
+            ? "auto"
+            : "smooth",
+        block: "start",
+      });
+    };
+
+    bubble.addEventListener("click", jump);
+    bubble.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        jump();
+      } else if (event.key === " " || event.key === "Spacebar") {
+        // Space scrolls the page by default; the activation happens on keyup,
+        // the way a real button behaves.
+        event.preventDefault();
+      }
+    });
+    bubble.addEventListener("keyup", (event) => {
+      if (event.key === " " || event.key === "Spacebar") {
+        event.preventDefault();
+        jump();
+      }
+    });
   }
 
   function authorHandle(comment) {
@@ -331,7 +378,7 @@ const PodLensDashboard = (() => {
         dot.dataset.sentiment = slice.key;
         dot.setAttribute("aria-hidden", "true");
         btn.appendChild(dot);
-        btn.appendChild(node("span", null, slice.label));
+        btn.appendChild(node("span", "donut-legend-name", slice.label));
         btn.appendChild(
           node(
             "span",
@@ -436,10 +483,11 @@ const PodLensDashboard = (() => {
   // 4. Tile three: topics, and the ink tile: what they want next
   // ---------------------------------------------------------------------
 
-  // Four pills is the height that balances this tile against the donut and the
-  // dot field beside it. The rest are one click away; the list itself is never
-  // truncated, so nothing is lost.
-  const TOPICS_COLLAPSED = 4;
+  // Six pills fit the tile beside the donut and the dot field, and six is how
+  // many themes most episodes have -- at four, the tile hid two and showed a
+  // "Show 2 more" button for the sake of it. The rest are one click away; the
+  // list itself is never truncated, so nothing is lost.
+  const TOPICS_COLLAPSED = 6;
 
   let discussionThemes = [];
   let themesExpanded = false;
@@ -605,6 +653,8 @@ const PodLensDashboard = (() => {
     const available =
       insights && insights.status === "available" && insights.audience_summary;
 
+    summaryEl.classList.remove("is-single");
+
     if (!available) {
       // No summary: the reason, as plain text. A chat layout for a single
       // apology would dress up an absence as a conversation.
@@ -615,7 +665,14 @@ const PodLensDashboard = (() => {
     }
 
     // Untrusted LLM text; every bubble is filled with textContent.
-    splitIntoBubbles(insights.audience_summary).forEach((part, index) => {
+    const parts = splitIntoBubbles(insights.audience_summary);
+
+    // One sentence is not a conversation: a single left bubble leaves the whole
+    // right half of the band empty. It is drawn as one full-width pull quote
+    // instead. Two or more keep the alternating chat layout.
+    summaryEl.classList.toggle("is-single", parts.length === 1);
+
+    parts.forEach((part, index) => {
       const bubble = node("p", "audience-bubble", part);
       bubble.dataset.side = index % 2 === 0 ? "left" : "right";
       summaryEl.appendChild(bubble);
@@ -640,10 +697,15 @@ const PodLensDashboard = (() => {
     clampQueue = [];
     if (!pending.length) return;
     const measure = () => {
-      pending.forEach(({ quote, more }) => {
+      pending.forEach(({ quote, more, slot }) => {
         // A one-pixel slack: sub-pixel line heights make an unclamped quote
         // measure a fraction taller than its own box.
-        more.hidden = quote.scrollHeight - quote.clientHeight <= 1;
+        const cut = quote.scrollHeight - quote.clientHeight > 1;
+        if (cut) {
+          if (more.parentNode !== slot) slot.appendChild(more);
+        } else if (more.parentNode === slot) {
+          slot.removeChild(more);
+        }
       });
     };
     if (typeof window.requestAnimationFrame === "function") {
@@ -691,17 +753,23 @@ const PodLensDashboard = (() => {
     // Opening a card grows the card itself: the grid aligns its items to the
     // top, so the cards beside it keep their height and only the rows below
     // this one move down.
+    // The slot is always in the card and always the height of one button, so a
+    // card whose quote fits is exactly as tall as one whose quote was cut. The
+    // button is moved INTO the slot rather than hidden inside it: the global
+    // `[hidden] { display: none !important }` rule beats any per-element
+    // display, so an empty slot is the only way to hold the space reliably.
+    const moreSlot = node("div", "important-more-slot");
+
     const more = node("button", "important-more", "See more");
     more.type = "button";
-    more.hidden = true;
     more.setAttribute("aria-expanded", "false");
     more.addEventListener("click", () => {
       const expanded = card.classList.toggle("is-expanded");
       more.setAttribute("aria-expanded", expanded ? "true" : "false");
       more.textContent = expanded ? "See less" : "See more";
     });
-    card.appendChild(more);
-    clampQueue.push({ quote, more });
+    card.appendChild(moreSlot);
+    clampQueue.push({ quote, more, slot: moreSlot });
 
     (extras || []).forEach((el) => el && card.appendChild(el));
 
