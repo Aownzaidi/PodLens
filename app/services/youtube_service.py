@@ -109,6 +109,41 @@ class YouTubeService:
 
         return _metadata_from_video_item(items[0], fallback_video_id=video_id)
 
+    def list_caption_tracks(
+        self, video_id: str, timeout_seconds: float | None = None
+    ) -> list[dict[str, str | None]]:
+        """List a video's caption tracks via ``captions.list`` (part="snippet").
+
+        Costs 50 quota units per call (YouTube Data API v3 quota table), so call
+        it sparingly. Lists only -- no caption body is downloaded, which would
+        cost a further 200 units and require channel OAuth.
+
+        Each entry is ``{"language": <BCP-47 code>, "track_kind": <"asr"|"standard"|...>}``.
+        Raises ``YouTubeApiError`` on any API failure, including quota exhaustion.
+        """
+        client = self._get_client()
+        request = client.captions().list(part="snippet", videoId=video_id)
+        try:
+            if timeout_seconds is not None:
+                import httplib2
+
+                response = request.execute(http=httplib2.Http(timeout=timeout_seconds))
+            else:
+                response = request.execute()
+        except HttpError as exc:
+            raise YouTubeApiError(self._describe_http_error(exc)) from exc
+
+        tracks: list[dict[str, str | None]] = []
+        for item in response.get("items", []) or []:
+            snippet = item.get("snippet", {}) or {}
+            tracks.append(
+                {
+                    "language": snippet.get("language"),
+                    "track_kind": snippet.get("trackKind"),
+                }
+            )
+        return tracks
+
     def fetch_videos_batch(self, video_ids: list[str] | tuple[str, ...]) -> list[VideoMetadata]:
         """Fetch full VideoMetadata (including description & duration) for up to 50 IDs per API call (1 unit)."""
         cleaned: list[str] = []

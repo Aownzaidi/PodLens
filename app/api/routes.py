@@ -115,6 +115,60 @@ def _run_pipeline_background(analysis_id: int, url: str) -> None:
         pipeline.run(db, analysis_id, url)
 
 
+LANGUAGE_REJECTED_MESSAGE = (
+    "Only English podcasts are supported. This video is marked as being in another language."
+)
+VALIDATION_UNAVAILABLE_MESSAGE = "We could not check this video right now. Please try again."
+SPEECH_LANGUAGE_REJECTED_MESSAGE = (
+    "Only English podcasts are supported. The speech in this video appears to be in another language."
+)
+
+# Wall-clock budget for listing caption tracks. Exceeding it allows the video.
+CAPTION_LISTING_TIMEOUT_SECONDS = 5.0
+
+
+def _is_english_code(code: str | None) -> bool:
+    """True only for an explicitly English BCP-47 code ("en", "en-US", "EN_gb")."""
+    norm = str(code or "").strip().lower().replace("_", "-")
+    return norm == "en" or norm.startswith("en-")
+
+
+def _is_english_audio_language(code: str | None) -> bool:
+    """True when YouTube's defaultAudioLanguage is English (or absent/unknown)."""
+    if not str(code or "").strip():
+        return True
+    return _is_english_code(code)
+
+
+def _list_auto_caption_languages(
+    youtube_service: YouTubeService, video_id: str
+) -> list[str] | None:
+    """Language codes of the video's auto-generated caption tracks, or None if unknown.
+
+    One ``captions.list`` call (50 quota units), listing only -- no caption body
+    is downloaded. Returns None whenever the listing fails, is blocked, runs out
+    of quota, or times out, so this check can never block a video because of its
+    own failure. The warning carries only the exception type: no key, no URL.
+    """
+    try:
+        tracks = youtube_service.list_caption_tracks(
+            video_id, timeout_seconds=CAPTION_LISTING_TIMEOUT_SECONDS
+        )
+    except Exception as exc:  # noqa: BLE001 - any failure means "unknown"
+        logger.warning(
+            "Caption listing unavailable for %s (%s); allowing video without a speech-language check.",
+            video_id,
+            type(exc).__name__,
+        )
+        return None
+
+    return [
+        str(track.get("language") or "")
+        for track in tracks
+        if str(track.get("track_kind") or "").strip().lower() == "asr"
+    ]
+
+
 def _validate_podcast_video(settings, video_id: str) -> None:
     """Enforce YouTube podcast validation before accepting analysis or transcript ingestion."""
     if not settings.youtube_configured:
@@ -131,6 +185,29 @@ def _validate_podcast_video(settings, video_id: str) -> None:
 
         youtube_service = YouTubeService(api_key=settings.youtube_api_key)
         metadata = youtube_service.fetch_video_metadata(video_id)
+
+        # Language gate runs BEFORE the podcast classifier so no LLM call is
+        # spent on a video we are going to reject anyway.
+        audio_language = getattr(metadata, "default_audio_language", None)
+        if audio_language and not _is_english_audio_language(audio_language):
+            raise HTTPException(status_code=422, detail=LANGUAGE_REJECTED_MESSAGE)
+
+        if not audio_language:
+            logger.info(
+                "No defaultAudioLanguage on %s; falling back to the caption-track check.",
+                video_id,
+            )
+
+        # The declared language lies often enough (an English title and
+        # defaultAudioLanguage on a Hindi episode), so auto-generated caption
+        # tracks -- which YouTube derives from the speech itself -- are checked
+        # too. Manual tracks are ignored: they can be translations.
+        auto_languages = _list_auto_caption_languages(youtube_service, video_id)
+        if auto_languages and not any(_is_english_code(code) for code in auto_languages):
+            raise HTTPException(
+                status_code=422, detail=SPEECH_LANGUAGE_REJECTED_MESSAGE
+            )
+
         classifier_llm = PodcastClassifierLLM(
             api_key=settings.classifier_api_key,
             model=settings.classifier_model,
@@ -144,9 +221,16 @@ def _validate_podcast_video(settings, video_id: str) -> None:
             )
     except HTTPException:
         raise
-    except Exception as exc:
+    except PodLensError as exc:
+        # Known, user-readable problems (video not found, quota, missing key).
         logger.warning("Podcast validation failed for %s: %s", video_id, exc)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        # Unexpected failure: log it, never surface the raw exception.
+        logger.exception("Unexpected podcast validation failure for %s: %s", video_id, exc)
+        raise HTTPException(
+            status_code=503, detail=VALIDATION_UNAVAILABLE_MESSAGE
+        ) from exc
 
 
 def _require_analysis_access(db: Session, user, analysis_id: int):

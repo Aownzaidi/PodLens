@@ -40,7 +40,10 @@ const PodLensTimeline = (() => {
   // Server defaults, so a first load reproduces the Stage 4 reference data.
   const DEFAULTS = { bucketSeconds: 60, bucketCount: 20, minSample: 3 };
 
-  const PLOT = { width: 960, height: 260, left: 48, right: 16, top: 24, bottom: 46 };
+  // The chart is the page's main attraction, so it is drawn tall: 260 made a
+  // 20-bucket episode a strip. Every coordinate below is derived from these,
+  // so the taller plot needs no other change.
+  const PLOT = { width: 960, height: 360, left: 52, right: 18, top: 30, bottom: 52 };
 
   // --- State --------------------------------------------------------------
   let videoId = null;
@@ -180,6 +183,12 @@ const PodLensTimeline = (() => {
     return defs;
   }
 
+  /** The one line under the chart that every bucket writes into. */
+  function setChartReadout(text) {
+    const el = document.getElementById("tl-readout");
+    if (el) el.textContent = text || "";
+  }
+
   function buildChart(data) {
     const mode = data.timeline_mode;
     const buckets = data.buckets || [];
@@ -234,6 +243,17 @@ const PodLensTimeline = (() => {
         role: "button",
         "aria-label": describeBucket(bucket, mode, data.min_sample).replace(/\n/g, ". "),
       });
+
+      // Hover, tap and keyboard focus all write the same sentence into the one
+      // readout under the chart, so the bucket's time and counts are reachable
+      // without a tooltip a touch device or a screen reader cannot open.
+      const summary = describeBucket(bucket, mode, data.min_sample).replace(/\n/g, " · ");
+      const showThis = () => setChartReadout(summary);
+      group.addEventListener("mouseenter", showThis);
+      group.addEventListener("focus", showThis);
+      group.addEventListener("mouseleave", () => setChartReadout(""));
+      group.addEventListener("blur", () => setChartReadout(""));
+      group.addEventListener("pointerdown", showThis);
 
       // A full-slot transparent hit area, so narrow/empty bars stay clickable.
       group.appendChild(
@@ -591,19 +611,29 @@ const PodLensTimeline = (() => {
     }
     if (!timeline) return;
 
+    // Everything this module has to say that is a setting rather than a
+    // finding. Cleared first, so a redraw replaces it instead of stacking.
+    const technical = document.getElementById("tl-technical");
+    if (technical) clear(technical);
+
     const panel = node("div", "tl-panel");
     const head = node("div", "tl-head");
     head.appendChild(node("span", "tl-title", "Audience sentiment timeline"));
-    head.appendChild(
-      node(
-        "code",
-        "tl-mode",
-        timeline.timeline_mode === MODE_TIMESTAMP
-          ? "timestamp mode"
-          : "estimated_relative mode"
-      )
-    );
     panel.appendChild(head);
+
+    // The raw mode name is machinery; the estimated-mode caption below says
+    // the same thing in words where it changes how the chart is read.
+    if (technical) {
+      technical.appendChild(
+        node(
+          "p",
+          "technical-line",
+          timeline.timeline_mode === MODE_TIMESTAMP
+            ? "Timeline mode: timestamp"
+            : "Timeline mode: estimated_relative"
+        )
+      );
+    }
 
     // The timeline is always requested with verify_currentness=true, so its
     // status should match the overview's. Only a difference is worth words.
@@ -648,6 +678,17 @@ const PodLensTimeline = (() => {
     }
 
     panel.appendChild(showTable ? buildTable(timeline) : buildChart(timeline));
+
+    if (!showTable) {
+      // Written by whichever bucket is hovered, tapped or focused. Empty at
+      // rest, so the placeholder in the stylesheet shows instead.
+      const readout = node("p", "tl-readout");
+      readout.id = "tl-readout";
+      readout.setAttribute("role", "status");
+      readout.dataset.placeholder = "Point at a bar to see that moment.";
+      panel.appendChild(readout);
+    }
+
     panel.appendChild(buildLegend(timeline));
 
     // parameters.warnings: widened, clamped or ignored knobs.
@@ -662,8 +703,10 @@ const PodLensTimeline = (() => {
     const appliedText = Object.entries(applied)
       .map(([key, value]) => `${key}=${value}`)
       .join(" · ");
-    if (appliedText) {
-      panel.appendChild(node("p", "tl-applied", `Applied: ${appliedText}`));
+    // Threshold and window settings belong with the other machinery, not
+    // between the chart and the moments people actually read.
+    if (appliedText && technical) {
+      technical.appendChild(node("p", "technical-line", `Applied: ${appliedText}`));
     }
 
     if (selectedBucketIndex !== null) {

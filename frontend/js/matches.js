@@ -150,57 +150,54 @@ const PodLensMatches = (() => {
 
   // --- Comment chip -------------------------------------------------------
 
+  /**
+   * A matched comment, drawn as the Overview's comment card.
+   *
+   * The card itself -- the four-line clamp, the "See more" that appears only
+   * when the clamp cut something, and the hover and focus states -- comes from
+   * js/dashboard.js, so this page cannot drift from the other two. Only what
+   * sits above the quote and in the footer is this page's own: the sentiment,
+   * how strong the match was, and the way back to the evidence.
+   */
   function buildCommentChip(decision) {
     const match = rank1Match(decision);
-    const chip = node("div", "mx-comment");
-
-    const head = node("div", "mx-comment-head");
     const sentiment = sentimentByCommentId.get(decision.comment_id);
-    head.appendChild(
-      node(
-        "span",
-        sentimentBadgeClass(sentiment),
+
+    const head = [
+      PodLensDashboard.sentimentBadgeNode(
+        sentiment,
         sentiment ? sentiment.toUpperCase() : "NO LABEL"
-      )
-    );
+      ),
+    ];
+
     if (decision.primary_alignment_source === "explicit_timestamp") {
       // The commenter wrote a timestamp; this placement is their own, not ours.
       const marker = node("span", "mx-timestamp-marker", "⏱ timestamped by the commenter");
       marker.title =
         "This comment contains an explicit timestamp, so it was placed by that timestamp " +
         "rather than by semantic similarity.";
-      head.appendChild(marker);
+      head.push(marker);
     }
-    head.appendChild(node("span", "mx-score", `similarity ${formatScore(decision.top_similarity_score)}`));
+
+    head.push(node("span", "mx-score", `similarity ${formatScore(decision.top_similarity_score)}`));
     if (match && match.alignment_source) {
-      head.appendChild(node("span", "mx-source", match.alignment_source));
-    }
-    chip.appendChild(head);
-
-    const full = String(decision.current_comment_text || "");
-    const body = node("p", "mx-comment-text", truncate(full, TEXT_PREVIEW_CHARS));
-    chip.appendChild(body);
-
-    if (full.length > TEXT_PREVIEW_CHARS) {
-      const more = node("button", "mx-link", "Show full comment");
-      more.type = "button";
-      let expanded = false;
-      more.addEventListener("click", (event) => {
-        event.stopPropagation();
-        expanded = !expanded;
-        body.textContent = expanded ? full : truncate(full, TEXT_PREVIEW_CHARS);
-        more.textContent = expanded ? "Show less" : "Show full comment";
-      });
-      chip.appendChild(more);
+      head.push(node("span", "mx-source", match.alignment_source));
     }
 
     const detail = node("button", "mx-link", "Why this segment?");
     detail.type = "button";
+
+    const chip = PodLensDashboard.commentCard({
+      text: decision.current_comment_text || "",
+      head,
+      footer: [detail],
+    });
+    chip.classList.add("mx-comment");
+
     detail.addEventListener("click", (event) => {
       event.stopPropagation();
       openDetail(decision.comment_id, chip);
     });
-    chip.appendChild(detail);
 
     return chip;
   }
@@ -437,17 +434,24 @@ const PodLensMatches = (() => {
     const panel = node("div", "mx-panel");
     const head = node("div", "mx-head");
     head.appendChild(node("span", "mx-title", "Transcript and matched comments"));
-    if (transcript && transcript.transcript) {
-      head.appendChild(
-        node(
-          "code",
-          "mx-transcript-id",
-          `transcript ${transcript.transcript.id} v${transcript.transcript.version_number} · ` +
-            `${transcript.transcript.segment_count} segments`
-        )
-      );
-    }
     panel.appendChild(head);
+
+    // The transcript's id and version say nothing about what the comments
+    // mean, so they live in the collapsed technical box with the rest.
+    const technical = document.getElementById("mx-technical");
+    if (technical) {
+      clear(technical);
+      if (transcript && transcript.transcript) {
+        technical.appendChild(
+          node(
+            "p",
+            "technical-line",
+            `Transcript ${transcript.transcript.id} v${transcript.transcript.version_number} · ` +
+              `${transcript.transcript.segment_count} segments`
+          )
+        );
+      }
+    }
 
     if (versionWarning) {
       // Not joined: segment ids from two transcripts are not comparable.
@@ -479,6 +483,10 @@ const PodLensMatches = (() => {
     panel.appendChild(buildSpine());
     box.appendChild(panel);
     applyFilter();
+
+    // The cards are in the document now, so their four-line clamp can be
+    // measured and only the cards that were actually cut get a "See more".
+    PodLensDashboard.revealClampedQuotes();
   }
 
   // --- Loading ------------------------------------------------------------

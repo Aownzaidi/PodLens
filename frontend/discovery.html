@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>PodLens — Podcast Discovery &amp; AI Video Summary</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=25" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=29" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,20 +12,33 @@
   href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=25" />
-<link rel="stylesheet" href="css/discovery.css?v=25" />
-<script src="js/theme.js?v=25"></script>
+<link rel="stylesheet" href="css/styles.css?v=29" />
+<link rel="stylesheet" href="css/discovery.css?v=29" />
+<script src="js/theme.js?v=29"></script>
 </head>
 <body class="discovery-body">
 
 <header class="discovery-header">
   <div class="discovery-header-inner">
+    <!-- The way back to the workspace list, matching the one on the episode
+         bar. A plain link, so the browser's own history keeps working exactly
+         as it did. It shares .episode-back-label with the workspace button so
+         both are clipped to the arrow alone at the same width. -->
+    <a href="/" class="discovery-back" id="discovery-back-link">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <line x1="19" y1="12" x2="5" y2="12"></line>
+        <polyline points="11 18 5 12 11 6"></polyline>
+      </svg>
+      <span class="sr-only">Back to</span>
+      <span class="episode-back-label">My videos</span>
+    </a>
+
     <a href="/discovery.html" class="discovery-brand" id="discovery-brand-link" title="PodLens Discovery">
       <!-- The shared brand mark, same file as the workspace header and the
            sign-in page: Discover used to draw its own microphone glyph, so the
            three pages did not look like the same product. Decorative beside the
            "PodLens" wordmark next to it. -->
-      <img src="logo.webp?v=25" alt="" class="brand-logo" width="28" height="28" />
+      <img src="logo.webp?v=29" alt="" class="brand-logo" width="28" height="28" />
       <div class="brand-meta">
         <span class="brand-name">PodLens</span>
         <span class="brand-tagline">Podcast discovery</span>
@@ -254,6 +267,6 @@
   </section>
 </main>
 
-<script defer src="js/discovery.js?v=25"></script>
+<script defer src="js/discovery.js?v=29"></script>
 </body>
 </html>

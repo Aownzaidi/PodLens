@@ -1298,7 +1298,12 @@ def test_comment_chip_shows_the_required_facts(matches_js_source):
     assert 'decision.primary_alignment_source === "explicit_timestamp"' in matches_js_source
     assert "mx-timestamp-marker" in matches_js_source
     assert "similarity ${formatScore(decision.top_similarity_score)}" in matches_js_source
-    assert "Show full comment" in matches_js_source
+    # A long comment is still openable in place, but the affordance is now the
+    # Overview's own "See more": the chip is built by the shared card builder
+    # rather than by a second, slightly different truncation of its own.
+    assert "PodLensDashboard.commentCard(" in matches_js_source
+    dashboard_js = (FRONTEND / "js" / "dashboard.js").read_text(encoding="utf-8")
+    assert '"important-more", "See more"' in dashboard_js
 
 
 def test_detail_panel_uses_the_single_match_endpoint(matches_js_source):

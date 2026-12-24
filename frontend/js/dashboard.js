@@ -237,6 +237,53 @@ const PodLensDashboard = (() => {
     setText("donut-centre-count", slice.countText);
   }
 
+  // Bound once. Pointing at a slice of the ring does exactly what pointing at
+  // its legend row does -- the ring is not a second, weaker control.
+  //
+  // The ring is a conic gradient, not three shaped elements, so the slice is
+  // worked out from the pointer's angle about the centre using the SAME two
+  // angles the gradient is drawn from. Keyboard users reach every slice
+  // through the legend buttons, which are real buttons in the tab order.
+  let donutPointerBound = false;
+
+  function sliceAtPointer(donut, event) {
+    const rect = donut.getBoundingClientRect();
+    if (!rect.width) return null;
+
+    const radius = rect.width / 2;
+    const dx = event.clientX - (rect.left + radius);
+    const dy = event.clientY - (rect.top + radius);
+    const distance = Math.sqrt(dx * dx + dy * dy);
+
+    // Only the ring band itself, so the hole in the middle is not a slice.
+    if (distance > radius || distance < radius * 0.5) return null;
+
+    // Clockwise from twelve o'clock, which is where a conic gradient starts.
+    let deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+    if (deg < 0) deg += 360;
+
+    return donutSlices.find((s) => s.to > s.from && deg >= s.from && deg < s.to) || null;
+  }
+
+  function bindDonutPointer(donut) {
+    if (!donut || donutPointerBound || typeof donut.addEventListener !== "function") return;
+    donutPointerBound = true;
+
+    const pick = (event) => showDonutSlice(sliceAtPointer(donut, event));
+    donut.addEventListener("pointermove", pick);
+    donut.addEventListener("pointerdown", pick);
+    donut.addEventListener("pointerleave", () => showDonutSlice(null));
+
+    // Touch leaves no "pointer left" event, so a tap anywhere else is what
+    // releases the slice. Without this a tapped slice would stay picked.
+    document.addEventListener("pointerdown", (event) => {
+      if (donut.contains && donut.contains(event.target)) return;
+      const legend = document.getElementById("sentiment-legend");
+      if (legend && legend.contains && legend.contains(event.target)) return;
+      showDonutSlice(null);
+    });
+  }
+
   function renderSentimentTile(data) {
     const { positive, neutral, negative, total } = sentimentCounts(data);
 
@@ -307,6 +354,8 @@ const PodLensDashboard = (() => {
         legend.appendChild(li);
       });
     }
+
+    bindDonutPointer(donut);
 
     // The ring's text alternative. Colour is not the only carrier: the legend
     // beside it already names and counts every slice, and this repeats the
@@ -604,13 +653,33 @@ const PodLensDashboard = (() => {
     }
   }
 
-  function importantCommentCard(c) {
+  /**
+   * The one comment card used by Overview, the Comments page and the matched
+   * comments on Timeline.
+   *
+   * Every page needs the same object -- a quote clamped to four lines, a
+   * "See more" that appears only when the clamp actually cut something, and a
+   * footer row -- and differs only in what sits above the quote and in the
+   * footer. Those are passed in as nodes, so the three pages share this code
+   * instead of each keeping a copy of the clamp measurement and the hover
+   * contract that goes with it.
+   *
+   * `text` reaches the DOM through textContent; every caller passes untrusted
+   * comment text.
+   */
+  function commentCard({ text, head, footer, extras } = {}) {
     const card = node("div", "important-card");
+
+    if (head && head.length) {
+      const headRow = node("div", "important-head");
+      head.forEach((el) => el && headRow.appendChild(el));
+      card.appendChild(headRow);
+    }
 
     // The quote is not wrapped in typed-in quotation marks: comment text from
     // YouTube very often already opens and closes with its own, which gave
     // every other card a doubled "" at each end.
-    const quote = node("p", "important-quote", c.original_text == null ? "" : String(c.original_text));
+    const quote = node("p", "important-quote", text == null ? "" : String(text));
     card.appendChild(quote);
 
     // Long comments are clamped to four lines so one 900-word rant cannot set
@@ -619,8 +688,9 @@ const PodLensDashboard = (() => {
     // from a character count, because wrapping depends on the column width and
     // the font that loaded.
     //
-    // Opening a card does not change its box: the quote scrolls inside the
-    // height it already had, so the cards beside it in the row never move.
+    // Opening a card grows the card itself: the grid aligns its items to the
+    // top, so the cards beside it keep their height and only the rows below
+    // this one move down.
     const more = node("button", "important-more", "See more");
     more.type = "button";
     more.hidden = true;
@@ -633,24 +703,38 @@ const PodLensDashboard = (() => {
     card.appendChild(more);
     clampQueue.push({ quote, more });
 
-    const footer = node("div", "important-footer");
-    footer.appendChild(node("span", "important-author", `@${authorHandle(c)}`));
+    (extras || []).forEach((el) => el && card.appendChild(el));
 
-    // "1 likes" read as a bug every time. The count itself is untouched.
-    const likes = Number(c.like_count) || 0;
-    footer.appendChild(node("span", null, plural(likes, "like", "likes")));
-
-    if (c.sentiment_label) {
-      const badge = node(
-        "span",
-        `terminal-badge ${sentimentBadgeClass(c.sentiment_label)}`,
-        String(c.sentiment_label)
-      );
-      footer.appendChild(badge);
-    }
-
-    card.appendChild(footer);
+    const footerRow = node("div", "important-footer");
+    (footer || []).forEach((el) => el && footerRow.appendChild(el));
+    card.appendChild(footerRow);
     return card;
+  }
+
+  /**
+   * The sentiment pill every page draws the same way.
+   *
+   * `display` overrides the visible text without changing which colour the
+   * label picks: the Overview writes "positive", the Comments page and the
+   * Timeline write "POSITIVE", and both are the same badge underneath.
+   */
+  function sentimentBadgeNode(label, display) {
+    const text = display != null ? String(display) : label ? String(label) : "";
+    if (!text) return null;
+    return node("span", `terminal-badge ${sentimentBadgeClass(label)}`, text);
+  }
+
+  function importantCommentCard(c) {
+    const likes = Number(c.like_count) || 0;
+    return commentCard({
+      text: c.original_text,
+      footer: [
+        node("span", "important-author", `@${authorHandle(c)}`),
+        // "1 likes" read as a bug every time. The count itself is untouched.
+        node("span", null, plural(likes, "like", "likes")),
+        c.sentiment_label ? sentimentBadgeNode(c.sentiment_label) : null,
+      ],
+    });
   }
 
   function paintImportantComments() {
@@ -815,6 +899,13 @@ const PodLensDashboard = (() => {
     render,
     escapeHtml,
     sentimentBadgeClass,
+    // Shared with comments.js and matches.js, so all three pages draw the one
+    // comment card rather than three that drift apart.
+    commentCard,
+    sentimentBadgeNode,
+    revealClampedQuotes,
+    node,
+    clear,
     toggleImportantComments,
     toggleTopics,
     // Exported for the headline-rule checks, which run under node.

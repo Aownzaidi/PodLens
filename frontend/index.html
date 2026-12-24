@@ -8,7 +8,7 @@
      browser which ignores these tags and asks for /favicon.ico anyway gets a
      file instead of a 404. Both are served by the StaticFiles mount, so no
      route and no backend change is involved. -->
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=25" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=29" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <!-- Bricolage Grotesque for headings, Figtree for body text. Neither is
      vendored in this repo (there is no frontend/fonts directory), so both come
@@ -20,11 +20,11 @@
   href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=25" />
+<link rel="stylesheet" href="css/styles.css?v=29" />
 <!-- In <head> on purpose: applies a stored light/dark choice before the first
      paint. Light is the default for a new visitor, so there is nothing to apply
      unless dark was explicitly chosen. -->
-<script src="js/theme.js?v=25"></script>
+<script src="js/theme.js?v=29"></script>
 <!-- html2pdf is NOT loaded here. It is ~0.3 MB and only the report export uses
      it, so js/report.js fetches it from the CDN on the first export instead. -->
 </head>
@@ -48,7 +48,7 @@
          wordmark next to it, so it carries an empty alt rather than repeating
          the name. -->
     <button type="button" class="brand-wrapper" id="brand-home-link" title="Back to My videos">
-      <img src="logo.webp?v=25" alt="" class="brand-logo" width="28" height="28" />
+      <img src="logo.webp?v=29" alt="" class="brand-logo" width="28" height="28" />
       <span class="brand-meta">
         <span class="brand-name">PodLens</span>
       </span>
@@ -140,6 +140,20 @@
      ====================================================================== -->
 <div class="episode-bar" id="episode-bar" hidden>
   <div class="container episode-bar-inner">
+    <!-- The way back to the list. Its accessible name is always the full
+         "Back to My videos"; below 680px the visible word is clipped rather
+         than removed, so the arrow stands alone without the name changing.
+         js/app.js restores the scroll position My videos had when it was
+         left, and nothing about browser history or routing is touched. -->
+    <button type="button" id="episode-back-btn" class="episode-back">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <line x1="19" y1="12" x2="5" y2="12"></line>
+        <polyline points="11 18 5 12 11 6"></polyline>
+      </svg>
+      <span class="sr-only">Back to</span>
+      <span class="episode-back-label">My videos</span>
+    </button>
+
     <div class="episode-identity">
       <img id="episode-thumb" class="episode-thumb" alt="" width="64" height="36" hidden />
       <span class="episode-identity-text">
@@ -212,9 +226,15 @@
                validation message, and sets aria-invalid on the field. role is
                not set here: the element is present from the start, and a live
                region that exists on load would announce the hint itself. -->
-          <p id="url-input-hint" class="target-field-hint">
-            Any youtube.com or youtu.be episode link works.
-          </p>
+          <p id="url-input-hint" class="target-field-hint"><strong class="hint-lead">English podcast videos only.</strong> Paste a youtube.com or youtu.be link.</p>
+
+          <!-- The one place a rejected submission is reported. It sits inside
+               the form, directly under the field it is about and above
+               Options, so it is the width of the form rather than the width of
+               the page. js/app.js builds the card inside it; the element, its
+               id and its role="alert" are unchanged, so every other caller of
+               setFormError still reaches the same live region. -->
+          <div id="form-error" class="oops" role="alert" hidden></div>
 
           <!-- Everything that is not the URL lives behind one disclosure, so
                the page offers a single decision by default. -->
@@ -234,12 +254,12 @@
                 />
                 <span id="max-comments-val" class="slider-val">200</span>
               </div>
-              <p class="tile-note">Podcast episodes only.</p>
+              <!-- The "Podcast episodes only" note used to sit here. It now
+                   leads the hint under the URL field, where it is read before
+                   the link is pasted rather than behind a disclosure. -->
             </div>
           </details>
         </form>
-
-        <div id="form-error" class="error-banner" role="alert" hidden></div>
 
         <!-- Live analysis status.
              The sentence and the stage chips both come from the status endpoint
@@ -267,6 +287,12 @@
           <h2>My videos</h2>
           <span class="videos-count" id="videos-count"></span>
         </div>
+
+        <!-- Failures that belong to this list -- a delete that did not go
+             through, a saved analysis that would not open -- are reported
+             here, beside the rows they are about, rather than as an "analysis
+             failed" card on the form above. -->
+        <p id="videos-notice" class="videos-notice" role="alert" hidden></p>
 
         <!-- Shown while the first list is still in flight, so the section does
              not jump from nothing to three cards. -->
@@ -531,8 +557,13 @@
     </div>
 
     <div id="comments-content-wrap" class="comments-panel">
-      <div class="section-tag">Comments</div>
+      <div class="section-head">
+        <h2>Comments</h2>
+        <p>Every comment the run read, with what the models made of it.</p>
+      </div>
 
+      <!-- Search, filters and sort in one row that wraps rather than stacks
+           into three separate bands on a narrow screen. -->
       <div class="comments-toolbar-row">
         <div class="filter-pills-group" id="filter-pills-container">
           <button type="button" class="filter-pill active" data-filter="all">All</button>
@@ -553,23 +584,11 @@
         </div>
       </div>
 
-      <div class="table-scroll-container">
-        <table class="terminal-table">
-          <thead>
-            <tr>
-              <th class="col-author">Author</th>
-              <th class="col-comment">Comment</th>
-              <th class="col-sentiment">Sentiment</th>
-              <th class="col-spam">Spam</th>
-              <th class="col-scores">Scores</th>
-            </tr>
-          </thead>
-          <tbody id="comments-tbody">
-            <tr>
-              <td colspan="5" class="text-dim" style="text-align: center; padding: 2rem;">Loading comments…</td>
-            </tr>
-          </tbody>
-        </table>
+      <!-- The same card the Overview and the Timeline use, built by the same
+           function in js/dashboard.js. The table this replaced put a 900-word
+           comment in a 5-column row and made every other row unreadable. -->
+      <div id="comments-grid" class="important-comments-grid comments-grid">
+        <p class="comments-state comments-state-loading" aria-busy="true">Loading comments…</p>
       </div>
 
       <!-- Pagination -->
@@ -599,16 +618,16 @@
       </button>
     </div>
 
+    <!-- Read top to bottom as one argument, the way the Overview is: a short
+         heading, then the chart, then the moments and the comments matched to
+         them. Everything technical -- the episode id, the transcript version,
+         the currentness code, the applied thresholds -- is collapsed into one
+         "Technical details" section at the very bottom. Not one id has moved;
+         only the order they appear in has. -->
     <div id="alignment-content-wrap" class="alignment-panel">
-      <div class="section-tag">Timeline &amp; alignment</div>
-
-      <!-- Active target: title and video id are filled via textContent only. -->
-      <div class="alignment-target-strip">
-        <div class="alignment-target-main">
-          <span id="alignment-video-title" class="alignment-target-title"></span>
-          <span id="alignment-video-id" class="alignment-target-id"></span>
-        </div>
-        <div id="alignment-transcript-line" class="alignment-transcript-line"></div>
+      <div class="section-head">
+        <h2>Timeline</h2>
+        <p>When the audience reacted, and which comments landed where.</p>
       </div>
 
       <div id="alignment-message" class="alignment-message" role="status" hidden></div>
@@ -704,13 +723,43 @@
         </div>
       </div>
 
-      <!-- Currentness strip and comment accounting (F3). -->
+      <!-- Whether the run still matches the episode. Plain words, and a
+           warning the reader needs in order to trust the chart below it, so
+           it stays visible; only its status code is hidden by the
+           stylesheet. -->
       <div id="alignment-currentness"></div>
-      <div id="alignment-accounting"></div>
 
-      <!-- Sentiment timeline chart (F4) and the transcript spine (F5). -->
+      <!-- The main attraction: the sentiment chart (F4), then the moments and
+           the comments matched to them (F5). -->
       <div id="alignment-timeline"></div>
       <div id="alignment-matches"></div>
+
+      <!-- What the run counted. Numbers with plain labels, so they stay out
+           in the open rather than behind the disclosure. -->
+      <div id="alignment-accounting"></div>
+
+      <!-- Ids, versions, thresholds and the rest of the machinery. One place,
+           closed by default. -->
+      <details class="about-analysis alignment-technical" id="alignment-technical">
+        <summary>Technical details</summary>
+        <div class="about-body">
+          <!-- Active target: title and video id are filled via textContent only. -->
+          <div class="alignment-target-strip">
+            <div class="alignment-target-main">
+              <span id="alignment-video-title" class="alignment-target-title"></span>
+              <span id="alignment-video-id" class="alignment-target-id"></span>
+            </div>
+            <div id="alignment-transcript-line" class="alignment-transcript-line"></div>
+          </div>
+
+          <!-- Filled by js/timeline.js and js/matches.js with the settings
+               they actually applied and the transcript they actually read.
+               Each module clears its own box on every redraw, so these never
+               accumulate. -->
+          <div id="tl-technical" class="technical-slot"></div>
+          <div id="mx-technical" class="technical-slot"></div>
+        </div>
+      </details>
     </div>
   </section>
 
@@ -778,19 +827,19 @@
 
 <!-- Frontend Scripts (Cache-busted) -->
 <!-- auth.js first: app.js waits on PodLensAuth.init() before loading any data. -->
-<script defer src="js/auth.js?v=25"></script>
+<script defer src="js/auth.js?v=29"></script>
 <!-- Presentation only. Loaded before app.js, which calls into it from navigateTo. -->
-<script defer src="js/motion.js?v=25"></script>
-<script defer src="js/api.js?v=25"></script>
+<script defer src="js/motion.js?v=29"></script>
+<script defer src="js/api.js?v=29"></script>
 <!-- wave.js before dashboard.js, which asks it to load the episode's wave. -->
-<script defer src="js/wave.js?v=25"></script>
-<script defer src="js/dashboard.js?v=25"></script>
-<script defer src="js/comments.js?v=25"></script>
-<script defer src="js/report.js?v=25"></script>
-<script defer src="js/currentness.js?v=25"></script>
-<script defer src="js/timeline.js?v=25"></script>
-<script defer src="js/matches.js?v=25"></script>
-<script defer src="js/alignment.js?v=25"></script>
-<script defer src="js/app.js?v=25"></script>
+<script defer src="js/wave.js?v=29"></script>
+<script defer src="js/dashboard.js?v=29"></script>
+<script defer src="js/comments.js?v=29"></script>
+<script defer src="js/report.js?v=29"></script>
+<script defer src="js/currentness.js?v=29"></script>
+<script defer src="js/timeline.js?v=29"></script>
+<script defer src="js/matches.js?v=29"></script>
+<script defer src="js/alignment.js?v=29"></script>
+<script defer src="js/app.js?v=29"></script>
 </body>
 </html>

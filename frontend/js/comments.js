@@ -7,18 +7,22 @@ const PodLensComments = (() => {
   let debounceTimer = null;
   let currentFilter = "all"; // 'all' | 'positive' | 'negative' | 'spam' | 'clean'
 
-  function spamBadge(isSpam) {
-    if (isSpam === true) return '<span class="terminal-badge badge-spam">SPAM</span>';
-    if (isSpam === false) return '<span class="terminal-badge badge-ok">OK</span>';
-    return '<span class="terminal-badge badge-neutral">UNKNOWN</span>';
+  // The card, the four-line clamp, the "See more" and the hover contract all
+  // come from the Overview's own builder, so this page cannot drift from it.
+  const node = (...args) => PodLensDashboard.node(...args);
+
+  function spamBadgeNode(isSpam) {
+    if (isSpam === true) return node("span", "terminal-badge badge-spam", "SPAM");
+    if (isSpam === false) return node("span", "terminal-badge badge-ok", "OK");
+    return node("span", "terminal-badge badge-neutral", "UNKNOWN");
   }
 
-  function sentimentBadge(label) {
-    if (!label) return '<span class="terminal-badge badge-neutral">N/A</span>';
-    const upper = label.toUpperCase();
-    if (upper === "POSITIVE") return '<span class="terminal-badge badge-positive">POSITIVE</span>';
-    if (upper === "NEGATIVE") return '<span class="terminal-badge badge-negative">NEGATIVE</span>';
-    return '<span class="terminal-badge badge-neutral">NEUTRAL</span>';
+  function sentimentBadgeNode(label) {
+    if (!label) return node("span", "terminal-badge badge-neutral", "N/A");
+    return PodLensDashboard.sentimentBadgeNode(
+      String(label).toLowerCase(),
+      String(label).toUpperCase()
+    );
   }
 
   function formatScores(comment) {
@@ -57,6 +61,8 @@ const PodLensComments = (() => {
     const searchInput = document.getElementById("comment-search");
     const searchVal = searchInput ? searchInput.value.trim() : "";
 
+    setState("loading", "Loading comments…");
+
     try {
       const data = await PodLensApi.getComments(analysisId, {
         spam: spamParam,
@@ -70,46 +76,60 @@ const PodLensComments = (() => {
       renderTable(data.items);
       renderPagination();
     } catch (err) {
-      const tbody = document.getElementById("comments-tbody");
-      if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="5" class="text-dim" style="text-align: center; padding: 2rem;">Failed to load comments: ${PodLensDashboard.escapeHtml(err.message)}</td></tr>`;
-      }
+      // Same shape as the empty state, so a failure does not look like a
+      // different page. The server's sentence is printed unchanged.
+      setState("error", `Failed to load comments: ${err.message}`);
     }
   }
 
+  /** The grid's loading / empty / error state, all drawn the same way. */
+  function setState(kind, message) {
+    const grid = document.getElementById("comments-grid");
+    if (!grid || !kind) return;
+
+    PodLensDashboard.clear(grid);
+    const box = node("p", `comments-state comments-state-${kind}`, message);
+    if (kind === "loading") box.setAttribute("aria-busy", "true");
+    // A failure is announced; loading and "nothing matched" are polite, so a
+    // screen reader is not interrupted on every keystroke in the search box.
+    box.setAttribute("role", kind === "error" ? "alert" : "status");
+    grid.appendChild(box);
+  }
+
   function renderTable(items) {
-    const tbody = document.getElementById("comments-tbody");
-    if (!tbody) return;
-    tbody.innerHTML = "";
+    const grid = document.getElementById("comments-grid");
+    if (!grid) return;
+    PodLensDashboard.clear(grid);
 
     if (!items || !items.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="text-dim" style="text-align: center; padding: 2.5rem;">No comments match the active filters or search query.</td></tr>';
+      setState("empty", "No comments match the active filters or search query.");
       return;
     }
 
-    const esc = PodLensDashboard.escapeHtml;
-
     items.forEach((comment) => {
-      const tr = document.createElement("tr");
-
       const rawAuthor = comment.author_display_name
         ? comment.author_display_name.trim().replace(/^@+/, "")
         : "user";
 
-      tr.innerHTML = `
-        <td class="col-author"><span class="author-name">@${esc(rawAuthor)}</span></td>
-        <td class="col-comment">${esc(comment.original_text)}</td>
-        <td class="col-sentiment">${sentimentBadge(comment.sentiment_label)}</td>
-        <td class="col-spam">${spamBadge(comment.is_spam)}</td>
-        <td class="col-scores">${formatScores(comment)}</td>
-      `;
-      // The full name goes on as a property, not into the template: escapeHtml
-      // does not escape double quotes, so an author name is not safe to
-      // interpolate into an HTML attribute.
-      const authorCell = tr.querySelector(".col-author");
-      if (authorCell) authorCell.title = `@${rawAuthor}`;
-      tbody.appendChild(tr);
+      const author = node("span", "important-author", `@${rawAuthor}`);
+      // A property, not an attribute in a template: an author name is
+      // untrusted and this is the one place it could become markup.
+      author.title = `@${rawAuthor}`;
+
+      grid.appendChild(
+        PodLensDashboard.commentCard({
+          text: comment.original_text,
+          head: [
+            sentimentBadgeNode(comment.sentiment_label),
+            spamBadgeNode(comment.is_spam),
+          ],
+          footer: [author, node("span", "comment-scores", formatScores(comment))],
+        })
+      );
     });
+
+    // Measured after layout: the clamp decides which cards get a "See more".
+    PodLensDashboard.revealClampedQuotes();
   }
 
   function renderPagination() {
