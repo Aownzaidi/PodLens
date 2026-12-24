@@ -1525,7 +1525,17 @@ def test_make_ui_test_db_refuses_to_write_into_the_repo():
 
 
 @pytest.mark.parametrize(
-    "script", ["api.js", "app.js", "alignment.js", "currentness.js", "timeline.js", "matches.js"]
+    "script",
+    [
+        "api.js",
+        "app.js",
+        "alignment.js",
+        "currentness.js",
+        "timeline.js",
+        "matches.js",
+        "dashboard.js",
+        "wave.js",
+    ],
 )
 def test_frontend_scripts_parse(script):
     """Syntax-check the hand-written frontend modules, if node happens to exist.
@@ -1702,3 +1712,287 @@ def test_readme_documents_the_frontend():
         "html2pdf",
     ):
         assert needle in readme, f"README frontend section no longer mentions {needle}"
+
+
+# ---------------------------------------------------------------------------
+# 11. The consumer redesign: header, episode tabs, hero and the podcast wave
+#
+# These pin the decisions the redesign makes that a future change could quietly
+# undo -- that the headline is chosen by rules from real counts rather than
+# written by hand, that the wave adds real counts rather than resampling them,
+# and that estimated-position buckets are never labelled as times.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def wave_js_source() -> str:
+    return (FRONTEND / "js" / "wave.js").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def dashboard_js_source() -> str:
+    return (FRONTEND / "js" / "dashboard.js").read_text(encoding="utf-8")
+
+
+def test_wave_module_never_writes_html(wave_js_source):
+    """Bucket counts and warnings come from the API and are untrusted."""
+    code = strip_js_comments(wave_js_source)
+    for sink in HTML_SINKS:
+        assert sink not in code, f"wave.js must not use {sink}"
+
+
+def test_wave_mode_string_matches_the_service(wave_js_source):
+    from app.services import sentiment_timeline_service as svc
+
+    assert f'const MODE_TIMESTAMP = "{svc.TimelineMode.TIMESTAMP.value}"' in wave_js_source
+
+
+def test_wave_never_shows_seconds_without_timestamps(wave_js_source):
+    """An estimated-position bucket has no clock, so the hero must show none.
+
+    formatMinutesSeconds is the only function in the module that renders
+    seconds, and every call site must sit behind a timestamp-mode check.
+    """
+    for match in re.finditer(r"formatMinutesSeconds\(", wave_js_source):
+        line_start = wave_js_source.rfind("\n", 0, match.start())
+        context = wave_js_source[max(0, line_start - 260) : match.end()]
+        assert (
+            "MODE_TIMESTAMP" in context or "function formatMinutesSeconds" in context
+        ), f"unguarded formatMinutesSeconds call near offset {match.start()}"
+
+
+def test_wave_reuses_the_timeline_endpoint_verified(wave_js_source):
+    """One cached read serves both the hero wave and the Timeline page.
+
+    A second, differently-parameterised request would double the work and could
+    disagree with the chart on the Timeline page about the same episode.
+    """
+    assert "PodLensApi.getSentimentTimeline" in wave_js_source
+    assert "verifyCurrentness: true" in wave_js_source
+    assert "verifyCurrentness: false" not in wave_js_source
+    # No bucket parameters: the server's own defaults are what Timeline's first
+    # load uses too, so the two share a cache entry.
+    assert "bucketSeconds" not in wave_js_source
+    assert "bucketCount" not in wave_js_source
+
+
+def test_wave_loads_after_the_overview_has_painted(dashboard_js_source):
+    """Point of the whole arrangement: the Overview must not wait on a chart."""
+    start = dashboard_js_source.index("PodLensWave.load(")
+    window = dashboard_js_source[max(0, start - 500) : start + 300]
+    assert "requestAnimationFrame" in window
+
+
+def test_overview_states_every_chart_in_words_too(dashboard_js_source):
+    """Neither chart may rely on colour alone to carry its finding."""
+    # The donut and the dot field each write a full sentence into an sr-only
+    # element that their role="img" container points at.
+    for target in ("sentiment-donut-alt", "spam-dot-alt"):
+        assert target in dashboard_js_source, f"no text alternative written for {target}"
+
+    html = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    for target in ("sentiment-donut-alt", "spam-dot-alt"):
+        assert f'aria-labelledby="{target}"' in html, f"{target} is not referenced by its chart"
+        assert f'id="{target}"' in html
+
+
+def test_the_four_episode_tabs_exist_and_history_is_merged(index_html_source):
+    """Dashboard became Overview; History and Recent analyses became My videos."""
+    for view in ("view-dashboard", "view-alignment", "view-comments", "view-report"):
+        assert f'data-view="{view}"' in index_html_source, f"{view} has no tab"
+
+    # The separate History page is gone, and its list with it.
+    assert 'id="view-history"' not in index_html_source
+    assert 'id="full-history-list"' not in index_html_source
+    assert "view-history" not in (FRONTEND / "js" / "app.js").read_text(encoding="utf-8")
+
+    # The tabs live in their own bar, which is hidden until an episode is open.
+    assert 'id="episode-bar"' in index_html_source
+    assert 'id="episode-tabs"' in index_html_source
+
+
+def test_light_is_the_default_theme():
+    """A first-time visitor gets light whatever their OS is set to.
+
+    Two halves have to agree: theme.js must not consult the OS preference when
+    nothing is stored, and the stylesheet's token layer must not carry a
+    prefers-color-scheme block that would re-introduce it.
+    """
+    theme = (FRONTEND / "js" / "theme.js").read_text(encoding="utf-8")
+    assert "prefers-color-scheme" not in strip_js_comments(theme), (
+        "theme.js consults the OS preference again; light is the product default"
+    )
+
+    css = (FRONTEND / "css" / "styles.css").read_text(encoding="utf-8")
+    # Reduced motion and print are still legitimate media queries; a colour
+    # scheme one is not.
+    assert "@media (prefers-color-scheme" not in css, (
+        "css/styles.css flips to dark on the OS preference again"
+    )
+    # Dark is still reachable, as an explicit choice.
+    assert ':root[data-theme="dark"]' in css
+
+
+def test_every_page_draws_the_optimized_logo():
+    """One shared mark on every page, cut down from the master artwork.
+
+    `PODLENS LOGO.webp` is the 668 KB master: the full 2048px lockup, mark plus
+    wordmark. It stays in the repo as the source, but no page may load it to
+    draw a 28px square. `logo.webp` is that artwork cropped to the mark and
+    resized to 128px, which covers a 4x display at the size it is drawn.
+    """
+    logo = FRONTEND / "logo.webp"
+    assert logo.is_file(), "frontend/logo.webp is missing"
+    size = logo.stat().st_size
+    assert size < 60_000, f"logo.webp has grown to {size} bytes; it is drawn at 28px"
+
+    master = FRONTEND / "PODLENS LOGO.webp"
+    if master.is_file():
+        assert size < master.stat().st_size / 10, (
+            "logo.webp is not meaningfully smaller than the master artwork"
+        )
+
+    for page in ("index.html", "login.html", "discovery.html"):
+        source = (FRONTEND / page).read_text(encoding="utf-8")
+        assert "logo.webp" in source, f"{page} does not show the shared logo"
+        assert "PODLENS%20LOGO.webp" not in source, (
+            f"{page} loads the 668 KB master artwork again"
+        )
+
+
+NODE_OVERVIEW_CHECK = r"""
+const fs = require("fs");
+class N {
+  constructor(tag){ this.tag=tag; this.className=""; this._t=""; this.childNodes=[];
+                    this.hidden=false; this.dataset={}; this.style={
+                      setProperty(){}, getPropertyValue(){ return ""; } }; }
+  set textContent(v){ this._t = String(v); this.childNodes=[]; }
+  get textContent(){ return this._t + this.childNodes.map(c=>c.textContent).join(""); }
+  appendChild(c){ this.childNodes.push(c); this._t=""; return c; }
+  removeChild(c){ this.childNodes = this.childNodes.filter(x=>x!==c); }
+  get firstChild(){ return this.childNodes[0] || null; }
+  setAttribute(){} removeAttribute(){} addEventListener(){} querySelector(){ return null; }
+}
+global.document = {
+  createElement: (t) => new N(t),
+  createElementNS: (ns, t) => new N(t),
+  createTextNode: (t) => { const n = new N("#text"); n.textContent = t; return n; },
+  getElementById: () => null,
+  addEventListener(){},
+};
+global.window = {};
+
+eval(fs.readFileSync(process.argv[2], "utf8") + "\n;global.W = PodLensWave;");
+eval(fs.readFileSync(process.argv[3], "utf8") + "\n;global.D = PodLensDashboard;");
+
+const eq = (a, b, what) => {
+  if (String(a) !== String(b)) {
+    console.log(`FAIL ${what}: got ${JSON.stringify(a)} want ${JSON.stringify(b)}`);
+    process.exitCode = 1;
+  }
+};
+
+// --- condense(): neighbouring buckets are MERGED, their counts ADDED ---------
+const bucket = (i, n, pos, neu, neg) => ({
+  bucket_index: i, bucket_start: i, bucket_end: i + 1, n_comments: n,
+  counts: { positive: pos, neutral: neu, negative: neg, unlabeled: 0 },
+  metrics: {},
+});
+
+// Under the cap: one bar per bucket, nothing merged.
+const small = W.condense([bucket(0, 3, 3, 0, 0), bucket(1, 1, 0, 1, 0)]);
+eq(small.bars.length, 2, "small: one bar per bucket");
+eq(small.groupSize, 1, "small: no merging");
+eq(small.bars[0].n, 3, "small: count kept");
+
+// 200 buckets of 1 comment each -> at most 60 bars, and every comment survives.
+const many = [];
+for (let i = 0; i < 200; i++) many.push(bucket(i, 1, 1, 0, 0));
+const big = W.condense(many);
+if (big.bars.length > 60) { console.log("FAIL: more than 60 bars: " + big.bars.length); process.exitCode = 1; }
+eq(big.bars.reduce((s, b) => s + b.n, 0), 200, "merged counts add up to the real total");
+eq(big.bars.reduce((s, b) => s + b.positive, 0), 200, "merged sentiment counts add up");
+eq(big.bars[0].start, 0, "first bar starts at the first bucket");
+eq(big.bars[big.bars.length - 1].end, 200, "last bar ends at the last bucket");
+// No stretch of the episode is skipped: each bar starts where the last ended.
+for (let i = 1; i < big.bars.length; i++) {
+  if (big.bars[i].start !== big.bars[i - 1].end) {
+    console.log("FAIL: gap between bar " + (i - 1) + " and " + i); process.exitCode = 1;
+  }
+}
+
+// --- leadingSentiment(): the bar's colour, and its word -----------------------
+eq(W.leadingSentiment({ n: 9, positive: 6, neutral: 2, negative: 1 }), "positive", "lead positive");
+eq(W.leadingSentiment({ n: 9, positive: 1, neutral: 2, negative: 6 }), "negative", "lead negative");
+eq(W.leadingSentiment({ n: 9, positive: 2, neutral: 6, negative: 1 }), "neutral", "lead neutral");
+eq(W.leadingSentiment({ n: 0, positive: 0, neutral: 0, negative: 0 }), "none", "lead none");
+// A bucket with comments but no labels is "none", not a silent "neutral".
+eq(W.leadingSentiment({ n: 4, positive: 0, neutral: 0, negative: 0 }), "none", "unlabelled is none");
+// Ties go to the calmer reading, deterministically.
+eq(W.leadingSentiment({ n: 4, positive: 2, neutral: 2, negative: 0 }), "neutral", "tie -> neutral");
+eq(W.leadingSentiment({ n: 4, positive: 2, neutral: 0, negative: 2 }), "positive", "pos/neg tie -> positive");
+
+// --- positionLabel(): never a clock without timestamps ------------------------
+const bar = { start: 0.7, end: 0.75 };
+eq(W.positionLabel({ start: 60, end: 120 }, "timestamp"), "1:00-2:00", "timestamp range");
+const est = W.positionLabel(bar, "estimated_relative");
+eq(est, "70% in", "estimated position");
+if (/\d+:\d\d/.test(est)) { console.log("FAIL: estimated label contains m:ss: " + est); process.exitCode = 1; }
+
+// --- chooseHeadline(): fixed rules over the real counts -----------------------
+const head = (positive, neutral, negative) =>
+  D.chooseHeadline({ positive, neutral, negative, total: positive + neutral + negative });
+
+eq(head(0, 0, 0).mark, "scored", "no comments");
+eq(head(0, 0, 0).cautious, true, "no comments is cautious");
+eq(head(8, 1, 1).mark, "early", "small sample hedges");
+eq(head(8, 1, 1).cautious, true, "small sample is cautious");
+eq(head(70, 20, 10).mark, "landed", "clearly positive");
+eq(head(30, 25, 45).mark, "pushed back", "clearly negative");
+eq(head(20, 70, 10).mark, "measured", "clearly neutral");
+eq(head(40, 22, 38).mark, "split", "near-even split");
+eq(head(40, 22, 38).cautious, true, "a split is cautious");
+eq(head(50, 30, 20).mark, "warm", "warm with reservations");
+eq(head(50, 30, 20).cautious, true, "warm is hedged");
+eq(head(20, 45, 35).mark, "criticism", "more criticism than praise");
+
+// Every outcome highlights exactly one non-empty word.
+[[0,0,0],[8,1,1],[70,20,10],[30,25,45],[20,70,10],[40,22,38],[50,30,20],[20,45,35]]
+  .forEach(([p, u, n]) => {
+    const h = head(p, u, n);
+    if (!h.mark || !h.mark.trim()) {
+      console.log(`FAIL: no highlighted word for ${p}/${u}/${n}`); process.exitCode = 1;
+    }
+  });
+
+if (!process.exitCode) console.log("all overview checks passed");
+"""
+
+
+def test_overview_rules_under_node(tmp_path):
+    """Run the wave's bucketing and the headline rules for real, under node.
+
+    These are the two places the Overview could silently start showing a number
+    that is not in the data: a merged bar that resamples instead of adding, and
+    a headline that asserts a mood the counts do not support. The skip when node
+    is absent matches the rest of this suite.
+    """
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not on PATH; no JavaScript execution available")
+    script = tmp_path / "overview_check.js"
+    script.write_text(NODE_OVERVIEW_CHECK, encoding="utf-8")
+    result = subprocess.run(
+        [
+            node,
+            str(script),
+            str(FRONTEND / "js" / "wave.js"),
+            str(FRONTEND / "js" / "dashboard.js"),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert result.returncode == 0, f"overview checks failed:\n{result.stdout}\n{result.stderr}"
+    assert "all overview checks passed" in result.stdout

@@ -4,17 +4,18 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Sign in - PodLens</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=22" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=23" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
-<!-- Manrope is not vendored in this repo (no frontend/fonts directory), so it is
-     loaded from Google Fonts with a local system-font stack as the fallback. -->
+<!-- Bricolage Grotesque (headings) and Figtree (body) are not vendored in this
+     repo (there is no frontend/fonts directory), so both are loaded from Google
+     Fonts with a local system-font stack behind each as the fallback. -->
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link
-  href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap"
+  href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/login.css?v=22" />
+<link rel="stylesheet" href="css/login.css?v=23" />
 </head>
 <body>
 
@@ -25,10 +26,15 @@
     <div class="auth-brand-glow" aria-hidden="true"></div>
     <div class="auth-brand-inner">
       <div class="auth-brand-header">
+        <!-- The shared brand mark, same file as the workspace header and
+             Discover: the master artwork cut to the mark and resized to 128px,
+             17 KB instead of 668 KB. -->
         <img
-          src="PODLENS%20LOGO.webp"
+          src="logo.webp?v=23"
           alt="PodLens logo"
           class="auth-brand-logo"
+          width="40"
+          height="40"
         />
         <span class="auth-brand-mark">PodLens</span>
       </div>
@@ -245,6 +251,6 @@
 
 </main>
 
-<script defer src="js/login.js?v=22"></script>
+<script defer src="js/login.js?v=23"></script>
 </body>
 </html>

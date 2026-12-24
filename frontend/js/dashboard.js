@@ -1,4 +1,14 @@
-// Renders the dashboard view with Obsidian & Cyber-Mint Terminal aesthetics
+// Renders the Overview page.
+//
+// Every number and every quote on this page comes from the dashboard payload.
+// Nothing is estimated, rounded up for effect, or invented: where a figure is
+// not available the UI says so rather than showing a zero that reads like a
+// measurement.
+//
+// SECURITY: comment text, author names, channel names, topic labels and the
+// LLM summary are all untrusted. Everything here reaches the DOM through
+// textContent; escapeHtml stays exported because app.js, comments.js and
+// report.js still use it for their own template strings.
 const PodLensDashboard = (() => {
   function sentimentBadgeClass(label) {
     if (label === "positive") return "badge-positive";
@@ -7,164 +17,416 @@ const PodLensDashboard = (() => {
     return "badge-neutral";
   }
 
-  function renderStatCards(data, processingTime) {
-    const totalCollected = data.total_comments_collected || 0;
-    const spamCount = data.spam_count || 0;
-    const spamPct = data.spam_percentage != null ? data.spam_percentage.toFixed(1) : "0.0";
-    const totalAnalyzed = data.total_comments_analyzed || 0;
-
-    const elTotal = document.getElementById("stat-total-comments");
-    if (elTotal) elTotal.textContent = totalCollected;
-
-    const elTitleSub = document.getElementById("stat-video-sub");
-    if (elTitleSub) {
-      elTitleSub.textContent = data.video && data.video.title ? data.video.title : "Target Podcast";
-    }
-
-    const elSpam = document.getElementById("stat-spam-count");
-    if (elSpam) elSpam.textContent = spamCount;
-
-    const elSpamSub = document.getElementById("stat-spam-sub");
-    if (elSpamSub) elSpamSub.textContent = `${spamPct}% of comments`;
-
-    // Calculate Average Sentiment Score (0 = negative, 1 = positive)
-    const sentiment = data.sentiment || { positive: 0, negative: 0, neutral: 0, total_analyzed: 0 };
-    const pos = sentiment.positive || 0;
-    const neu = sentiment.neutral || 0;
-    const neg = sentiment.negative || 0;
-    const sTotal = sentiment.total_analyzed || totalAnalyzed || (pos + neu + neg);
-
-    let avgScore = "0.000";
-    if (sTotal > 0) {
-      // Positive weighted 1.0, neutral weighted 0.5, negative weighted 0.0
-      avgScore = ((pos * 1.0 + neu * 0.5) / sTotal).toFixed(3);
-    }
-    const elAvgSentiment = document.getElementById("stat-avg-sentiment");
-    if (elAvgSentiment) elAvgSentiment.textContent = avgScore;
-
-    // Processing Time
-    const elProcTime = document.getElementById("stat-processing-time");
-    if (elProcTime) {
-      elProcTime.textContent = processingTime ? `${processingTime}s` : "-";
-    }
+  function node(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined && text !== null) el.textContent = text;
+    return el;
   }
 
-  function renderSentimentBars(sentiment) {
-    const pos = sentiment.positive || 0;
-    const neg = sentiment.negative || 0;
-    const neu = sentiment.neutral || 0;
-    const total = sentiment.total_analyzed || (pos + neg + neu) || 1;
-
-    const posPct = ((pos / total) * 100).toFixed(1);
-    const negPct = ((neg / total) * 100).toFixed(1);
-    const neuPct = ((neu / total) * 100).toFixed(1);
-
-    const posFill = document.getElementById("bar-pos-fill");
-    if (posFill) posFill.style.width = `${posPct}%`;
-    const posStat = document.getElementById("bar-pos-stat");
-    if (posStat) posStat.textContent = `${pos} (${posPct}%)`;
-
-    const negFill = document.getElementById("bar-neg-fill");
-    if (negFill) negFill.style.width = `${negPct}%`;
-    const negStat = document.getElementById("bar-neg-stat");
-    if (negStat) negStat.textContent = `${neg} (${negPct}%)`;
-
-    const neuFill = document.getElementById("bar-neu-fill");
-    if (neuFill) neuFill.style.width = `${neuPct}%`;
-    const neuStat = document.getElementById("bar-neu-stat");
-    if (neuStat) neuStat.textContent = `${neu} (${neuPct}%)`;
+  function clear(el) {
+    while (el && el.firstChild) el.removeChild(el.firstChild);
   }
 
-  function renderSpamBreakdown(data) {
-    const spamPct = data.spam_percentage != null ? data.spam_percentage.toFixed(1) : "0.0";
-    const spamCount = data.spam_count || 0;
-    const totalCollected = data.total_comments_collected || 0;
-    const cleanCount = Math.max(0, totalCollected - spamCount);
-    const cleanPct = totalCollected > 0 ? (((cleanCount) / totalCollected) * 100).toFixed(1) : "100.0";
-
-    const radarPct = document.getElementById("spam-radar-pct");
-    if (radarPct) radarPct.textContent = `${spamPct}%`;
-
-    // Feed the donut ring the same percentage as the centre label, so the chart
-    // and the number can never disagree. The ring itself is drawn by the
-    // conic-gradient in css/styles.css off this one custom property.
-    const radarCircle = radarPct ? radarPct.closest(".spam-radar-circle") : null;
-    if (radarCircle) {
-      const ringPct = Math.min(100, Math.max(0, parseFloat(spamPct) || 0));
-      radarCircle.style.setProperty("--spam-pct", String(ringPct));
-    }
-
-    const spamFill = document.getElementById("spam-fill-bar");
-    if (spamFill) spamFill.style.width = `${Math.min(100, Math.max(0, spamPct))}%`;
-
-    const spamNum = document.getElementById("spam-stat-num");
-    if (spamNum) spamNum.textContent = spamCount;
-
-    const cleanFill = document.getElementById("clean-fill-bar");
-    if (cleanFill) cleanFill.style.width = `${Math.min(100, Math.max(0, cleanPct))}%`;
-
-    const cleanNum = document.getElementById("clean-stat-num");
-    if (cleanNum) cleanNum.textContent = cleanCount;
-
-    // Total Comments = spam + clean = everything collected, so the three numbers
-    // above it add up. The sentiment-analysed count is the clean comments only
-    // and gets its own row rather than being labelled as the total.
-    const totalNum = document.getElementById("total-stat-num");
-    if (totalNum) totalNum.textContent = totalCollected;
-
-    const analyzed = data.total_comments_analyzed || 0;
-    const analyzedPct = totalCollected > 0 ? (analyzed / totalCollected) * 100 : 0;
-    const analyzedFill = document.getElementById("analyzed-fill-bar");
-    if (analyzedFill) {
-      analyzedFill.style.width = `${Math.min(100, Math.max(0, analyzedPct)).toFixed(1)}%`;
-    }
-
-    const analyzedNum = document.getElementById("analyzed-stat-num");
-    if (analyzedNum) analyzedNum.textContent = analyzed;
+  function setText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text == null ? "" : String(text);
   }
 
-  function renderInsights(insights) {
+  function plural(count, one, many) {
+    return `${count.toLocaleString()} ${count === 1 ? one : many}`;
+  }
+
+  /** The three sentiment counts and their total, from the payload alone. */
+  function sentimentCounts(data) {
+    const s = data.sentiment || {};
+    const positive = Number(s.positive) || 0;
+    const neutral = Number(s.neutral) || 0;
+    const negative = Number(s.negative) || 0;
+    const total =
+      Number(s.total_analyzed) ||
+      Number(data.total_comments_analyzed) ||
+      positive + neutral + negative;
+    return { positive, neutral, negative, total };
+  }
+
+  // ---------------------------------------------------------------------
+  // 1. The hero headline
+  //
+  // Chosen by fixed rules from the real sentiment counts -- never by an LLM,
+  // never by picking whichever adjective sounds best. The rules, in order:
+  //
+  //   no scored comments        -> state that, no claim at all
+  //   fewer than MIN_CONFIDENT  -> an explicitly early, hedged reading
+  //   positive >= 60%           -> it landed
+  //   negative >= 40%           -> they pushed back
+  //   neutral  >= 60%           -> they stayed measured
+  //   |positive - negative| <10% -> they are split
+  //   positive > negative       -> warm, with reservations
+  //   otherwise                 -> more criticism than praise
+  //
+  // The supporting line under the headline always states the actual
+  // percentages and the sample size, so the wording can never be the only
+  // thing a reader has to go on.
+  // ---------------------------------------------------------------------
+
+  // Below this many scored comments the split is not a finding, so the
+  // headline hedges explicitly instead of asserting a mood.
+  const MIN_CONFIDENT = 20;
+
+  function chooseHeadline(counts) {
+    const { positive, neutral, negative, total } = counts;
+
+    if (total === 0) {
+      return {
+        lead: "No comments were",
+        mark: "scored",
+        tail: "for this episode",
+        cautious: true,
+      };
+    }
+
+    const pos = positive / total;
+    const neg = negative / total;
+    const neu = neutral / total;
+
+    if (total < MIN_CONFIDENT) {
+      // Too few to characterise, so the headline reports the sample rather
+      // than the mood, and the sub-line gives the split for what it is worth.
+      return {
+        lead: "An",
+        mark: "early",
+        tail: "read on a small audience",
+        cautious: true,
+      };
+    }
+
+    if (pos >= 0.6) {
+      return { lead: "This episode", mark: "landed", tail: "" };
+    }
+    if (neg >= 0.4) {
+      return { lead: "Listeners", mark: "pushed back", tail: "on this one" };
+    }
+    if (neu >= 0.6) {
+      return { lead: "Listeners stayed", mark: "measured", tail: "" };
+    }
+    if (Math.abs(pos - neg) < 0.1) {
+      return { lead: "Your audience is", mark: "split", tail: "on this one", cautious: true };
+    }
+    if (positive > negative) {
+      return { lead: "Mostly", mark: "warm", tail: "with real reservations", cautious: true };
+    }
+    return { lead: "More", mark: "criticism", tail: "than praise" };
+  }
+
+  function pct(part, whole) {
+    if (!whole) return "0%";
+    return `${Math.round((part / whole) * 100)}%`;
+  }
+
+  function renderHero(data) {
+    const counts = sentimentCounts(data);
+    const video = data.video || {};
+
+    // Channel.
+    const channelEl = document.getElementById("hero-channel");
+    if (channelEl) {
+      if (video.channel_title) {
+        channelEl.textContent = video.channel_title;
+        channelEl.hidden = false;
+      } else {
+        channelEl.textContent = "";
+        channelEl.hidden = true;
+      }
+    }
+
+    // Headline, with exactly one highlighted word. Built as nodes, not markup:
+    // the parts are our own strings, but the element is shared with untrusted
+    // content elsewhere on the page and must not become an HTML sink.
+    const headlineEl = document.getElementById("hero-headline");
+    if (headlineEl) {
+      const choice = chooseHeadline(counts);
+      clear(headlineEl);
+      if (choice.lead) headlineEl.appendChild(document.createTextNode(`${choice.lead} `));
+      headlineEl.appendChild(node("span", "hero-mark", choice.mark));
+      if (choice.tail) headlineEl.appendChild(document.createTextNode(` ${choice.tail}`));
+    }
+
+    // The supporting line: the real split, always.
+    const subEl = document.getElementById("hero-sub");
+    if (subEl) {
+      if (counts.total === 0) {
+        subEl.textContent =
+          "No comment was given a sentiment label, so there is nothing to summarise yet.";
+      } else {
+        const caveat =
+          counts.total < MIN_CONFIDENT
+            ? ` That is a small sample, so treat the split as provisional.`
+            : "";
+        subEl.textContent =
+          `${pct(counts.positive, counts.total)} positive, ` +
+          `${pct(counts.neutral, counts.total)} neutral and ` +
+          `${pct(counts.negative, counts.total)} negative ` +
+          `across ${plural(counts.total, "scored comment", "scored comments")}.` +
+          caveat;
+      }
+    }
+
+    renderHeroBubble(data);
+  }
+
+  /** The floating bubble: one real comment, the highest-importance one. */
+  function renderHeroBubble(data) {
+    const bubble = document.getElementById("hero-bubble");
+    if (!bubble) return;
+
+    const list = Array.isArray(data.important_comments) ? data.important_comments : [];
+    const top = list.find((c) => c && c.original_text);
+    if (!top) {
+      bubble.hidden = true;
+      return;
+    }
+
+    setText("hero-bubble-quote", String(top.original_text));
+    setText("hero-bubble-author", `@${authorHandle(top)}`);
+
+    const likes = Number(top.like_count) || 0;
+    const meta = [plural(likes, "like", "likes")];
+    if (top.sentiment_label) meta.push(String(top.sentiment_label));
+    setText("hero-bubble-meta", meta.join(" \u00b7 "));
+
+    bubble.hidden = false;
+  }
+
+  function authorHandle(comment) {
+    return comment.author_display_name
+      ? comment.author_display_name.trim().replace(/^@+/, "")
+      : "audience_member";
+  }
+
+  // ---------------------------------------------------------------------
+  // 2. Tile one: the sentiment donut
+  // ---------------------------------------------------------------------
+
+  function renderSentimentTile(data) {
+    const { positive, neutral, negative, total } = sentimentCounts(data);
+
+    // The ring. Two angles divide the circle into three arcs, written as custom
+    // properties so the fill is a CSS transition rather than a hand-rolled
+    // animation loop. Both are derived from the same counts as the legend, so
+    // the picture and the numbers cannot disagree.
+    const donut = document.getElementById("sentiment-donut");
+    if (donut) {
+      const posDeg = total ? (positive / total) * 360 : 0;
+      const neuDeg = total ? ((positive + neutral) / total) * 360 : 0;
+      donut.style.setProperty("--pos-deg", `${posDeg.toFixed(2)}deg`);
+      donut.style.setProperty("--neu-deg", `${neuDeg.toFixed(2)}deg`);
+    }
+
+    setText("stat-avg-sentiment", pct(positive, total));
+
+    const legend = document.getElementById("sentiment-legend");
+    if (legend) {
+      clear(legend);
+      [
+        ["positive", "Positive", positive],
+        ["neutral", "Neutral", neutral],
+        ["negative", "Negative", negative],
+      ].forEach(([key, label, count]) => {
+        const li = document.createElement("li");
+        const dot = node("span", "donut-dot");
+        dot.dataset.sentiment = key;
+        dot.setAttribute("aria-hidden", "true");
+        li.appendChild(dot);
+        li.appendChild(node("span", null, label));
+        li.appendChild(
+          node("span", "donut-legend-value", `${count.toLocaleString()} (${pct(count, total)})`)
+        );
+        legend.appendChild(li);
+      });
+    }
+
+    // The ring's text alternative. Colour is not the only carrier: the legend
+    // beside it already names and counts every slice, and this repeats the
+    // whole thing as one sentence for a screen reader.
+    setText(
+      "sentiment-donut-alt",
+      total === 0
+        ? "No comments were given a sentiment label."
+        : `Sentiment of ${plural(total, "scored comment", "scored comments")}: ` +
+            `${positive.toLocaleString()} positive (${pct(positive, total)}), ` +
+            `${neutral.toLocaleString()} neutral (${pct(neutral, total)}), ` +
+            `${negative.toLocaleString()} negative (${pct(negative, total)}).`
+    );
+
+    setText(
+      "sentiment-tile-note",
+      total === 0
+        ? "Nothing scored yet."
+        : `Out of ${plural(total, "comment", "comments")} we could score.`
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // 3. Tile two: what the spam filter removed
+  // ---------------------------------------------------------------------
+
+  // One dot per comment, up to this many. Past it the dots stand for a fixed
+  // number of comments each and the caption says so -- a 5,000-comment episode
+  // must not paint 5,000 nodes.
+  const MAX_DOTS = 180;
+
+  function renderSpamTile(data) {
+    const collected = Number(data.total_comments_collected) || 0;
+    const spam = Number(data.spam_count) || 0;
+    const clean = Math.max(0, collected - spam);
+
+    setText("stat-total-comments", collected.toLocaleString());
+    setText("stat-spam-count", spam.toLocaleString());
+
+    const field = document.getElementById("spam-dot-field");
+    if (field) {
+      clear(field);
+
+      // How many comments one dot stands for. Always a whole number, so the
+      // dot counts below are exact multiples rather than a rounded picture.
+      const perDot = collected > MAX_DOTS ? Math.ceil(collected / MAX_DOTS) : 1;
+      const spamDots = Math.round(spam / perDot);
+      const totalDots = Math.round(collected / perDot);
+
+      for (let i = 0; i < totalDots; i += 1) {
+        const dot = document.createElement("li");
+        dot.dataset.kind = i < spamDots ? "spam" : "clean";
+        field.appendChild(dot);
+      }
+
+      setText(
+        "spam-tile-note",
+        collected === 0
+          ? "No comments were collected."
+          : perDot === 1
+            ? "One dot is one comment."
+            : `One dot is about ${plural(perDot, "comment", "comments")}.`
+      );
+    }
+
+    setText(
+      "spam-dot-alt",
+      collected === 0
+        ? "No comments were collected, so nothing was filtered."
+        : `${spam.toLocaleString()} of ${plural(collected, "comment", "comments")} ` +
+            `were spam or bot comments (${pct(spam, collected)}); ` +
+            `${clean.toLocaleString()} were kept for analysis.`
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // 4. Tile three: topics, and the ink tile: what they want next
+  // ---------------------------------------------------------------------
+
+  function renderTopicsTile(insights) {
+    const pills = document.getElementById("discussion-themes");
+    const themes =
+      insights && Array.isArray(insights.discussion_themes) ? insights.discussion_themes : [];
+
+    if (pills) {
+      clear(pills);
+      themes.forEach((theme) => {
+        const li = document.createElement("li");
+        // Untrusted: an LLM-written label derived from comment text.
+        li.appendChild(node("span", "topic-pill", String(theme)));
+        pills.appendChild(li);
+      });
+      if (!themes.length) {
+        const li = document.createElement("li");
+        li.appendChild(node("span", "tile-note", "No recurring themes were identified."));
+        pills.appendChild(li);
+      }
+    }
+
+    setText(
+      "topics-tile-note",
+      themes.length
+        ? `${plural(themes.length, "theme", "themes")} came up repeatedly.`
+        : ""
+    );
+  }
+
+  let futureTopics = [];
+  let futureTopicsExpanded = false;
+
+  function renderNextTopicsTile(insights) {
+    const tile = document.getElementById("next-topics-tile");
+    if (!tile) return;
+
+    futureTopics =
+      insights && Array.isArray(insights.future_topics)
+        ? insights.future_topics.filter((t) => t)
+        : [];
+    futureTopicsExpanded = false;
+
+    if (!futureTopics.length) {
+      // Nothing real to show, so the tile is absent rather than empty.
+      tile.hidden = true;
+      return;
+    }
+
+    tile.hidden = false;
+    setText("next-topic-first", String(futureTopics[0]));
+    setText(
+      "next-topics-note",
+      futureTopics.length === 1
+        ? "One topic the comments asked for."
+        : `${futureTopics.length} topics the comments asked for.`
+    );
+    paintFutureTopics();
+  }
+
+  function paintFutureTopics() {
+    const list = document.getElementById("future-topics-list");
+    const toggle = document.getElementById("next-topics-toggle");
+    const rest = futureTopics.slice(1);
+
+    if (list) {
+      clear(list);
+      rest.forEach((topic) => {
+        list.appendChild(node("li", null, String(topic)));
+      });
+      list.hidden = !futureTopicsExpanded || !rest.length;
+    }
+
+    if (!toggle) return;
+    if (!rest.length) {
+      toggle.hidden = true;
+      return;
+    }
+    toggle.hidden = false;
+    toggle.setAttribute("aria-expanded", futureTopicsExpanded ? "true" : "false");
+    // The real remainder, never a round number.
+    toggle.textContent = futureTopicsExpanded
+      ? "Hide the rest"
+      : `Show ${rest.length} more`;
+  }
+
+  function toggleFutureTopics() {
+    futureTopicsExpanded = !futureTopicsExpanded;
+    paintFutureTopics();
+  }
+
+  // ---------------------------------------------------------------------
+  // 5. Audience summary and top comments
+  // ---------------------------------------------------------------------
+
+  function renderSummary(insights) {
     const summaryEl = document.getElementById("audience-summary");
-    const themesEl = document.getElementById("discussion-themes");
-    const topicsEl = document.getElementById("future-topics-list");
+    if (!summaryEl) return;
 
-    if (summaryEl) {
-      if (insights && insights.status === "available" && insights.audience_summary) {
-        summaryEl.textContent = insights.audience_summary;
-      } else {
-        const reason = (insights && insights.error) || "Audience reaction summary is unavailable for this podcast.";
-        summaryEl.textContent = reason;
-      }
-    }
-
-    if (themesEl) {
-      themesEl.innerHTML = "";
-      if (insights && insights.discussion_themes && insights.discussion_themes.length) {
-        insights.discussion_themes.forEach((theme) => {
-          const pill = document.createElement("span");
-          pill.className = "theme-pill";
-          pill.textContent = `# ${theme}`;
-          themesEl.appendChild(pill);
-        });
-      }
-    }
-
-    if (topicsEl) {
-      topicsEl.innerHTML = "";
-      const topics = insights && insights.future_topics ? insights.future_topics.slice(0, 5) : [];
-      if (topics.length) {
-        topics.forEach((topic, idx) => {
-          const item = document.createElement("div");
-          item.className = "topic-item";
-          item.innerHTML = `
-            <span class="topic-idx">0${idx + 1}</span>
-            <span class="topic-title">${escapeHtml(topic)}</span>
-          `;
-          topicsEl.appendChild(item);
-        });
-      } else {
-        topicsEl.innerHTML = '<div class="text-dim" style="padding: 0.5rem 0;">No topic suggestions available.</div>';
-      }
+    if (insights && insights.status === "available" && insights.audience_summary) {
+      summaryEl.textContent = insights.audience_summary;
+    } else {
+      summaryEl.textContent =
+        (insights && insights.error) ||
+        "An audience summary is not available for this episode.";
     }
   }
 
@@ -177,39 +439,27 @@ const PodLensDashboard = (() => {
   let importantExpanded = false;
 
   function importantCommentCard(c) {
-    const card = document.createElement("div");
-    card.className = "important-card";
+    const card = node("div", "important-card");
 
-    // The quote is no longer wrapped in typed-in quotation marks. Comment text
-    // from YouTube very often already opens and closes with its own, which gave
+    // The quote is not wrapped in typed-in quotation marks: comment text from
+    // YouTube very often already opens and closes with its own, which gave
     // every other card a doubled "" at each end.
-    const quote = document.createElement("p");
-    quote.className = "important-quote";
-    quote.textContent = c.original_text == null ? "" : String(c.original_text);
+    const quote = node("p", "important-quote", c.original_text == null ? "" : String(c.original_text));
     card.appendChild(quote);
 
-    const footer = document.createElement("div");
-    footer.className = "important-footer";
-
-    const rawAuthor = c.author_display_name
-      ? c.author_display_name.trim().replace(/^@+/, "")
-      : "audience_member";
-
-    const author = document.createElement("span");
-    author.className = "important-author";
-    author.textContent = `@${rawAuthor}`;
-    footer.appendChild(author);
+    const footer = node("div", "important-footer");
+    footer.appendChild(node("span", "important-author", `@${authorHandle(c)}`));
 
     // "1 likes" read as a bug every time. The count itself is untouched.
     const likes = Number(c.like_count) || 0;
-    const likeEl = document.createElement("span");
-    likeEl.textContent = `${likes.toLocaleString()} ${likes === 1 ? "like" : "likes"}`;
-    footer.appendChild(likeEl);
+    footer.appendChild(node("span", null, plural(likes, "like", "likes")));
 
     if (c.sentiment_label) {
-      const badge = document.createElement("span");
-      badge.className = `terminal-badge ${sentimentBadgeClass(c.sentiment_label)}`;
-      badge.textContent = c.sentiment_label;
+      const badge = node(
+        "span",
+        `terminal-badge ${sentimentBadgeClass(c.sentiment_label)}`,
+        String(c.sentiment_label)
+      );
       footer.appendChild(badge);
     }
 
@@ -222,13 +472,11 @@ const PodLensDashboard = (() => {
     const toggleEl = document.getElementById("important-comments-toggle");
     if (!gridEl) return;
 
-    gridEl.innerHTML = "";
+    clear(gridEl);
 
     if (!importantComments.length) {
-      const empty = document.createElement("p");
-      empty.className = "text-dim";
+      const empty = node("p", "text-dim", "No high-importance comments detected.");
       empty.style.gridColumn = "1 / -1";
-      empty.textContent = "No high-importance comments detected.";
       gridEl.appendChild(empty);
       if (toggleEl) toggleEl.hidden = true;
       return;
@@ -264,12 +512,43 @@ const PodLensDashboard = (() => {
     paintImportantComments();
   }
 
+  // ---------------------------------------------------------------------
+  // 6. About this analysis
+  // ---------------------------------------------------------------------
+
   /**
-   * The run's limitations, as one short line plus the notes behind a disclosure.
+   * The small print, in plain words.
    *
-   * The element keeps its id and is now a <details>; the "⚠" that used to be
-   * typed into the string is gone, because the summary already carries one
-   * warning glyph from the stylesheet.
+   * Only the duration measured for THIS analysis is ever shown. A dashboard
+   * opened from My videos is rendered without one, so this prints a dash rather
+   * than another episode's number.
+   */
+  function renderAbout(data, processingTime) {
+    setText("stat-processing-time", processingTime ? `${processingTime} seconds` : "Not recorded");
+
+    const collected = Number(data.total_comments_collected) || 0;
+    const analyzed = Number(data.total_comments_analyzed) || 0;
+    const parts = [];
+
+    if (collected) {
+      parts.push(
+        `We collected ${plural(collected, "comment", "comments")} and read ` +
+          `${analyzed.toLocaleString()} of them; the rest were filtered out as spam.`
+      );
+    }
+    // Said in plain words rather than as a status code: the Timeline page is
+    // where the detail lives.
+    parts.push(
+      "Comments are matched to moments of the episode on the Timeline page. " +
+        "If that has not been run, the Overview still shows everything except " +
+        "the per-moment view."
+    );
+    setText("about-sync-note", parts.join(" "));
+  }
+
+  /**
+   * The run's limitations, as one short line plus the notes behind a
+   * disclosure. Counts what the server sent; never invents a severity for it.
    */
   function renderWarnings(warnings) {
     const el = document.getElementById("dashboard-warnings");
@@ -287,7 +566,6 @@ const PodLensDashboard = (() => {
       return;
     }
 
-    // Counting what the server sent, not inventing a severity for it.
     if (labelEl) {
       labelEl.textContent =
         list.length === 1
@@ -299,46 +577,35 @@ const PodLensDashboard = (() => {
     el.hidden = false;
   }
 
+  // ---------------------------------------------------------------------
+  // Entry point
+  // ---------------------------------------------------------------------
+
   function render(data, processingTime) {
-    // 1. Video Meta Header
-    const titleEl = document.getElementById("video-title");
-    if (titleEl) {
-      titleEl.textContent = data.video && data.video.title ? data.video.title : "(Title Unavailable)";
-    }
+    const insights = data.insights;
 
-    // The episode banner shows the same three facts as before, but as separate
-    // chips rather than one bullet-joined string, so each reads as its own fact
-    // on the solid banner. Still textContent per chip: nothing is interpolated
-    // into markup.
-    const metaEl = document.getElementById("video-meta");
-    if (metaEl) {
-      while (metaEl.firstChild) metaEl.removeChild(metaEl.firstChild);
-
-      const addChip = (text, extraClass) => {
-        const chip = document.createElement("span");
-        chip.className = extraClass ? `banner-chip ${extraClass}` : "banner-chip";
-        chip.textContent = text;
-        metaEl.appendChild(chip);
-      };
-
-      const video = data.video || {};
-      if (video.channel_title) addChip(video.channel_title, "banner-chip-channel");
-      if (typeof video.view_count === "number") {
-        addChip(`${video.view_count.toLocaleString()} views`);
-      }
-      const commentCount = data.total_comments_collected;
-      if (typeof commentCount === "number") {
-        addChip(`${commentCount.toLocaleString()} comments`);
-      }
-    }
-
-    // 2. Render KPIs & Breakdowns
-    renderStatCards(data, processingTime);
-    renderSentimentBars(data.sentiment || {});
-    renderSpamBreakdown(data);
-    renderInsights(data.insights);
-    renderImportantComments(data.important_comments);
     renderWarnings(data.warnings);
+    renderHero(data);
+    renderSentimentTile(data);
+    renderSpamTile(data);
+    renderTopicsTile(insights);
+    renderNextTopicsTile(insights);
+    renderSummary(insights);
+    renderImportantComments(data.important_comments);
+    renderAbout(data, processingTime);
+
+    // The wave is the one thing on this page that needs a second request, so it
+    // is asked for only after everything above is on screen. requestAnimationFrame
+    // rather than a timeout: it runs after the browser has painted this frame.
+    const videoId = data.video ? data.video.video_id : null;
+    if (videoId && typeof PodLensWave !== "undefined") {
+      const start = () => PodLensWave.load(videoId, data.sentiment);
+      if (typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(() => window.requestAnimationFrame(start));
+      } else {
+        start();
+      }
+    }
   }
 
   function escapeHtml(str) {
@@ -347,12 +614,23 @@ const PodLensDashboard = (() => {
     return div.innerHTML;
   }
 
-  // The "Show all" button is wired here rather than in app.js: the collapsed
-  // list is this module's state, and the button lives inside the card it builds.
+  // Wired here rather than in app.js: both collapsed lists are this module's
+  // state, and both buttons live inside the sections it builds.
   document.addEventListener("DOMContentLoaded", () => {
     const toggleEl = document.getElementById("important-comments-toggle");
     if (toggleEl) toggleEl.addEventListener("click", toggleImportantComments);
+
+    const topicsToggle = document.getElementById("next-topics-toggle");
+    if (topicsToggle) topicsToggle.addEventListener("click", toggleFutureTopics);
   });
 
-  return { render, escapeHtml, sentimentBadgeClass, toggleImportantComments };
+  return {
+    render,
+    escapeHtml,
+    sentimentBadgeClass,
+    toggleImportantComments,
+    toggleFutureTopics,
+    // Exported for the headline-rule checks, which run under node.
+    chooseHeadline,
+  };
 })();

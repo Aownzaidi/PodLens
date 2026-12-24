@@ -16,12 +16,14 @@ const PodLensMotion = (() => {
 
   // Cards that fade in, in document order, per view.
   const CARD_SELECTOR = [
-    ".kpi-card",
+    ".hero",
+    ".tile",
+    ".tile-ink",
     ".breakdown-card",
     ".insight-card",
     ".cyber-card",
     ".important-card",
-    ".history-item-row",
+    ".video-card",
     ".empty-state-box",
     ".active-target-banner",
     ".report-kpi-card",
@@ -30,8 +32,11 @@ const PodLensMotion = (() => {
     ".accounting-panel",
   ].join(",");
 
-  const NUMBER_SELECTOR = ".kpi-value, .report-kpi-val";
-  const BAR_SELECTOR = ".bar-fill, .spam-stat-fill, .report-bar-fill";
+  // Figures that count up once when their page appears. The donut's centre
+  // percentage and the two spam-tile totals are the only big numbers on the
+  // Overview; the report keeps its own.
+  const NUMBER_SELECTOR = ".donut-centre-value, .dot-stat strong, .report-kpi-val";
+  const BAR_SELECTOR = ".bar-fill, .report-bar-fill";
 
   // Element -> requestAnimationFrame handle, so a re-render mid-count cancels the
   // previous one instead of two loops fighting over the same textContent.
@@ -130,17 +135,13 @@ const PodLensMotion = (() => {
    */
   function animateBars(scope) {
     const bars = Array.prototype.slice.call(scope.querySelectorAll(BAR_SELECTOR));
-    const ring = scope.querySelector(".spam-radar-circle");
 
     const targets = bars.map((bar) => bar.style.width).filter(Boolean);
-    if (!targets.length && !ring) return;
-
-    const ringTarget = ring ? ring.style.getPropertyValue("--spam-pct") : "";
+    if (!targets.length) return;
 
     bars.forEach((bar) => {
       if (bar.style.width) bar.style.width = "0%";
     });
-    if (ring && ringTarget) ring.style.setProperty("--spam-pct", "0");
 
     // One forced reflow for the whole batch, so the browser has a start value to
     // transition from; doing it per element would be a reflow per bar.
@@ -154,12 +155,6 @@ const PodLensMotion = (() => {
         bar.style.width = target;
       }, delay);
     });
-
-    if (ring && ringTarget) {
-      window.setTimeout(() => {
-        ring.style.setProperty("--spam-pct", ringTarget);
-      }, STAGGER_MS);
-    }
   }
 
   // --- Card entrance -------------------------------------------------------
@@ -207,7 +202,9 @@ const PodLensMotion = (() => {
   function observeLateContent() {
     if (prefersReducedMotion() || typeof MutationObserver !== "function") return;
 
-    ["report-content", "full-history-list", "quick-history-list"].forEach((id) => {
+    // The wave is deliberately not here: its bars grow via a CSS animation with
+    // a per-bar delay, which needs no JavaScript at all.
+    ["report-content", "quick-history-list"].forEach((id) => {
       const target = document.getElementById(id);
       if (!target) return;
       const observer = new MutationObserver((mutations) => {

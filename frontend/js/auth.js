@@ -58,33 +58,72 @@ const PodLensAuth = (() => {
 
   // --- Header --------------------------------------------------------------
 
+  /**
+   * The signed-in person's initial, for the header avatar.
+   *
+   * Taken from the name they already have rendered beside it, so nothing new is
+   * fetched and no image is uploaded anywhere. Falls back to the email, and
+   * then to a neutral glyph, rather than rendering an empty circle.
+   */
+  function initialFor(user) {
+    const source = (user.name || user.email || "").trim();
+    if (!source) return "?";
+    // codePointAt, not [0]: a name starting with an emoji or an astral-plane
+    // letter would otherwise be cut in half and render as a replacement box.
+    return String.fromCodePoint(source.codePointAt(0)).toUpperCase();
+  }
+
   function renderHeader(user) {
+    const avatar = document.getElementById("account-avatar");
+    if (avatar) {
+      avatar.textContent = initialFor(user);
+    }
+
+    const trigger = document.getElementById("account-menu-btn");
+    if (trigger) {
+      // The button's only visible content is the initial, so the accessible
+      // name has to say whose account it opens.
+      trigger.setAttribute(
+        "aria-label",
+        `Account menu for ${user.name || user.email}`
+      );
+    }
+
     const slot = document.getElementById("auth-header-slot");
-    if (!slot) return;
+    if (slot) {
+      while (slot.firstChild) slot.removeChild(slot.firstChild);
 
-    while (slot.firstChild) slot.removeChild(slot.firstChild);
+      const name = document.createElement("span");
+      name.className = "auth-header-name";
+      name.id = "auth-header-name";
+      // Untrusted: this is whatever the user typed at sign-up, or Google sent.
+      name.textContent = user.name || user.email;
+      name.title = user.email;
+      slot.appendChild(name);
 
-    const name = document.createElement("span");
-    name.className = "auth-header-name";
-    name.id = "auth-header-name";
-    // Untrusted: this is whatever the user typed at sign-up, or Google sent.
-    name.textContent = user.name || user.email;
-    name.title = user.email;
-    slot.appendChild(name);
+      const roleBadge = document.createElement("span");
+      roleBadge.className = user.is_admin
+        ? "auth-header-role auth-role-admin"
+        : "auth-header-role";
+      roleBadge.id = "auth-header-role";
+      roleBadge.textContent = user.is_admin ? "Admin" : "Member";
+      slot.appendChild(roleBadge);
+    }
 
-    const roleBadge = document.createElement("span");
-    roleBadge.className = user.is_admin ? "auth-header-role auth-role-admin" : "auth-header-role";
-    roleBadge.id = "auth-header-role";
-    roleBadge.textContent = user.is_admin ? "Admin" : "Member";
-    slot.appendChild(roleBadge);
+    // Sign out is the last row of the menu, below the theme switch, rather than
+    // sitting inside the identity block above it.
+    const actions = document.getElementById("account-menu-actions");
+    if (actions) {
+      while (actions.firstChild) actions.removeChild(actions.firstChild);
 
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "auth-header-signout";
-    button.id = "auth-header-signout";
-    button.textContent = "Sign out";
-    button.addEventListener("click", signOut);
-    slot.appendChild(button);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "auth-header-signout";
+      button.id = "auth-header-signout";
+      button.textContent = "Sign out";
+      button.addEventListener("click", signOut);
+      actions.appendChild(button);
+    }
   }
 
   // --- Waiting-for-approval screen ------------------------------------------
@@ -130,11 +169,17 @@ const PodLensAuth = (() => {
 
     screen.appendChild(card);
 
-    // Hide the workspace itself; the header stays so the name and Sign out in it
-    // remain reachable.
-    document.querySelectorAll(".workspace-nav-bar, main, .view").forEach((node) => {
-      node.hidden = true;
-    });
+    // Hide the workspace itself; the header stays so the account menu, with the
+    // name and Sign out in it, remains reachable. The episode bar and the
+    // Analyze button go too: neither leads anywhere for an account that gets
+    // 403 from every /api/* call.
+    document
+      .querySelectorAll(
+        ".workspace-nav-bar, main, .view, .episode-bar, #header-analyze-btn"
+      )
+      .forEach((node) => {
+        node.hidden = true;
+      });
     document.body.appendChild(screen);
   }
 

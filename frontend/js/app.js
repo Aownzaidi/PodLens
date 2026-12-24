@@ -1,4 +1,4 @@
-// Top-level application controller: multi-page workspace, polling lifecycle, history management.
+// Top-level application controller: navigation, polling lifecycle, My videos.
 const PodLensApp = (() => {
   const STATUS_LABELS = {
     pending: "Queued in pipeline…",
@@ -11,6 +11,20 @@ const PodLensApp = (() => {
     partial: "Analysis complete with some limitations.",
     failed: "Analysis pipeline failed.",
   };
+
+  // The pipeline's stages in the order the backend runs them
+  // (AnalysisStatus in app/models/database_models.py), with the short label
+  // each gets in the status card. This is a running order, NOT a progress
+  // measure: a stage is drawn as reached or not reached, and nothing here
+  // estimates how far through a stage the run is, because the server reports
+  // no such thing.
+  const STAGE_SEQUENCE = [
+    ["collecting", "Collecting"],
+    ["preprocessing", "Cleaning"],
+    ["spam_detection", "Filtering spam"],
+    ["sentiment_analysis", "Reading sentiment"],
+    ["generating_insights", "Writing insights"],
+  ];
 
   const TERMINAL_STATUSES = new Set(["completed", "partial", "failed"]);
   const POLL_INTERVAL_MS = 2500;
@@ -41,6 +55,11 @@ const PodLensApp = (() => {
       // It stops, clears and reloads itself.
       PodLensAlignment.onActiveVideoChanged(activeVideoId);
     }
+    if (changed && typeof PodLensWave !== "undefined") {
+      // The wave belongs to one episode; it must not survive a switch.
+      PodLensWave.reset();
+    }
+    if (!activeVideoId) setEpisodeBar(null);
   }
 
   function getActiveVideoId() {
@@ -55,7 +74,89 @@ const PodLensApp = (() => {
     return currentAnalysisId;
   }
 
-  // View Navigation
+  // --- The episode bar -------------------------------------------------------
+
+  /**
+   * A YouTube thumbnail URL for a video id.
+   *
+   * The dashboard payload carries `video.thumbnail_url`, but the /api/history
+   * list does not, and this is a frontend-only change -- so for the episode
+   * cards the URL is derived from the video id, which is the public, documented
+   * form YouTube serves every video's thumbnail at. Nothing about the user is
+   * sent: the id is the same one already in the page.
+   */
+  function thumbnailFor(videoId) {
+    if (!videoId) return null;
+    return `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg`;
+  }
+
+  /**
+   * Show (or hide) the bar that names the open episode and offers its four
+   * pages. Hidden when nothing is open: Overview, Timeline, Comments and Report
+   * have nothing to show without an episode, so offering them would be an
+   * invitation to four empty states.
+   */
+  function setEpisodeBar(video) {
+    const bar = document.getElementById("episode-bar");
+    if (!bar) return;
+
+    if (!video) {
+      bar.hidden = true;
+      return;
+    }
+
+    const titleEl = document.getElementById("episode-title");
+    if (titleEl) titleEl.textContent = video.title || video.video_id || "This episode";
+
+    const channelEl = document.getElementById("episode-channel");
+    if (channelEl) channelEl.textContent = video.channel_title || "";
+
+    const thumb = document.getElementById("episode-thumb");
+    if (thumb) {
+      const src = video.thumbnail_url || thumbnailFor(video.video_id);
+      if (src) {
+        thumb.src = src;
+        thumb.hidden = false;
+        // A thumbnail that 404s must leave a gap, not a broken-image glyph.
+        thumb.onerror = () => {
+          thumb.hidden = true;
+        };
+      } else {
+        thumb.hidden = true;
+      }
+    }
+
+    bar.hidden = false;
+    moveTabIndicator();
+  }
+
+  /**
+   * Put the sliding underline under the active tab.
+   *
+   * Measured from the button itself, so the indicator cannot disagree with
+   * which tab is active. With nothing measurable yet -- the bar is hidden, or
+   * this is a non-browser environment -- the width stays 0 and the indicator is
+   * simply invisible, which is why the active tab is also marked by weight and
+   * colour rather than by the bar alone.
+   */
+  function moveTabIndicator() {
+    const tabs = document.getElementById("episode-tabs");
+    if (!tabs || typeof tabs.querySelector !== "function") return;
+
+    const active = tabs.querySelector(".nav-tab-btn.active");
+    const indicator = tabs.querySelector(".episode-tab-indicator");
+    if (!indicator || !indicator.style) return;
+
+    if (!active || !Number.isFinite(active.offsetWidth) || active.offsetWidth === 0) {
+      indicator.style.setProperty("--tab-w", "0px");
+      return;
+    }
+    indicator.style.setProperty("--tab-x", `${active.offsetLeft}px`);
+    indicator.style.setProperty("--tab-w", `${active.offsetWidth}px`);
+  }
+
+  // --- View navigation -------------------------------------------------------
+
   function navigateTo(viewId) {
     // Leaving the alignment view must stop its poller before anything else, so a
     // navigation can never leave an interval running in the background.
@@ -68,7 +169,13 @@ const PodLensApp = (() => {
     });
 
     document.querySelectorAll(".nav-tab-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.view === viewId);
+      const isActive = btn.dataset.view === viewId;
+      btn.classList.toggle("active", isActive);
+      // aria-current, not role="tab": these buttons switch whole pages rather
+      // than panels inside a tablist, and claiming the tab pattern without its
+      // keyboard contract would be worse than not claiming it.
+      if (isActive) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
     });
 
     if (viewId === "view-dashboard") {
@@ -106,9 +213,11 @@ const PodLensApp = (() => {
       if (hasData) {
         PodLensReport.load(currentAnalysisId);
       }
-    } else if (viewId === "view-history") {
-      loadFullHistory();
+    } else if (viewId === "view-target") {
+      loadVideos();
     }
+
+    moveTabIndicator();
 
     // Presentation only, and always last: replays the cards, counters and bars
     // the branches above have just rendered. Does nothing under
@@ -233,6 +342,38 @@ const PodLensApp = (() => {
     return !!header && header.dataset.navOpen === "true";
   }
 
+  // --- Account menu ----------------------------------------------------------
+
+  function setAccountMenuOpen(open) {
+    const menu = document.getElementById("account-menu");
+    const trigger = document.getElementById("account-menu-btn");
+    if (menu) menu.hidden = !open;
+    if (trigger) trigger.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function isAccountMenuOpen() {
+    const menu = document.getElementById("account-menu");
+    return !!menu && menu.hidden === false;
+  }
+
+  function setupAccountMenu() {
+    const trigger = document.getElementById("account-menu-btn");
+    if (!trigger) return;
+
+    trigger.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setAccountMenuOpen(!isAccountMenuOpen());
+    });
+
+    // Clicking anywhere else closes it, as a menu should; a click inside it
+    // must not, or choosing the theme switch would close the menu first.
+    const menu = document.getElementById("account-menu");
+    if (menu) menu.addEventListener("click", (e) => e.stopPropagation());
+    document.addEventListener("click", () => {
+      if (isAccountMenuOpen()) setAccountMenuOpen(false);
+    });
+  }
+
   function setFormError(message) {
     const el = document.getElementById("form-error");
     if (!el) return;
@@ -245,7 +386,48 @@ const PodLensApp = (() => {
     }
   }
 
-  function setStatusPanel(visible, text, warnings) {
+  /**
+   * The stage chips under the status sentence.
+   *
+   * `reached` is the stage the status endpoint actually reported. Stages before
+   * it are drawn as done, that one as current, and the rest as not yet reached.
+   * When the reported status is not one of the pipeline stages at all (it is
+   * "pending", or a terminal status), nothing is marked current -- the UI does
+   * not guess which stage a queued run is "really" on.
+   */
+  // The <li> elements, built once. The poller calls renderStages on every tick,
+  // so rebuilding the list each time would churn the DOM several times a second
+  // for five nodes whose text never changes -- only their state does.
+  let stageNodes = null;
+
+  function renderStages(reached) {
+    const list = document.getElementById("status-stages");
+    if (!list) return;
+
+    if (!stageNodes) {
+      stageNodes = STAGE_SEQUENCE.map(([, label]) => {
+        const item = document.createElement("li");
+        item.className = "status-stage";
+        item.textContent = label;
+        item.dataset.state = "pending";
+        list.appendChild(item);
+        return item;
+      });
+    }
+
+    const index = STAGE_SEQUENCE.findIndex(([key]) => key === reached);
+    // A finished run has been through every stage; a failed one has not, and
+    // which stage it got to is reported separately as an error message.
+    const allDone = TERMINAL_STATUSES.has(reached) && reached !== "failed";
+
+    stageNodes.forEach((item, i) => {
+      if (allDone || (index >= 0 && i < index)) item.dataset.state = "done";
+      else if (index >= 0 && i === index) item.dataset.state = "current";
+      else item.dataset.state = "pending";
+    });
+  }
+
+  function setStatusPanel(visible, text, warnings, stage) {
     const panel = document.getElementById("status-panel");
     if (!panel) return;
     panel.hidden = !visible;
@@ -258,13 +440,18 @@ const PodLensApp = (() => {
     if (warnEl) {
       warnEl.textContent = warnings && warnings.length ? "Note: " + warnings.join(" ") : "";
     }
+    if (visible) renderStages(stage);
   }
 
   async function pollStatus(analysisId) {
     try {
       const status = await PodLensApi.getStatus(analysisId);
-      const label = STATUS_LABELS[status.status] || status.status;
-      setStatusPanel(true, label, status.warnings);
+      // The endpoint reports both: `current_stage` is the finer-grained one, so
+      // it is preferred, and `status` is the fallback. Neither is ever
+      // substituted with a guess.
+      const stage = status.current_stage || status.status;
+      const label = STATUS_LABELS[stage] || STATUS_LABELS[status.status] || status.status;
+      setStatusPanel(true, label, status.warnings, stage);
 
       if (TERMINAL_STATUSES.has(status.status)) {
         clearInterval(pollTimer);
@@ -281,12 +468,12 @@ const PodLensApp = (() => {
         // Measured, never invented, and scoped to this run alone. The client-side
         // stopwatch is used when this tab started the run; otherwise the server's
         // own created_at/completed_at span is used, and if neither is usable the
-        // dashboard shows a dash.
+        // Overview says the time was not recorded.
         //
         // Deliberately a local, not module state: a duration belongs to the one
         // analysis it was measured for. A module-level copy used to survive here
         // and be used as a fallback by loadResults, so a video reopened from
-        // History -- which has no measured duration of its own -- displayed the
+        // My videos -- which has no measured duration of its own -- displayed the
         // previous video's time as if it were its own.
         const lastProcessingTime = analysisStartTime
           ? ((Date.now() - analysisStartTime) / 1000).toFixed(1)
@@ -315,7 +502,7 @@ const PodLensApp = (() => {
    * Returns null rather than a guess whenever the span cannot be trusted:
    * a missing completed_at (the run never finished), an unparseable date, a
    * negative span (clock skew) or one longer than a day (a resumed or stale
-   * record). The caller shows a dash for null.
+   * record). The caller shows "Not recorded" for null.
    */
   function serverProcessingSeconds(status) {
     if (!status || !status.created_at || !status.completed_at) return null;
@@ -338,7 +525,10 @@ const PodLensApp = (() => {
       );
       setStatusPanel(false);
 
-      // Update Top Header Active Video Pill
+      // The episode bar: thumbnail, title, channel, and the four page tabs.
+      setEpisodeBar(dashboardData.video || null);
+
+      // The hidden header pill, kept so anything still reading it finds a value.
       const headerPill = document.getElementById("active-video-header-pill");
       const titlePill = document.getElementById("active-video-title-pill");
       if (headerPill && titlePill && dashboardData.video) {
@@ -346,21 +536,19 @@ const PodLensApp = (() => {
         headerPill.hidden = false;
       }
 
-      // Render Dashboard & Init Comments
-      // Only the duration measured for *this* analysis is ever shown. A dashboard
-      // opened from History is called without one, so nothing is passed, and
-      // PodLensDashboard renders "-" rather than another video's number.
+      // Render Overview & init Comments.
+      // Only the duration measured for *this* analysis is ever shown. An episode
+      // opened from My videos is called without one, so nothing is passed.
       PodLensDashboard.render(dashboardData, procTime || null);
       PodLensComments.init(analysisId);
 
-      // Navigate smoothly to Dashboard
       navigateTo("view-dashboard");
 
       const btn = document.getElementById("analyze-btn");
       if (btn) btn.disabled = false;
 
-      // Refresh history lists in background
-      loadQuickHistory();
+      // Refresh the episode list in the background.
+      loadVideos();
     } catch (err) {
       setStatusPanel(false);
       setFormError(`Could not load analysis results: ${err.message}`);
@@ -373,7 +561,7 @@ const PodLensApp = (() => {
     event.preventDefault();
     setFormError(null);
 
-    // Both the empty and the not-a-YouTube-link cases are now reported inline,
+    // Both the empty and the not-a-YouTube-link cases are reported inline,
     // under the field they are about, rather than as a banner below the form.
     const url = validateUrlField(true);
     if (!url) {
@@ -384,7 +572,7 @@ const PodLensApp = (() => {
 
     const btn = document.getElementById("analyze-btn");
     if (btn) btn.disabled = true;
-    setStatusPanel(true, "Validating podcast video criteria…", []);
+    setStatusPanel(true, "Validating podcast video criteria…", [], "pending");
     analysisStartTime = Date.now();
 
     try {
@@ -403,27 +591,19 @@ const PodLensApp = (() => {
   function formatDate(dateStr) {
     if (!dateStr) return "";
     const d = new Date(dateStr);
-    return isNaN(d.getTime()) ? "" : `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleDateString(undefined, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
   }
 
-  // Quick History Panel in Target Hub (Screenshot 1)
-  let isQuickHistoryExpanded = true;
-
-  function updateQuickHistoryUI(count) {
-    const historyPanel = document.getElementById("quick-history-panel");
-    const toggleIcon = document.getElementById("history-toggle-icon");
-    const labelText = document.getElementById("history-btn-label");
-    if (!historyPanel) return;
-
-    historyPanel.hidden = !isQuickHistoryExpanded;
-    historyPanel.style.display = isQuickHistoryExpanded ? "block" : "none";
-
-    if (toggleIcon) toggleIcon.textContent = isQuickHistoryExpanded ? "▾" : "▸";
-    if (labelText) {
-      const countStr = count > 0 ? ` (${count})` : "";
-      labelText.textContent = `Recent analyses${countStr}`;
-    }
-  }
+  // --- My videos -------------------------------------------------------------
+  //
+  // Was two lists: "Recent analyses" under the analyze form and a separate
+  // History page in the rail, both reading /api/history and showing the same
+  // rows. One list now.
 
   /** Trash glyph for the quiet row action. Decorative: the button is labelled. */
   function trashIconSvg() {
@@ -445,15 +625,33 @@ const PodLensApp = (() => {
     return svg;
   }
 
+  /** The "no thumbnail" glyph, for an episode YouTube serves no image for. */
+  function filmIconSvg() {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const rect = document.createElementNS(NS, "rect");
+    rect.setAttribute("x", "3");
+    rect.setAttribute("y", "5");
+    rect.setAttribute("width", "18");
+    rect.setAttribute("height", "14");
+    rect.setAttribute("rx", "2");
+    svg.appendChild(rect);
+    const play = document.createElementNS(NS, "polygon");
+    play.setAttribute("points", "11 9.5 15 12 11 14.5");
+    svg.appendChild(play);
+    return svg;
+  }
+
   /**
-   * The delete action for one history row.
+   * The delete action for one episode card.
    *
-   * Was a filled "DEL" button that shouted louder than the episode title beside
-   * it. Now a quiet icon button that only takes the danger colour on hover, with
-   * the episode name in its accessible label so the action is unambiguous out of
+   * A quiet icon button that only takes the danger colour on hover, with the
+   * episode name in its accessible label so the action is unambiguous out of
    * context, and the accessible dialog instead of window.confirm.
    */
-  function buildDeleteButton(item, row) {
+  function buildDeleteButton(item, card) {
     const title = item.title || item.video_id;
     const delBtn = document.createElement("button");
     delBtn.type = "button";
@@ -477,12 +675,14 @@ const PodLensApp = (() => {
         PodLensApi.clearCache(); // the deleted video's cached reads are stale
         if (activeVideoId && activeVideoId === item.video_id) {
           // The active selection no longer exists; Module A views must not
-          // keep polling or querying a deleted video.
+          // keep polling or querying a deleted video, and the episode bar must
+          // stop offering pages for it.
+          currentAnalysisId = null;
+          activeVideoData = null;
           setActiveVideo(null, null);
         }
-        row.remove();
-        loadQuickHistory();
-        loadFullHistory();
+        card.remove();
+        loadVideos();
       } catch (err) {
         setFormError(`Could not delete that episode: ${err.message}`);
         delBtn.disabled = false;
@@ -492,180 +692,132 @@ const PodLensApp = (() => {
     return delBtn;
   }
 
-  async function loadQuickHistory() {
+  function openEpisode(item) {
+    if (item.analysis_id) {
+      currentAnalysisId = item.analysis_id;
+      setActiveVideo(item.video_id, item.title);
+      loadResults(item.analysis_id);
+      return;
+    }
+    // No stored analysis: fall back to re-running it from its URL.
+    const input = document.getElementById("url-input");
+    if (input) input.value = item.url;
+    navigateTo("view-target");
+    const btn = document.getElementById("analyze-btn");
+    if (btn) btn.click();
+  }
+
+  function buildVideoCard(item) {
+    const card = document.createElement("div");
+    card.className = "video-card";
+    card.dataset.videoId = item.video_id;
+
+    // --- thumbnail ---
+    const thumbWrap = document.createElement("div");
+    thumbWrap.className = "video-card-thumb-wrap";
+
+    const fallback = document.createElement("div");
+    fallback.className = "video-card-thumb-fallback";
+    fallback.appendChild(filmIconSvg());
+    thumbWrap.appendChild(fallback);
+
+    const src = thumbnailFor(item.video_id);
+    if (src) {
+      const img = document.createElement("img");
+      img.className = "video-card-thumb";
+      img.src = src;
+      img.loading = "lazy";
+      img.width = 320;
+      img.height = 180;
+      // Decorative: the title beside it already names the episode, so an alt
+      // repeating it would be read twice.
+      img.alt = "";
+      // If YouTube serves no image for this id, the glyph underneath shows
+      // through instead of a broken-image box.
+      img.onerror = () => img.remove();
+      thumbWrap.appendChild(img);
+    }
+    card.appendChild(thumbWrap);
+
+    // --- body ---
+    const body = document.createElement("div");
+    body.className = "video-card-body";
+
+    // The title is the only control in the tab order for opening the card; its
+    // ::after overlay covers the whole card, so the card still reads as one
+    // clickable object without a keyboard user having to pass the delete icon.
+    const title = document.createElement("button");
+    title.type = "button";
+    title.className = "video-card-title";
+    title.textContent = item.title || item.video_id;
+    title.onclick = () => openEpisode(item);
+    body.appendChild(title);
+
+    const channel = document.createElement("span");
+    channel.className = "video-card-channel";
+    channel.textContent = item.channel_title || "Unknown channel";
+    body.appendChild(channel);
+
+    const meta = document.createElement("span");
+    meta.className = "video-card-meta";
+    const commentCount = Number(item.comment_count) || 0;
+    const date = formatDate(item.analyzed_at);
+    meta.textContent = [
+      `${commentCount.toLocaleString()} ${commentCount === 1 ? "comment" : "comments"}`,
+      date,
+    ]
+      .filter(Boolean)
+      .join(" \u00b7 ");
+    body.appendChild(meta);
+
+    card.appendChild(body);
+
+    const actions = document.createElement("div");
+    actions.className = "video-card-actions";
+    actions.appendChild(buildDeleteButton(item, card));
+    card.appendChild(actions);
+
+    return card;
+  }
+
+  async function loadVideos() {
     const listEl = document.getElementById("quick-history-list");
     const emptyEl = document.getElementById("quick-history-empty");
     const skeletonEl = document.getElementById("quick-history-skeleton");
+    const countEl = document.getElementById("videos-count");
     if (!listEl) return;
 
     try {
       const items = await PodLensApi.getHistory();
       if (skeletonEl) skeletonEl.hidden = true;
       listEl.innerHTML = "";
+
       const count = items ? items.length : 0;
-      updateQuickHistoryUI(count);
+      if (countEl) {
+        countEl.textContent = count
+          ? `${count} ${count === 1 ? "episode" : "episodes"}`
+          : "";
+      }
 
-      if (!items || items.length === 0) {
+      if (!count) {
         if (emptyEl) emptyEl.hidden = false;
         return;
       }
       if (emptyEl) emptyEl.hidden = true;
 
-      const esc = PodLensDashboard.escapeHtml;
-
-      items.forEach((item) => {
-        const row = document.createElement("div");
-        row.className = "history-item-row";
-        row.dataset.videoId = item.video_id;
-
-        const mainDiv = document.createElement("div");
-        mainDiv.className = "history-main-click";
-        mainDiv.role = "button";
-        mainDiv.tabIndex = 0;
-        mainDiv.title = "Click to inspect audience intelligence";
-        mainDiv.innerHTML = `
-          <span class="history-video-title">${esc(item.title || item.video_id)}</span>
-          <span class="history-meta-text">${item.comment_count || 0} comments • ${formatDate(item.analyzed_at)}</span>
-        `;
-        const openRow = () => {
-          if (item.analysis_id) {
-            currentAnalysisId = item.analysis_id;
-            setActiveVideo(item.video_id, item.title);
-            loadResults(item.analysis_id);
-          } else {
-            document.getElementById("url-input").value = item.url;
-            navigateTo("view-target");
-            document.getElementById("analyze-btn").click();
-          }
-        };
-        mainDiv.onclick = openRow;
-        // It advertises role="button" and takes focus, so it has to answer the
-        // keys a button answers.
-        mainDiv.onkeydown = (e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            openRow();
-          }
-        };
-
-        const actionsDiv = document.createElement("div");
-        actionsDiv.className = "history-actions";
-        actionsDiv.appendChild(buildDeleteButton(item, row));
-        row.appendChild(mainDiv);
-        row.appendChild(actionsDiv);
-        listEl.appendChild(row);
-      });
+      items.forEach((item) => listEl.appendChild(buildVideoCard(item)));
     } catch (err) {
       if (skeletonEl) skeletonEl.hidden = true;
-      console.warn("Could not load quick history:", err);
-    }
-  }
-
-  // Full History View (Page 5)
-  async function loadFullHistory() {
-    const listEl = document.getElementById("full-history-list");
-    const emptyEl = document.getElementById("full-history-empty");
-    if (!listEl) return;
-
-    try {
-      const items = await PodLensApi.getHistory();
-      listEl.innerHTML = "";
-
-      if (!items || items.length === 0) {
-        if (emptyEl) emptyEl.hidden = false;
-        return;
-      }
-      if (emptyEl) emptyEl.hidden = true;
-
-      const esc = PodLensDashboard.escapeHtml;
-
-      items.forEach((item) => {
-        const row = document.createElement("div");
-        row.className = "history-item-row";
-
-        const mainDiv = document.createElement("div");
-        mainDiv.className = "history-main-click";
-        mainDiv.innerHTML = `
-          <span class="history-video-title">${esc(item.title || item.video_id)}</span>
-          <span class="history-meta-text">
-            Channel: <strong>${esc(item.channel_title || "Unknown")}</strong> &middot;
-            Comments: <strong>${item.comment_count || 0}</strong> &middot;
-            Date: <strong>${formatDate(item.analyzed_at)}</strong>
-          </span>
-        `;
-        mainDiv.onclick = () => {
-          if (item.analysis_id) {
-            currentAnalysisId = item.analysis_id;
-            setActiveVideo(item.video_id, item.title);
-            loadResults(item.analysis_id);
-          }
-        };
-
-        const actionsDiv = document.createElement("div");
-        actionsDiv.className = "history-actions";
-
-        const viewBtn = document.createElement("button");
-        viewBtn.type = "button";
-        viewBtn.className = "cyber-btn-secondary";
-        viewBtn.textContent = "View Overview";
-        viewBtn.onclick = () => {
-          if (item.analysis_id) {
-            currentAnalysisId = item.analysis_id;
-            setActiveVideo(item.video_id, item.title);
-            loadResults(item.analysis_id);
-          }
-        };
-
-        const delBtn = document.createElement("button");
-        delBtn.type = "button";
-        delBtn.className = "cyber-btn-del";
-        delBtn.textContent = "DEL";
-        delBtn.onclick = async (e) => {
-          e.stopPropagation();
-          // Same accessible dialog as the New analysis page. The button's own
-          // styling on this page is left for the History pass.
-          const title = item.title || item.video_id;
-          if (!(await confirmDeletion(title))) return;
-
-          try {
-            delBtn.disabled = true;
-            // Cleared on both sides of the delete: before, so a read started
-            // after this point cannot be answered from pre-delete data, and
-            // after, so anything that landed while it ran is dropped too.
-            PodLensApi.clearCache();
-            await PodLensApi.deleteHistory(item.video_id);
-            PodLensApi.clearCache(); // the deleted video's cached reads are stale
-            if (activeVideoId && activeVideoId === item.video_id) {
-              // The active selection no longer exists; Module A views must not
-              // keep polling or querying a deleted video.
-              setActiveVideo(null, null);
-            }
-            row.remove();
-            loadQuickHistory();
-            loadFullHistory();
-          } catch (err) {
-            alert(`Failed to delete: ${err.message}`);
-            delBtn.disabled = false;
-          }
-        };
-
-        actionsDiv.appendChild(viewBtn);
-        actionsDiv.appendChild(delBtn);
-        row.appendChild(mainDiv);
-        row.appendChild(actionsDiv);
-        listEl.appendChild(row);
-      });
-    } catch (err) {
-      console.warn("Could not load full history:", err);
+      console.warn("Could not load your videos:", err);
     }
   }
 
   function setupEventListeners() {
-    // Nav Tabs switching
+    // Nav and tab buttons.
     document.querySelectorAll(".nav-tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        // On a narrow viewport the nav is a menu; choosing from it closes it,
-        // as a menu should. On desktop there is nothing open to close.
+        // On a narrow viewport the primary nav is a menu; choosing from it
+        // closes it, as a menu should. On desktop there is nothing to close.
         setNavMenuOpen(false);
         if (btn.dataset.view) navigateTo(btn.dataset.view);
       });
@@ -677,13 +829,20 @@ const PodLensApp = (() => {
       navToggle.addEventListener("click", () => setNavMenuOpen(!isNavMenuOpen()));
     }
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && isNavMenuOpen()) {
+      if (e.key !== "Escape") return;
+      if (isNavMenuOpen()) {
         setNavMenuOpen(false);
         if (navToggle) navToggle.focus();
+      }
+      if (isAccountMenuOpen()) {
+        setAccountMenuOpen(false);
+        const trigger = document.getElementById("account-menu-btn");
+        if (trigger) trigger.focus();
       }
     });
 
     setupConfirmDialog();
+    setupAccountMenu();
 
     // Inline URL validation: corrected as you type, reported on leaving the
     // field. Never on the first keystroke of an empty field.
@@ -708,6 +867,19 @@ const PodLensApp = (() => {
       brandLink.addEventListener("click", () => navigateTo("view-target"));
     }
 
+    // The header's primary action: go to the field and put the cursor in it.
+    const headerAnalyze = document.getElementById("header-analyze-btn");
+    if (headerAnalyze) {
+      headerAnalyze.addEventListener("click", () => {
+        navigateTo("view-target");
+        const input = document.getElementById("url-input");
+        if (input) {
+          input.value = "";
+          input.focus();
+        }
+      });
+    }
+
     // Form submit
     const form = document.getElementById("analyze-form");
     if (form) form.addEventListener("submit", handleAnalyzeSubmit);
@@ -721,26 +893,10 @@ const PodLensApp = (() => {
       });
     }
 
-    // New target button on dashboard
-    const newTargetBtn = document.getElementById("dashboard-new-analysis-btn");
-    if (newTargetBtn) {
-      newTargetBtn.addEventListener("click", () => {
-        navigateTo("view-target");
-        const urlInput = document.getElementById("url-input");
-        if (urlInput) {
-          urlInput.value = "";
-          urlInput.focus();
-        }
-      });
-    }
-
-    // Quick History accordion toggle
-    const histToggle = document.getElementById("history-toggle-btn");
-    if (histToggle) {
-      histToggle.addEventListener("click", () => {
-        isQuickHistoryExpanded = !isQuickHistoryExpanded;
-        updateQuickHistoryUI();
-      });
+    // The tab indicator is measured, so it has to be re-measured when the
+    // layout changes under it.
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("resize", moveTabIndicator);
     }
   }
 
@@ -758,7 +914,6 @@ const PodLensApp = (() => {
     if (typeof PodLensAlignment !== "undefined") PodLensAlignment.init();
     setStatusPanel(false);
     setFormError(null);
-    loadQuickHistory();
     navigateTo("view-target");
 
     const prefillUrl = new URLSearchParams(window.location.search).get("url");

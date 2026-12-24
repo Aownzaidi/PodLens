@@ -248,12 +248,18 @@ def test_cache_is_cleared_when_each_job_finishes():
     assert "PodLensApi.clearCache();" in app[idx - 400: idx]
 
     # Deletion clears on both sides. Matched without pinning the indentation:
-    # the quick-history delete now lives in its own buildDeleteButton helper, so
-    # the two call sites are nested at different depths.
+    # the delete lives in its own buildDeleteButton helper.
+    #
+    # There used to be two call sites, because "Recent analyses" and the History
+    # page were two lists of the same rows with a delete button each. They are
+    # one list ("My videos") now, so there is one. What this guards is unchanged:
+    # every delete, wherever it is called from, clears the read cache before and
+    # after. The count is asserted so that a second list reappearing without its
+    # clears fails here rather than shipping stale reads.
     deletes = [
         m.start() for m in re.finditer(r"await PodLensApi\.deleteHistory\(", app)
     ]
-    assert len(deletes) == 2, f"expected two delete call sites, found {len(deletes)}"
+    assert len(deletes) == 1, f"expected one delete call site, found {len(deletes)}"
     for idx in deletes:
         before = app[max(0, idx - 200): idx]
         after = app[idx: idx + 200]
@@ -329,7 +335,7 @@ def test_page_scripts_are_deferred_and_html2pdf_is_not_in_the_head():
         assert not re.search(r'<script[^>]*html2pdf', head), (
             f"{page} still loads html2pdf in the head"
         )
-        assert "?v=22" in html and "?v=21" not in html, f"{page} has a stale ?v= value"
+        assert "?v=23" in html and "?v=22" not in html, f"{page} has a stale ?v= value"
 
 
 def test_html_pages_are_served_no_cache():
