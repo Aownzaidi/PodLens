@@ -15,6 +15,7 @@ skip when node is not on PATH.
 """
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -246,8 +247,22 @@ def test_cache_is_cleared_when_each_job_finishes():
     idx = app.index("await loadResults(analysisId, lastProcessingTime);")
     assert "PodLensApi.clearCache();" in app[idx - 400: idx]
 
-    # Deletion clears on both sides.
-    assert app.count("PodLensApi.clearCache();\n            await PodLensApi.deleteHistory(") == 2
+    # Deletion clears on both sides. Matched without pinning the indentation:
+    # the quick-history delete now lives in its own buildDeleteButton helper, so
+    # the two call sites are nested at different depths.
+    deletes = [
+        m.start() for m in re.finditer(r"await PodLensApi\.deleteHistory\(", app)
+    ]
+    assert len(deletes) == 2, f"expected two delete call sites, found {len(deletes)}"
+    for idx in deletes:
+        before = app[max(0, idx - 200): idx]
+        after = app[idx: idx + 200]
+        assert "PodLensApi.clearCache();" in before, (
+            "a delete is not preceded by a cache clear"
+        )
+        assert "PodLensApi.clearCache();" in after, (
+            "a delete is not followed by a cache clear"
+        )
 
 
 def test_modules_drop_prefetched_reads_when_the_cache_is_cleared():
@@ -314,7 +329,7 @@ def test_page_scripts_are_deferred_and_html2pdf_is_not_in_the_head():
         assert not re.search(r'<script[^>]*html2pdf', head), (
             f"{page} still loads html2pdf in the head"
         )
-        assert "?v=21" in html and "?v=20" not in html, f"{page} has a stale ?v= value"
+        assert "?v=22" in html and "?v=21" not in html, f"{page} has a stale ?v= value"
 
 
 def test_html_pages_are_served_no_cache():

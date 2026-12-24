@@ -168,48 +168,135 @@ const PodLensDashboard = (() => {
     }
   }
 
-  function renderImportantComments(comments) {
+  // Six is a full scan without scrolling the page; the rest are behind the
+  // "Show all" button. Only the first render decides the collapsed count -- the
+  // list itself is never truncated, so nothing is lost.
+  const IMPORTANT_COMMENTS_COLLAPSED = 6;
+
+  let importantComments = [];
+  let importantExpanded = false;
+
+  function importantCommentCard(c) {
+    const card = document.createElement("div");
+    card.className = "important-card";
+
+    // The quote is no longer wrapped in typed-in quotation marks. Comment text
+    // from YouTube very often already opens and closes with its own, which gave
+    // every other card a doubled "" at each end.
+    const quote = document.createElement("p");
+    quote.className = "important-quote";
+    quote.textContent = c.original_text == null ? "" : String(c.original_text);
+    card.appendChild(quote);
+
+    const footer = document.createElement("div");
+    footer.className = "important-footer";
+
+    const rawAuthor = c.author_display_name
+      ? c.author_display_name.trim().replace(/^@+/, "")
+      : "audience_member";
+
+    const author = document.createElement("span");
+    author.className = "important-author";
+    author.textContent = `@${rawAuthor}`;
+    footer.appendChild(author);
+
+    // "1 likes" read as a bug every time. The count itself is untouched.
+    const likes = Number(c.like_count) || 0;
+    const likeEl = document.createElement("span");
+    likeEl.textContent = `${likes.toLocaleString()} ${likes === 1 ? "like" : "likes"}`;
+    footer.appendChild(likeEl);
+
+    if (c.sentiment_label) {
+      const badge = document.createElement("span");
+      badge.className = `terminal-badge ${sentimentBadgeClass(c.sentiment_label)}`;
+      badge.textContent = c.sentiment_label;
+      footer.appendChild(badge);
+    }
+
+    card.appendChild(footer);
+    return card;
+  }
+
+  function paintImportantComments() {
     const gridEl = document.getElementById("important-comments-grid");
+    const toggleEl = document.getElementById("important-comments-toggle");
     if (!gridEl) return;
+
     gridEl.innerHTML = "";
 
-    if (!comments || comments.length === 0) {
-      gridEl.innerHTML = '<p class="text-dim" style="grid-column: 1 / -1;">No high-importance comments detected.</p>';
+    if (!importantComments.length) {
+      const empty = document.createElement("p");
+      empty.className = "text-dim";
+      empty.style.gridColumn = "1 / -1";
+      empty.textContent = "No high-importance comments detected.";
+      gridEl.appendChild(empty);
+      if (toggleEl) toggleEl.hidden = true;
       return;
     }
 
-    comments.forEach((c) => {
-      const card = document.createElement("div");
-      card.className = "important-card";
+    const shown = importantExpanded
+      ? importantComments
+      : importantComments.slice(0, IMPORTANT_COMMENTS_COLLAPSED);
+    shown.forEach((c) => gridEl.appendChild(importantCommentCard(c)));
 
-      const badgeHtml = c.sentiment_label
-        ? `<span class="terminal-badge ${sentimentBadgeClass(c.sentiment_label)}">${escapeHtml(c.sentiment_label)}</span>`
-        : "";
-
-      const rawAuthor = c.author_display_name ? c.author_display_name.trim().replace(/^@+/, "") : "audience_member";
-
-      card.innerHTML = `
-        <p class="important-quote">"${escapeHtml(c.original_text)}"</p>
-        <div class="important-footer">
-          <span class="important-author">@${escapeHtml(rawAuthor)}</span>
-          <span>${c.like_count || 0} likes</span>
-          ${badgeHtml}
-        </div>
-      `;
-      gridEl.appendChild(card);
-    });
+    if (!toggleEl) return;
+    const hiddenCount = importantComments.length - IMPORTANT_COMMENTS_COLLAPSED;
+    if (hiddenCount <= 0) {
+      toggleEl.hidden = true;
+      return;
+    }
+    toggleEl.hidden = false;
+    toggleEl.setAttribute("aria-expanded", importantExpanded ? "true" : "false");
+    // The count is the real remainder, never a round number.
+    toggleEl.textContent = importantExpanded
+      ? "Show fewer comments"
+      : `Show all ${importantComments.length} comments`;
   }
 
+  function renderImportantComments(comments) {
+    importantComments = Array.isArray(comments) ? comments : [];
+    importantExpanded = false;
+    paintImportantComments();
+  }
+
+  function toggleImportantComments() {
+    importantExpanded = !importantExpanded;
+    paintImportantComments();
+  }
+
+  /**
+   * The run's limitations, as one short line plus the notes behind a disclosure.
+   *
+   * The element keeps its id and is now a <details>; the "⚠" that used to be
+   * typed into the string is gone, because the summary already carries one
+   * warning glyph from the stylesheet.
+   */
   function renderWarnings(warnings) {
     const el = document.getElementById("dashboard-warnings");
     if (!el) return;
-    if (warnings && warnings.length) {
-      el.textContent = "⚠ Notice: " + warnings.join(" ");
-      el.hidden = false;
-    } else {
-      el.textContent = "";
+
+    const labelEl = document.getElementById("dashboard-warnings-label");
+    const detailEl = document.getElementById("dashboard-warnings-detail");
+    const list = warnings && warnings.length ? warnings : [];
+
+    if (!list.length) {
+      if (labelEl) labelEl.textContent = "";
+      if (detailEl) detailEl.textContent = "";
+      el.open = false;
       el.hidden = true;
+      return;
     }
+
+    // Counting what the server sent, not inventing a severity for it.
+    if (labelEl) {
+      labelEl.textContent =
+        list.length === 1
+          ? "This analysis has 1 note"
+          : `This analysis has ${list.length} notes`;
+    }
+    if (detailEl) detailEl.textContent = list.join(" ");
+    el.open = false;
+    el.hidden = false;
   }
 
   function render(data, processingTime) {
@@ -260,5 +347,12 @@ const PodLensDashboard = (() => {
     return div.innerHTML;
   }
 
-  return { render, escapeHtml, sentimentBadgeClass };
+  // The "Show all" button is wired here rather than in app.js: the collapsed
+  // list is this module's state, and the button lives inside the card it builds.
+  document.addEventListener("DOMContentLoaded", () => {
+    const toggleEl = document.getElementById("important-comments-toggle");
+    if (toggleEl) toggleEl.addEventListener("click", toggleImportantComments);
+  });
+
+  return { render, escapeHtml, sentimentBadgeClass, toggleImportantComments };
 })();

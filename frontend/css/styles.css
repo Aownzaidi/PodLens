@@ -44,8 +44,11 @@
   --shadow-card-hover: 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 28px rgba(0, 0, 0, 0.08);
 
   /* Motion. Referenced by every transition so reduced-motion can zero them in
-     one place. */
-  --motion-fast: 160ms;
+     one place. --motion-fast and --motion-base are the only two durations any
+     state change (hover, active, open/close) may use; both sit in the 150-200ms
+     band, which reads as responsive rather than animated. */
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
   --motion-bar: 700ms;
   --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
 
@@ -66,12 +69,50 @@
   --neg-soft: rgba(226, 122, 98, 0.14);
   --neu-soft: rgba(169, 174, 181, 0.16);
 
+  /* Text-safe variants of the status hues.
+     The hues above are chosen to read well as a *fill* -- a bar, a ring, a dot.
+     Used as small text on a near-white tint they fall short of 4.5:1 (coral
+     #E27A62 on white is about 3:1), so every rule that paints a label, a badge
+     or a sentence uses these darker siblings instead, while the fills keep the
+     originals. Measured against --surface and the soft tints over it. */
+  --pos-text: #1F6B47;
+  --neg-text: #B03A1E;
+  --warn-text: #7A5512;
+
   /* Status */
   --warn: #8A6116;
   --warn-soft: rgba(138, 97, 22, 0.1);
   --danger: #B3261E;
   --danger-soft: #FCEEED;
   --focus-ring: rgba(51, 70, 200, 0.35);
+
+  /* ----------------------------------------------------------------------
+     Spacing scale. One 4px-based ramp; no rule invents a value off it.
+     ---------------------------------------------------------------------- */
+  --space-1: 0.25rem;   /* 4px  */
+  --space-2: 0.5rem;    /* 8px  */
+  --space-3: 0.75rem;   /* 12px */
+  --space-4: 1rem;      /* 16px */
+  --space-5: 1.25rem;   /* 20px */
+  --space-6: 1.5rem;    /* 24px */
+  --space-8: 2rem;      /* 32px */
+  --space-10: 2.5rem;   /* 40px */
+  --space-12: 3rem;     /* 48px */
+
+  /* ----------------------------------------------------------------------
+     Type scale. Six steps, each a clear jump from the last, so a heading can
+     never be mistaken for body text or the reverse.
+     ---------------------------------------------------------------------- */
+  --text-xs: 0.75rem;     /* 12px - meta, chips, counts     */
+  --text-sm: 0.8125rem;   /* 13px - secondary and helper    */
+  --text-base: 0.875rem;  /* 14px - body                    */
+  --text-md: 1rem;        /* 16px - section headings        */
+  --text-lg: 1.125rem;    /* 18px - card and panel titles   */
+  --text-xl: 1.375rem;    /* 22px - page/episode title      */
+  --text-2xl: 1.75rem;    /* 28px - the KPI figures         */
+
+  /* Minimum hit area for anything tappable. */
+  --tap-min: 44px;
 
   /* Type */
   --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
@@ -160,6 +201,13 @@
     --neg-soft: rgba(238, 139, 116, 0.16);
     --neu-soft: rgba(110, 117, 127, 0.22);
 
+    /* On dark surfaces the fills are already light enough to read as text; they
+       are restated rather than aliased so the two schemes stay symmetrical and
+       a future tweak to one cannot silently change the other. */
+    --pos-text: #6FD3A4;
+    --neg-text: #F5A693;
+    --warn-text: #E8C27A;
+
     --warn: #E0B35C;
     --warn-soft: rgba(224, 179, 92, 0.14);
     --danger: #F2B8B5;
@@ -197,6 +245,10 @@
   --neg-soft: rgba(238, 139, 116, 0.16);
   --neu-soft: rgba(110, 117, 127, 0.22);
 
+  --pos-text: #6FD3A4;
+  --neg-text: #F5A693;
+  --warn-text: #E8C27A;
+
   --warn: #E0B35C;
   --warn-soft: rgba(224, 179, 92, 0.14);
   --danger: #F2B8B5;
@@ -226,7 +278,7 @@ body {
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 14.5px;
-  line-height: 1.55;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   /* The shell: sidebar beside content. */
   display: flex;
@@ -289,10 +341,52 @@ a {
   font-family: var(--font-mono);
 }
 
+/* --- Focus --------------------------------------------------------------
+   One ring for the whole app. :focus-visible, not :focus, is what keeps it off
+   after a mouse click: the browser only matches it when focus arrived by
+   keyboard (or when the element is a text field, which always wants it). The
+   explicit :focus rule below removes the UA ring so nothing draws two. */
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* --- Shared interaction states ------------------------------------------
+   Every control in the app transitions the same four properties over the same
+   duration, so hover and press feel identical whichever page you are on. */
+button,
+a,
+summary,
+[role="button"] {
+  transition: background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    opacity var(--motion-fast) var(--ease-out);
+}
+
+/* A pressed control sinks very slightly. Applied to the shared button classes
+   rather than to `button`, so it cannot reach the nav tabs or the icon buttons,
+   which have their own feedback. */
+.cyber-btn-analyze:active:not(:disabled),
+.cyber-btn-secondary:active:not(:disabled),
+.cyber-btn-download:active:not(:disabled),
+.cyber-btn-del:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Disabled is stated once, for every control, and never relies on colour alone:
+   the pointer also stops offering an action. */
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .container {
@@ -360,18 +454,36 @@ a {
    start at the 14px rail padding, and their *content* starts 10px further in.
    The bare-text items -- brand, user name, version -- carry the same 10px so
    every icon and label in the sidebar shares one 24px line. */
+/* A <button>, so the "back to new analysis" action it carries is reachable from
+   the keyboard; the UA button styling is undone here rather than in the markup. */
 .brand-wrapper {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 0 10px;
-  margin-bottom: 20px;
+  margin-bottom: var(--space-3);
   min-width: 0;
+  width: 100%;
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
   text-decoration: none;
   color: inherit;
 }
 
+/* The shared product logo, at the same 30px square the old glyph box occupied. */
+.brand-logo {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 8px;
+  object-fit: contain;
+  display: block;
+}
+
+/* Kept for discovery.html and login.html, which still use the tinted glyph box. */
 .brand-icon-box {
   width: 30px;
   height: 30px;
@@ -394,6 +506,40 @@ a {
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+/* --- Mobile menu trigger ---
+   Off on the desktop rail, where every page is already a visible row. The
+   narrow-viewport block near the end of this file turns it on. */
+.nav-menu-toggle {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-base);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nav-menu-toggle:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+.nav-menu-toggle svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
 }
 
 .brand-name {
@@ -468,26 +614,69 @@ a {
   gap: 10px;
   width: 100%;
   min-width: 0;
-  padding: 9px 10px;
+  padding: 8px 10px;
   border: none;
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--text-base);
   font-weight: 500;
+  text-decoration: none;
   text-align: left;
   cursor: pointer;
   /* Long labels ellipsise instead of spilling over the rail's left border. */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
+  transition: background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
 }
 
 .nav-tab-btn:hover {
   background: var(--surface-2);
   color: var(--text);
+}
+
+.nav-tab-btn:active {
+  background: var(--border);
+}
+
+/* The rail is a fixed-height column, so when the viewport is short something
+   has to give. Rather than letting the last link -- "Discover podcasts" --
+   disappear behind a scrollbar, the rail trades vertical breathing room for
+   completeness: at 1366x768 and below, the tagline goes and every row tightens,
+   which is enough for all seven links plus the footer to fit on screen.
+   Height, not width: a 1920x1080 window never reaches this. */
+@media (min-width: 901px) and (max-height: 820px) {
+  .site-header .header-inner {
+    padding: var(--space-3) 14px var(--space-3);
+  }
+
+  .brand-tagline {
+    display: none;
+  }
+
+  .brand-wrapper {
+    margin-bottom: var(--space-2);
+  }
+
+  .nav-tab-btn {
+    padding: 6px 10px;
+    font-size: var(--text-sm);
+  }
+
+  .header-right {
+    gap: var(--space-1);
+    padding-top: var(--space-2);
+  }
+
+  .theme-toggle,
+  .auth-header-signout {
+    min-height: 30px;
+    padding-top: var(--space-1);
+    padding-bottom: var(--space-1);
+  }
 }
 
 /* Active state: accent text on a soft accent background, plus a 3px bar on the
@@ -862,14 +1051,14 @@ main.container {
 .badge-positive,
 .report-badge-positive {
   background: var(--pos-soft);
-  color: var(--pos);
+  color: var(--pos-text);
   border-color: var(--pos);
 }
 
 .badge-negative,
 .report-badge-negative {
   background: var(--neg-soft);
-  color: var(--neg);
+  color: var(--neg-text);
   border-color: var(--neg);
 }
 
@@ -882,13 +1071,13 @@ main.container {
 
 .badge-spam {
   background: var(--warn-soft);
-  color: var(--warn);
+  color: var(--warn-text);
   border-color: var(--warn);
 }
 
 .badge-ok {
   background: var(--pos-soft);
-  color: var(--pos);
+  color: var(--pos-text);
   border-color: var(--pos);
 }
 
@@ -907,7 +1096,7 @@ main.container {
 }
 
 .warning-pill {
-  color: var(--warn);
+  color: var(--warn-text);
   background: var(--warn-soft);
   border-color: var(--warn);
 }
@@ -1018,7 +1207,7 @@ main.container {
   background-position: 11px 11px;
   background-size: 14px 14px;
   font-size: 0.8rem;
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1125,29 +1314,307 @@ main.container {
 
 .empty-state-desc {
   max-width: 44ch;
-  margin: 0 0 20px;
-  font-size: 0.86rem;
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-base);
   color: var(--muted);
+}
+
+/* An empty state inside a card, rather than instead of a page. Same voice, no
+   second border: the card it sits in already is the box. */
+.state-inline {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-6) 0 var(--space-2);
+}
+
+.state-inline-title {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.state-inline-desc {
+  max-width: 52ch;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* --- Error state ---------------------------------------------------------
+   An error is never just red prose: it says what failed and offers the one
+   action that can resolve it. .error-banner stays the thin inline variant;
+   this is the block that replaces content which could not be loaded. */
+.state-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+}
+
+.state-error-title {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.state-error-desc {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+/* --- Skeletons -----------------------------------------------------------
+   A placeholder of the same shape as the content that is coming, so the page
+   does not reflow when it lands. The shimmer is a moving background position,
+   not a layout or opacity change; reduced-motion leaves a flat grey bar, which
+   still reads as "loading" next to an aria-busy region. */
+.skeleton {
+  display: block;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-2);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--border) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: podlens-shimmer 1.4s linear infinite;
+}
+
+.skeleton-line {
+  height: 0.75rem;
+  margin-bottom: var(--space-2);
+}
+
+.skeleton-line:last-child {
+  margin-bottom: 0;
+  width: 60%;
+}
+
+.skeleton-block {
+  height: 72px;
+}
+
+.skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+@keyframes podlens-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* --- Quiet icon button ---------------------------------------------------
+   For destructive or secondary row actions that should be reachable but must
+   not compete with the row's own content. It carries no colour until hovered,
+   and only then takes the danger hue. The 44px minimum is the tap target; the
+   glyph inside stays small. */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.icon-btn-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.icon-btn:active:not(:disabled) {
+  background: var(--border);
+}
+
+/* --- Confirm dialog ------------------------------------------------------
+   A real <dialog>, opened with showModal(): the browser then supplies the
+   modal semantics, the focus trap, inertness of the page behind it and Escape
+   to dismiss, none of which window.confirm's replacement gets for free. */
+.confirm-dialog {
+  width: min(420px, calc(100vw - var(--space-8)));
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.confirm-dialog::backdrop {
+  background: rgba(16, 17, 19, 0.5);
+}
+
+.confirm-dialog-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.confirm-dialog-text {
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-base);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.confirm-dialog-subject {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* The destructive choice is solid here, not an outline: inside a dialog it is
+   the primary action, and the way out is the neutral button beside it.
+   --danger is a deep red in light mode and a pale pink in dark mode, so the
+   label flips rather than staying white and becoming unreadable. */
+.confirm-dialog-confirm {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #FFFFFF;
+}
+
+.confirm-dialog-confirm:hover:not(:disabled) {
+  background: var(--danger);
+  filter: brightness(0.92);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .confirm-dialog-confirm {
+    color: #2A1012;
+  }
+}
+
+:root[data-theme="dark"] .confirm-dialog-confirm {
+  color: #2A1012;
 }
 
 /* ==========================================================================
    6. Target / new-analysis view
    ========================================================================== */
 
+/* The hub used to be capped at 820px while every other page ran to the
+   container's full 1180px, so switching tabs visibly shifted the content's
+   right edge. It now shares the page width; the form's own measure is set on
+   the card below instead. */
 .target-hub {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-  max-width: 820px;
+  gap: var(--space-5);
+}
+
+.target-card {
+  padding: var(--space-8);
+}
+
+.target-heading {
+  font-size: var(--text-xl);
+  margin: 0 0 var(--space-2);
+}
+
+.target-lede {
+  max-width: 62ch;
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-base);
+  color: var(--muted);
+}
+
+.target-field-label {
+  display: block;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text);
 }
 
 .target-input-row {
   display: flex;
-  gap: 10px;
+  gap: var(--space-2);
+  /* The field and its button are the point of the page, so they get a measure
+     of their own rather than stretching across the full card. */
+  max-width: 720px;
 }
 
 .target-input-row .cyber-input {
   flex: 1 1 auto;
+}
+
+/* Taller and a step larger than a general-purpose input: this is the one thing
+   the page is asking for. */
+.target-url-input {
+  min-height: 50px;
+  font-size: var(--text-md);
+}
+
+.target-analyze-btn {
+  min-height: 50px;
+  padding-inline: var(--space-6);
+  flex: 0 0 auto;
+}
+
+/* Hint and inline error share one line, so the layout does not shift when the
+   message changes from one to the other. */
+.target-field-hint {
+  margin: var(--space-2) 0 0;
+  min-height: 1.25rem;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.target-field-hint.is-invalid {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.cyber-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.cyber-input[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px var(--danger-soft);
 }
 
 .target-options-row {
@@ -1155,19 +1622,22 @@ main.container {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 14px;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+  max-width: 720px;
 }
 
 .slider-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-3);
   flex: 1 1 280px;
 }
 
 .slider-label {
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -1621,25 +2091,112 @@ main.container {
   font-size: 0.85rem;
 }
 
+/* --- Notice disclosure ---------------------------------------------------
+   One quiet line stating how many notes the run produced, with the notes behind
+   a native <details>. Exactly one warning glyph, drawn here on the summary --
+   the old markup typed a "⚠" into the text as well as inheriting the one
+   .status-warnings paints as a background, so every notice showed two. */
+.notice {
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-md);
+  background: var(--warn-soft);
+}
+
+.notice-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 38px;
+  padding: var(--space-2) var(--space-3) var(--space-2) 34px;
+  border-radius: var(--radius-md);
+  color: var(--warn-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237A5512' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3Cline x1='12' y1='9' x2='12' y2='13'/%3E%3Cline x1='12' y1='17' x2='12.01' y2='17'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 12px center;
+  background-size: 14px 14px;
+}
+
+/* Safari still draws its own disclosure triangle without this. */
+.notice-summary::-webkit-details-marker {
+  display: none;
+}
+
+.notice-label {
+  min-width: 0;
+}
+
+.notice-toggle-hint {
+  margin-left: auto;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.notice[open] .notice-toggle-hint::after {
+  content: " ▴";
+}
+
+.notice:not([open]) .notice-toggle-hint::after {
+  content: " ▾";
+}
+
+.notice-detail {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3) 34px;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--warn-text);
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .notice-summary {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E8C27A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3Cline x1='12' y1='9' x2='12' y2='13'/%3E%3Cline x1='12' y1='17' x2='12.01' y2='17'/%3E%3C/svg%3E");
+  }
+}
+
+:root[data-theme="dark"] .notice-summary {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E8C27A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3Cline x1='12' y1='9' x2='12' y2='13'/%3E%3Cline x1='12' y1='17' x2='12.01' y2='17'/%3E%3C/svg%3E");
+}
+
 /* --- Important comments --- */
+
+.important-comments-card {
+  margin-top: var(--space-5);
+}
 
 .important-comments-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 12px;
+  /* Cards size to their own content. Stretching them to the tallest card in the
+     row is what left a short quote sitting above a block of empty card. */
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.important-comments-footer {
+  margin-top: var(--space-4);
+}
+
+.important-comments-footer:has(> [hidden]) {
+  margin-top: 0;
 }
 
 .important-card {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   background: var(--surface-2);
 }
 
 .important-quote {
   margin: 0;
-  font-size: 0.86rem;
+  font-size: var(--text-base);
   line-height: 1.6;
 }
 
@@ -1973,12 +2530,12 @@ main.container {
 }
 
 .currentness-ok .currentness-glyph {
-  color: var(--pos);
+  color: var(--pos-text);
 }
 
 .currentness-stale .currentness-glyph,
 .currentness-warn .currentness-glyph {
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 .currentness-body {
@@ -2098,7 +2655,7 @@ main.container {
   border: 1px solid var(--warn);
   border-radius: var(--radius-md);
   background: var(--warn-soft);
-  color: var(--warn);
+  color: var(--warn-text);
   font-size: 0.79rem;
 }
 
@@ -2464,7 +3021,7 @@ main.container {
   border: 1px solid var(--warn);
   border-radius: var(--radius-md);
   background: var(--warn-soft);
-  color: var(--warn);
+  color: var(--warn-text);
   font-size: 0.79rem;
 }
 
@@ -2647,7 +3204,7 @@ main.container {
 
 .mx-detail-warning {
   margin-top: 7px;
-  color: var(--warn);
+  color: var(--warn-text);
   font-size: 0.78rem;
 }
 
@@ -3273,23 +3830,57 @@ main.container {
     padding: 0;
   }
 
+  /* In the rail the brand is a full-width row; in the stacked bar it is one item
+     beside the menu button, so it shrinks to its content instead. */
+  .brand-wrapper {
+    width: auto;
+    flex: 0 1 auto;
+    order: 1;
+  }
+
+  /* --- Collapsible menu ---
+     The tabs used to become one sideways-scrolling strip here: the pages past
+     the fold were only reachable by dragging, nothing announced that there were
+     more, and the strip itself was a second scroll region competing with the
+     page. It is a disclosure menu now -- a labelled button that opens the same
+     list as a full-width vertical stack -- so every page is one tap away and
+     nothing scrolls sideways. */
+  .nav-menu-toggle {
+    display: inline-flex;
+    order: 2;
+  }
+
   .workspace-nav-bar {
     order: 3;
     flex: 1 1 100%;
-    /* Scrolls sideways here; the vertical axis is pinned so the other axis is
-       not left to compute to auto and clip the buttons. */
-    overflow: auto hidden;
+    /* A vertical list that fits the width needs no scroll region of its own. */
+    overflow: visible;
+  }
+
+  .site-header[data-nav-open="false"] .workspace-nav-bar {
+    display: none;
   }
 
   .nav-tabs {
-    flex-direction: row;
-    gap: 4px;
-    min-width: max-content;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border);
   }
 
+  /* 44px minimum, so every row is a comfortable tap target. */
   .nav-tab-btn {
-    width: auto;
+    width: 100%;
+    min-height: var(--tap-min);
+    padding: var(--space-3) var(--space-3);
+    font-size: var(--text-base);
     white-space: nowrap;
+  }
+
+  .nav-tab-btn.active::before {
+    top: var(--space-2);
+    bottom: var(--space-2);
   }
 
   .header-right {
@@ -3404,6 +3995,18 @@ main.container {
 @media (max-width: 560px) {
   .target-input-row {
     flex-direction: column;
+  }
+
+  /* These two rows are auto-fit tracks with a 330px minimum. Below roughly
+     370px of content width the single remaining track still claims its 330px
+     minimum plus the card padding, which pushes the page wider than the
+     viewport and produces a horizontal scrollbar at 360px. Pinned to one
+     flexible column instead. */
+  .analytics-two-col,
+  .insights-two-col,
+  .kpi-grid,
+  .important-comments-grid {
+    grid-template-columns: 1fr;
   }
 
   .active-target-banner {

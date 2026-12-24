@@ -8,7 +8,7 @@
      browser which ignores these tags and asks for /favicon.ico anyway gets a
      file instead of a 404. Both are served by the StaticFiles mount, so no
      route and no backend change is involved. -->
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=21" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=22" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <!-- Manrope, loaded exactly as login.html loads it, with a system stack fallback. -->
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,10 +17,10 @@
   href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=21" />
+<link rel="stylesheet" href="css/styles.css?v=22" />
 <!-- In <head> on purpose: applies a stored light/dark choice before the first
      paint, so the OS theme never flashes before the chosen one. -->
-<script src="js/theme.js?v=21"></script>
+<script src="js/theme.js?v=22"></script>
 <!-- html2pdf is NOT loaded here. It is ~0.3 MB and only the report export uses
      it, so js/report.js fetches it from the CDN on the first export instead. -->
 </head>
@@ -29,24 +29,39 @@
 <!-- Left rail. Brand, workspace navigation, and the signed-in footer. The <nav>
      now lives inside it; the tab buttons, their ids, their data-view attributes
      and the .active class app.js toggles are all unchanged. -->
-<header class="site-header">
+<header class="site-header" data-nav-open="false">
   <div class="container header-inner">
-    <div class="brand-wrapper" id="brand-home-link" title="Back to new analysis">
-      <div class="brand-icon-box" aria-hidden="true">
-        <svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
-          <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-          <line x1="12" y1="19" x2="12" y2="23"></line>
-          <line x1="8" y1="23" x2="16" y2="23"></line>
-        </svg>
-      </div>
-      <div class="brand-meta">
+    <!-- One logo for the whole product. login.html shows the same PODLENS LOGO.webp
+         on its brand panel; the workspace used to draw a different, hand-rolled
+         microphone glyph here, so the app and the sign-in page did not look like
+         the same product. The image is decorative beside the "PodLens" wordmark
+         next to it, so it carries an empty alt rather than repeating the name. -->
+    <button type="button" class="brand-wrapper" id="brand-home-link" title="Back to new analysis">
+      <img src="PODLENS%20LOGO.webp" alt="" class="brand-logo" width="30" height="30" />
+      <span class="brand-meta">
         <span class="brand-name">PodLens</span>
         <span class="brand-tagline">Comment intelligence</span>
-      </div>
-    </div>
+      </span>
+    </button>
 
-    <nav class="workspace-nav-bar" aria-label="Workspace pages">
+    <!-- Shown only on narrow viewports, where the nav collapses. aria-expanded
+         and aria-controls are kept in sync by js/app.js. -->
+    <button
+      type="button"
+      id="nav-menu-toggle"
+      class="nav-menu-toggle"
+      aria-expanded="false"
+      aria-controls="workspace-nav"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <line x1="4" y1="7" x2="20" y2="7"></line>
+        <line x1="4" y1="12" x2="20" y2="12"></line>
+        <line x1="4" y1="17" x2="20" y2="17"></line>
+      </svg>
+      <span>Menu</span>
+    </button>
+
+    <nav class="workspace-nav-bar" id="workspace-nav" aria-label="Workspace pages">
       <div class="container">
         <div class="nav-tabs" role="tablist">
           <button type="button" class="nav-tab-btn active" data-view="view-target" role="tab" id="tab-nav-target">
@@ -73,7 +88,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline></svg>
             History
           </button>
-          <a href="/discovery.html" class="nav-tab-btn" id="nav-link-discovery" style="text-decoration:none;">
+          <a href="/discovery.html" class="nav-tab-btn" id="nav-link-discovery">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
             Discover podcasts
           </a>
@@ -102,28 +117,44 @@
        ==================================================================== -->
   <section id="view-target" class="view">
     <div class="target-hub">
-      <div class="cyber-card cyber-card-glow">
-        <div class="section-tag">Analyze a podcast episode</div>
+      <div class="cyber-card cyber-card-glow target-card">
+        <h1 class="target-heading">Analyze a podcast episode</h1>
+        <p class="target-lede">
+          Paste the YouTube URL of a podcast episode. PodLens collects its comments,
+          filters the spam, and reads the sentiment behind what is left.
+        </p>
 
         <form id="analyze-form" autocomplete="off">
+          <!-- A visible label, not a placeholder standing in for one: the
+               placeholder disappears the moment you type, and it is the field
+               this whole page exists for. -->
+          <label for="url-input" class="target-field-label">Episode URL</label>
           <div class="target-input-row">
             <input
               id="url-input"
-              class="cyber-input"
+              class="cyber-input target-url-input"
               type="text"
+              inputmode="url"
               name="url"
-              placeholder="Paste YouTube podcast URL..."
-              aria-label="YouTube podcast video URL"
+              placeholder="https://www.youtube.com/watch?v=..."
+              aria-describedby="url-input-hint"
               required
             />
-            <button type="submit" id="analyze-btn" class="cyber-btn-analyze">
+            <button type="submit" id="analyze-btn" class="cyber-btn-analyze target-analyze-btn">
               Analyze
             </button>
           </div>
+          <!-- js/app.js swaps this between the neutral hint and an inline
+               validation message, and sets aria-invalid on the field. role is
+               not set here: the element is present from the start, and a live
+               region that exists on load would announce the hint itself. -->
+          <p id="url-input-hint" class="target-field-hint">
+            Any youtube.com or youtu.be episode link works.
+          </p>
 
           <div class="target-options-row">
             <div class="slider-group">
-              <span class="slider-label">Max comments</span>
+              <label class="slider-label" for="max-comments-slider">Max comments</label>
               <input
                 id="max-comments-slider"
                 class="cyber-slider"
@@ -132,7 +163,6 @@
                 max="200"
                 step="10"
                 value="200"
-                aria-label="Max comments to analyze"
               />
               <span id="max-comments-val" class="slider-val">200</span>
             </div>
@@ -163,10 +193,26 @@
         </button>
 
         <div id="quick-history-panel" class="history-panel">
+          <!-- Shown while the first list is still in flight, so the panel does
+               not jump from nothing to three rows. -->
+          <div id="quick-history-skeleton" class="skeleton-stack" role="status" aria-busy="true" aria-label="Loading recent analyses">
+            <span class="skeleton skeleton-block"></span>
+            <span class="skeleton skeleton-block"></span>
+          </div>
           <div id="quick-history-list" class="history-list"></div>
-          <p id="quick-history-empty" class="text-dim" style="padding: 0.5rem 0; font-size: 0.8rem;" hidden>
-            No analyzed videos in database yet.
-          </p>
+          <!-- First-run state. A new user has nothing here and no idea what to
+               do next, so this says what will appear and points at the field
+               above rather than reporting on the database. -->
+          <div id="quick-history-empty" class="state-inline" hidden>
+            <span class="state-inline-title">Nothing analyzed yet</span>
+            <p class="state-inline-desc">
+              Episodes you analyze show up here, so you can reopen their dashboards
+              without running the pipeline again. Paste an episode URL above to start.
+            </p>
+            <button type="button" id="quick-history-empty-cta" class="cyber-btn-secondary">
+              Paste an episode URL
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -204,7 +250,19 @@
         </div>
       </div>
 
-      <p id="dashboard-warnings" class="status-warnings" style="margin-bottom: 1rem;" hidden></p>
+      <!-- The pipeline's limitations used to be dumped here as one long amber
+           paragraph carrying both a "⚠" typed into the text and a second warning
+           glyph drawn by the stylesheet. It is a disclosure now: one short line
+           that says how many notes there are, with the notes themselves behind
+           it. dashboard.js writes the summary text and the detail text; the id
+           it already used stays on the outer element. -->
+      <details id="dashboard-warnings" class="notice" hidden>
+        <summary class="notice-summary">
+          <span id="dashboard-warnings-label" class="notice-label"></span>
+          <span class="notice-toggle-hint" aria-hidden="true">Details</span>
+        </summary>
+        <p id="dashboard-warnings-detail" class="notice-detail"></p>
+      </details>
 
       <!-- Four KPI cards. Icons come from .kpi-card::before in the stylesheet. -->
       <div class="section-tag">Analysis summary</div>
@@ -337,10 +395,16 @@
       </div>
 
       <!-- Row 4: Important Comments -->
-      <div class="cyber-card" style="margin-top: 1.25rem;">
+      <div class="cyber-card important-comments-card">
         <div class="section-tag">Important audience comments</div>
         <div id="important-comments-grid" class="important-comments-grid">
           <p class="text-dim">No high-importance comments detected.</p>
+        </div>
+        <!-- Six cards is one clean scan; the rest are one click away rather
+             than a wall. dashboard.js shows this only when there are more than
+             six, and writes the real remaining count into it. -->
+        <div class="important-comments-footer">
+          <button type="button" id="important-comments-toggle" class="cyber-btn-secondary" aria-expanded="false" aria-controls="important-comments-grid" hidden></button>
         </div>
       </div>
     </div>
@@ -611,19 +675,37 @@
 
 </main>
 
+<!-- ======================================================================
+     Shared confirm dialog.
+
+     A real <dialog> opened with showModal(), which is what makes it
+     accessible without any of it being hand-rolled: the browser labels it as a
+     modal, traps focus inside it, makes the page behind it inert, and closes it
+     on Escape. js/app.js fills in the subject and resolves a promise with the
+     user's answer, so a caller reads like the window.confirm() it replaces.
+     ====================================================================== -->
+<dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-dialog-title">
+  <h2 id="confirm-dialog-title" class="confirm-dialog-title">Delete this analysis?</h2>
+  <p id="confirm-dialog-text" class="confirm-dialog-text"></p>
+  <div class="confirm-dialog-actions">
+    <button type="button" id="confirm-dialog-cancel" class="cyber-btn-secondary">Cancel</button>
+    <button type="button" id="confirm-dialog-confirm" class="cyber-btn-analyze confirm-dialog-confirm">Delete</button>
+  </div>
+</dialog>
+
 <!-- Frontend Scripts (Cache-busted) -->
 <!-- auth.js first: app.js waits on PodLensAuth.init() before loading any data. -->
-<script defer src="js/auth.js?v=21"></script>
+<script defer src="js/auth.js?v=22"></script>
 <!-- Presentation only. Loaded before app.js, which calls into it from navigateTo. -->
-<script defer src="js/motion.js?v=21"></script>
-<script defer src="js/api.js?v=21"></script>
-<script defer src="js/dashboard.js?v=21"></script>
-<script defer src="js/comments.js?v=21"></script>
-<script defer src="js/report.js?v=21"></script>
-<script defer src="js/currentness.js?v=21"></script>
-<script defer src="js/timeline.js?v=21"></script>
-<script defer src="js/matches.js?v=21"></script>
-<script defer src="js/alignment.js?v=21"></script>
-<script defer src="js/app.js?v=21"></script>
+<script defer src="js/motion.js?v=22"></script>
+<script defer src="js/api.js?v=22"></script>
+<script defer src="js/dashboard.js?v=22"></script>
+<script defer src="js/comments.js?v=22"></script>
+<script defer src="js/report.js?v=22"></script>
+<script defer src="js/currentness.js?v=22"></script>
+<script defer src="js/timeline.js?v=22"></script>
+<script defer src="js/matches.js?v=22"></script>
+<script defer src="js/alignment.js?v=22"></script>
+<script defer src="js/app.js?v=22"></script>
 </body>
 </html>
