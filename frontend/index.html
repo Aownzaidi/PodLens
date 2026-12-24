@@ -8,7 +8,7 @@
      browser which ignores these tags and asks for /favicon.ico anyway gets a
      file instead of a 404. Both are served by the StaticFiles mount, so no
      route and no backend change is involved. -->
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=23" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=25" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <!-- Bricolage Grotesque for headings, Figtree for body text. Neither is
      vendored in this repo (there is no frontend/fonts directory), so both come
@@ -20,11 +20,11 @@
   href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=23" />
+<link rel="stylesheet" href="css/styles.css?v=25" />
 <!-- In <head> on purpose: applies a stored light/dark choice before the first
      paint. Light is the default for a new visitor, so there is nothing to apply
      unless dark was explicitly chosen. -->
-<script src="js/theme.js?v=23"></script>
+<script src="js/theme.js?v=25"></script>
 <!-- html2pdf is NOT loaded here. It is ~0.3 MB and only the report export uses
      it, so js/report.js fetches it from the CDN on the first export instead. -->
 </head>
@@ -48,10 +48,9 @@
          wordmark next to it, so it carries an empty alt rather than repeating
          the name. -->
     <button type="button" class="brand-wrapper" id="brand-home-link" title="Back to My videos">
-      <img src="logo.webp?v=23" alt="" class="brand-logo" width="28" height="28" />
+      <img src="logo.webp?v=25" alt="" class="brand-logo" width="28" height="28" />
       <span class="brand-meta">
         <span class="brand-name">PodLens</span>
-        <span class="brand-tagline">Comment intelligence</span>
       </span>
     </button>
 
@@ -330,16 +329,6 @@
 
     <div id="dashboard-content-wrap" class="overview">
 
-      <!-- The pipeline's limitations. One short line, with the notes behind a
-           disclosure; dashboard.js writes both. -->
-      <details id="dashboard-warnings" class="notice" hidden>
-        <summary class="notice-summary">
-          <span id="dashboard-warnings-label" class="notice-label"></span>
-          <span class="notice-toggle-hint" aria-hidden="true">Details</span>
-        </summary>
-        <p id="dashboard-warnings-detail" class="notice-detail"></p>
-      </details>
-
       <!-- 1 + 2. Hero: channel, headline, a real top comment, and the wave. -->
       <section class="hero" aria-labelledby="hero-headline">
         <p class="hero-channel" id="hero-channel" hidden></p>
@@ -396,11 +385,20 @@
           <div class="tile-body">
             <div class="donut-wrap">
               <div class="donut" id="sentiment-donut" role="img" aria-labelledby="sentiment-donut-alt">
+                <!-- Painted only while a slice is hovered, tapped or focused:
+                     the same arc drawn as a thicker ring, so the highlighted
+                     slice reads as raised rather than recoloured. Decorative --
+                     the centre text below says which slice it is. -->
+                <span class="donut-focus" id="sentiment-donut-focus" aria-hidden="true"></span>
                 <span class="donut-centre">
                   <span class="donut-centre-value" id="stat-avg-sentiment">0%</span>
-                  <span class="donut-centre-label">positive</span>
+                  <span class="donut-centre-label" id="donut-centre-label">positive</span>
+                  <!-- Empty at rest; the slice's own count while one is picked. -->
+                  <span class="donut-centre-count" id="donut-centre-count"></span>
                 </span>
               </div>
+              <!-- Each legend row is a real <button>, so the slice readout is
+                   reachable by hover, by tap and by Tab, not by hover alone. -->
               <ul class="donut-legend" id="sentiment-legend"></ul>
             </div>
             <p class="sr-only" id="sentiment-donut-alt"></p>
@@ -431,31 +429,49 @@
           <p class="tile-note" id="topics-tile-note"></p>
           <div class="tile-body">
             <ul class="topic-pills" id="discussion-themes"></ul>
+            <!-- Four pills is the tile's balanced height; the rest are one
+                 click away. dashboard.js shows this only when there are more
+                 than four and writes the real remaining count into it. -->
+            <button
+              type="button"
+              id="topics-toggle"
+              class="topic-more"
+              aria-expanded="false"
+              aria-controls="discussion-themes"
+              hidden
+            ></button>
           </div>
         </section>
       </div>
 
-      <!-- 4. What the audience is asking for next. -->
-      <section class="tile-ink" id="next-topics-tile" aria-labelledby="next-topics-title" hidden>
-        <div>
-          <h2 class="tile-title" id="next-topics-title">They want next</h2>
-          <p class="tile-note" id="next-topics-note"></p>
-        </div>
-        <p class="tile-ink-lead" id="next-topic-first"></p>
-        <ul class="tile-ink-rest" id="future-topics-list" hidden></ul>
-        <button type="button" id="next-topics-toggle" class="tile-ink-action" aria-expanded="false" aria-controls="future-topics-list" hidden></button>
-      </section>
-
-      <!-- 5. The summary, then the evidence behind it. -->
-      <section class="summary-block" aria-labelledby="audience-summary-title">
+      <!-- 4. What they actually said, as the conversation it was. The summary
+           is the server's own sentence-for-sentence text, split only at
+           sentence ends and laid out as alternating bubbles: no word of it is
+           rewritten, shortened or added to. -->
+      <section class="summary-block band band-audience" aria-labelledby="audience-summary-title">
         <div class="section-head">
           <h2 id="audience-summary-title">What the audience said</h2>
           <p>Written from the comments that survived the spam filter.</p>
         </div>
-        <p id="audience-summary" class="audience-text">No summary available yet.</p>
+        <!-- A div, not a <p>: it holds the bubbles. When no summary is
+             available dashboard.js writes the plain fallback sentence into it
+             instead, so the element behaves the same either way. -->
+        <div id="audience-summary" class="audience-text">No summary available yet.</div>
       </section>
 
-      <section aria-labelledby="top-comments-title">
+      <!-- 5. What they want next. One card per real suggested topic, in the
+           order the server returned them. -->
+      <section class="ideas-block" id="next-topics-tile" aria-labelledby="next-topics-title" hidden>
+        <div class="section-head">
+          <h2 id="next-topics-title">Ideas for the next episode</h2>
+          <p id="next-topics-note"></p>
+        </div>
+        <!-- Every suggested topic, numbered. Short enough that hiding any of
+             it behind a button would cost more than it saved. -->
+        <ol class="idea-grid" id="future-topics-list"></ol>
+      </section>
+
+      <section class="band band-comments" aria-labelledby="top-comments-title">
         <div class="section-head">
           <h2 id="top-comments-title">Top comments</h2>
           <p>The highest-importance comments on this episode.</p>
@@ -480,6 +496,17 @@
             <dd id="stat-processing-time">-</dd>
           </dl>
           <p id="about-sync-note" class="tile-note"></p>
+          <!-- The pipeline's limitations. Used to sit above the hero, where it
+               led with a caveat before the page had said anything; it belongs
+               with the rest of the small print. dashboard.js writes both the
+               one-line label and the notes behind it. -->
+          <details id="dashboard-warnings" class="notice" hidden>
+            <summary class="notice-summary">
+              <span id="dashboard-warnings-label" class="notice-label"></span>
+              <span class="notice-toggle-hint" aria-hidden="true">Details</span>
+            </summary>
+            <p id="dashboard-warnings-detail" class="notice-detail"></p>
+          </details>
         </div>
       </details>
     </div>
@@ -751,19 +778,19 @@
 
 <!-- Frontend Scripts (Cache-busted) -->
 <!-- auth.js first: app.js waits on PodLensAuth.init() before loading any data. -->
-<script defer src="js/auth.js?v=23"></script>
+<script defer src="js/auth.js?v=25"></script>
 <!-- Presentation only. Loaded before app.js, which calls into it from navigateTo. -->
-<script defer src="js/motion.js?v=23"></script>
-<script defer src="js/api.js?v=23"></script>
+<script defer src="js/motion.js?v=25"></script>
+<script defer src="js/api.js?v=25"></script>
 <!-- wave.js before dashboard.js, which asks it to load the episode's wave. -->
-<script defer src="js/wave.js?v=23"></script>
-<script defer src="js/dashboard.js?v=23"></script>
-<script defer src="js/comments.js?v=23"></script>
-<script defer src="js/report.js?v=23"></script>
-<script defer src="js/currentness.js?v=23"></script>
-<script defer src="js/timeline.js?v=23"></script>
-<script defer src="js/matches.js?v=23"></script>
-<script defer src="js/alignment.js?v=23"></script>
-<script defer src="js/app.js?v=23"></script>
+<script defer src="js/wave.js?v=25"></script>
+<script defer src="js/dashboard.js?v=25"></script>
+<script defer src="js/comments.js?v=25"></script>
+<script defer src="js/report.js?v=25"></script>
+<script defer src="js/currentness.js?v=25"></script>
+<script defer src="js/timeline.js?v=25"></script>
+<script defer src="js/matches.js?v=25"></script>
+<script defer src="js/alignment.js?v=25"></script>
+<script defer src="js/app.js?v=25"></script>
 </body>
 </html>

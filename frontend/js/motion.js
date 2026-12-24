@@ -215,8 +215,47 @@ const PodLensMotion = (() => {
     });
   }
 
+  // --- Scroll reveal -------------------------------------------------------
+
+  // The Overview's stacked sections, each of which fades up ONCE as it comes
+  // into view. The hero is excluded: it is already animated by animateCards
+  // when the view opens, and two animations on one element fight over opacity.
+  const REVEAL_SELECTOR = ".overview > *:not(.hero)";
+
+  /**
+   * Fade each section up the first time it is scrolled into view.
+   *
+   * The hiding class is added by JavaScript, never by the stylesheet: if this
+   * never runs -- scripts blocked, no IntersectionObserver, reduced motion --
+   * the sections are simply visible, rather than permanently invisible.
+   */
+  function observeReveals() {
+    const nodes = document.querySelectorAll(REVEAL_SELECTOR);
+    if (!nodes.length) return;
+
+    if (prefersReducedMotion() || typeof IntersectionObserver !== "function") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add("is-revealed");
+          // Once only: a section does not fade again on the way back up.
+          observer.unobserve(entry.target);
+        });
+      },
+      { threshold: 0.08 }
+    );
+
+    nodes.forEach((el) => {
+      el.classList.add("will-reveal");
+      observer.observe(el);
+    });
+  }
+
   if (typeof document !== "undefined" && document.addEventListener) {
     document.addEventListener("DOMContentLoaded", observeLateContent);
+    document.addEventListener("DOMContentLoaded", observeReveals);
   }
 
   return { animateView, animateScope, animateNumbers, animateBars, prefersReducedMotion };

@@ -1939,6 +1939,16 @@ const est = W.positionLabel(bar, "estimated_relative");
 eq(est, "70% in", "estimated position");
 if (/\d+:\d\d/.test(est)) { console.log("FAIL: estimated label contains m:ss: " + est); process.exitCode = 1; }
 
+// --- startLabel(): the moment a bar begins, for the axis and the note --------
+// "Busiest moment: 52:00" must name a moment, not the range the bar covers, and
+// it must obey the same no-clock-without-timestamps rule as positionLabel.
+eq(W.startLabel({ start: 3120, end: 3150 }, "timestamp"), "52:00", "peak start as m:ss");
+const estStart = W.startLabel(bar, "estimated_relative");
+eq(estStart, "70% in", "peak start without timestamps");
+if (/\d+:\d\d/.test(estStart)) {
+  console.log("FAIL: estimated start label contains m:ss: " + estStart); process.exitCode = 1;
+}
+
 // --- chooseHeadline(): fixed rules over the real counts -----------------------
 const head = (positive, neutral, negative) =>
   D.chooseHeadline({ positive, neutral, negative, total: positive + neutral + negative });
@@ -1947,7 +1957,11 @@ eq(head(0, 0, 0).mark, "scored", "no comments");
 eq(head(0, 0, 0).cautious, true, "no comments is cautious");
 eq(head(8, 1, 1).mark, "early", "small sample hedges");
 eq(head(8, 1, 1).cautious, true, "small sample is cautious");
-eq(head(70, 20, 10).mark, "landed", "clearly positive");
+// A clearly positive episode says so outright: "Listeners loved this episode",
+// with "loved" as the one highlighted word. The hedged readings below are
+// unchanged -- only the >=60% case is allowed to be this plain.
+eq(head(70, 20, 10).mark, "loved", "clearly positive");
+eq(head(70, 20, 10).cautious, undefined, "a clear positive is not hedged");
 eq(head(30, 25, 45).mark, "pushed back", "clearly negative");
 eq(head(20, 70, 10).mark, "measured", "clearly neutral");
 eq(head(40, 22, 38).mark, "split", "near-even split");

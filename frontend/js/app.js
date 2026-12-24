@@ -101,6 +101,7 @@ const PodLensApp = (() => {
     if (!bar) return;
 
     if (!video) {
+      episodeBarReady = false;
       bar.hidden = true;
       return;
     }
@@ -126,8 +127,29 @@ const PodLensApp = (() => {
       }
     }
 
-    bar.hidden = false;
+    episodeBarReady = true;
+    applyEpisodeBarVisibility();
     moveTabIndicator();
+  }
+
+  // Which view is on screen, and whether an episode has been loaded at all.
+  // The bar names the open episode and offers its four pages, so it belongs to
+  // those four pages: on My videos it would label a page that is about every
+  // episode with the title of one of them.
+  let currentViewId = "view-target";
+  let episodeBarReady = false;
+
+  const EPISODE_BAR_VIEWS = [
+    "view-dashboard",
+    "view-alignment",
+    "view-comments",
+    "view-report",
+  ];
+
+  function applyEpisodeBarVisibility() {
+    const bar = document.getElementById("episode-bar");
+    if (!bar) return;
+    bar.hidden = !episodeBarReady || EPISODE_BAR_VIEWS.indexOf(currentViewId) === -1;
   }
 
   /**
@@ -163,6 +185,9 @@ const PodLensApp = (() => {
     if (viewId !== "view-alignment" && typeof PodLensAlignment !== "undefined") {
       PodLensAlignment.teardown();
     }
+
+    currentViewId = viewId;
+    applyEpisodeBarVisibility();
 
     document.querySelectorAll(".view").forEach((el) => {
       el.hidden = el.id !== viewId;
@@ -723,6 +748,12 @@ const PodLensApp = (() => {
 
     const src = thumbnailFor(item.video_id);
     if (src) {
+      // The glyph is a stand-in for a picture, not a badge drawn over one. With
+      // a thumbnail on the way it stays out of the card entirely and appears
+      // only if that request actually fails, rather than sitting behind every
+      // image and showing through its transparent edges.
+      fallback.hidden = true;
+
       const img = document.createElement("img");
       img.className = "video-card-thumb";
       img.src = src;
@@ -734,7 +765,10 @@ const PodLensApp = (() => {
       img.alt = "";
       // If YouTube serves no image for this id, the glyph underneath shows
       // through instead of a broken-image box.
-      img.onerror = () => img.remove();
+      img.onerror = () => {
+        img.remove();
+        fallback.hidden = false;
+      };
       thumbWrap.appendChild(img);
     }
     card.appendChild(thumbWrap);
@@ -812,6 +846,35 @@ const PodLensApp = (() => {
     }
   }
 
+  /**
+   * No focus ring after a mouse click on the three header controls that keep
+   * focus once clicked: Options, Menu and the avatar.
+   *
+   * :focus-visible is the right rule and is already what draws the ring, but
+   * browsers disagree about a <summary> and about a control whose activation
+   * opens a panel, and all three of these ended up ringed after a plain click.
+   * This marks the element for exactly as long as that pointer-initiated focus
+   * lasts; the stylesheet drops the ring only while the mark is there, so
+   * reaching any of them by keyboard still rings as before.
+   */
+  function setupPointerFocus() {
+    const ids = ["analyze-options", "nav-menu-toggle", "account-menu-btn"];
+    ids.forEach((id) => {
+      const host = document.getElementById(id);
+      if (!host) return;
+      // The <details> is the element with the id; the thing that takes focus is
+      // its <summary>.
+      const el = host.tagName === "DETAILS" ? host.querySelector("summary") : host;
+      if (!el) return;
+      el.addEventListener("pointerdown", () => {
+        el.dataset.pointerFocus = "true";
+      });
+      el.addEventListener("blur", () => {
+        delete el.dataset.pointerFocus;
+      });
+    });
+  }
+
   function setupEventListeners() {
     // Nav and tab buttons.
     document.querySelectorAll(".nav-tab-btn").forEach((btn) => {
@@ -843,6 +906,7 @@ const PodLensApp = (() => {
 
     setupConfirmDialog();
     setupAccountMenu();
+    setupPointerFocus();
 
     // Inline URL validation: corrected as you type, reported on leaving the
     // field. Never on the first keystroke of an empty field.

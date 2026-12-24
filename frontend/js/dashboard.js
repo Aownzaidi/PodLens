@@ -58,7 +58,7 @@ const PodLensDashboard = (() => {
   //
   //   no scored comments        -> state that, no claim at all
   //   fewer than MIN_CONFIDENT  -> an explicitly early, hedged reading
-  //   positive >= 60%           -> it landed
+  //   positive >= 60%           -> they loved it
   //   negative >= 40%           -> they pushed back
   //   neutral  >= 60%           -> they stayed measured
   //   |positive - negative| <10% -> they are split
@@ -102,7 +102,7 @@ const PodLensDashboard = (() => {
     }
 
     if (pos >= 0.6) {
-      return { lead: "This episode", mark: "landed", tail: "" };
+      return { lead: "Listeners", mark: "loved", tail: "this episode" };
     }
     if (neg >= 0.4) {
       return { lead: "Listeners", mark: "pushed back", tail: "on this one" };
@@ -208,6 +208,35 @@ const PodLensDashboard = (() => {
   // 2. Tile one: the sentiment donut
   // ---------------------------------------------------------------------
 
+  // The ring's three arcs, in degrees, plus the counts behind them. Written by
+  // renderSentimentTile and read by the hover/tap/focus readout below, so the
+  // highlight can never describe a slice the ring is not drawing.
+  let donutSlices = [];
+  // The resting centre text, restored the moment a slice is released.
+  let donutRest = { value: "0%", label: "positive" };
+
+  /** Paint the thicker arc and write that slice's own figures into the hole. */
+  function showDonutSlice(slice) {
+    const donut = document.getElementById("sentiment-donut");
+    const focus = document.getElementById("sentiment-donut-focus");
+    if (!donut || !focus) return;
+
+    if (!slice) {
+      donut.removeAttribute("data-active");
+      setText("stat-avg-sentiment", donutRest.value);
+      setText("donut-centre-label", donutRest.label);
+      setText("donut-centre-count", "");
+      return;
+    }
+
+    focus.style.setProperty("--focus-from", `${slice.from.toFixed(2)}deg`);
+    focus.style.setProperty("--focus-to", `${slice.to.toFixed(2)}deg`);
+    donut.setAttribute("data-active", slice.key);
+    setText("stat-avg-sentiment", slice.share);
+    setText("donut-centre-label", slice.label);
+    setText("donut-centre-count", slice.countText);
+  }
+
   function renderSentimentTile(data) {
     const { positive, neutral, negative, total } = sentimentCounts(data);
 
@@ -215,33 +244,66 @@ const PodLensDashboard = (() => {
     // properties so the fill is a CSS transition rather than a hand-rolled
     // animation loop. Both are derived from the same counts as the legend, so
     // the picture and the numbers cannot disagree.
+    const posDeg = total ? (positive / total) * 360 : 0;
+    const neuDeg = total ? ((positive + neutral) / total) * 360 : 0;
     const donut = document.getElementById("sentiment-donut");
     if (donut) {
-      const posDeg = total ? (positive / total) * 360 : 0;
-      const neuDeg = total ? ((positive + neutral) / total) * 360 : 0;
       donut.style.setProperty("--pos-deg", `${posDeg.toFixed(2)}deg`);
       donut.style.setProperty("--neu-deg", `${neuDeg.toFixed(2)}deg`);
+      donut.removeAttribute("data-active");
     }
 
-    setText("stat-avg-sentiment", pct(positive, total));
+    donutRest = { value: pct(positive, total), label: "positive" };
+    setText("stat-avg-sentiment", donutRest.value);
+    setText("donut-centre-label", donutRest.label);
+    setText("donut-centre-count", "");
+
+    donutSlices = [
+      { key: "positive", label: "Positive", count: positive, from: 0, to: posDeg },
+      { key: "neutral", label: "Neutral", count: neutral, from: posDeg, to: neuDeg },
+      { key: "negative", label: "Negative", count: negative, from: neuDeg, to: 360 },
+    ].map((s) => ({
+      ...s,
+      share: pct(s.count, total),
+      countText: plural(s.count, "comment", "comments"),
+    }));
 
     const legend = document.getElementById("sentiment-legend");
     if (legend) {
       clear(legend);
-      [
-        ["positive", "Positive", positive],
-        ["neutral", "Neutral", neutral],
-        ["negative", "Negative", negative],
-      ].forEach(([key, label, count]) => {
+      donutSlices.forEach((slice) => {
         const li = document.createElement("li");
+        // A real button: hover, tap and Tab all reach the same readout, so the
+        // slice detail is never behind a pointer-only interaction.
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "donut-legend-item";
+        btn.dataset.sentiment = slice.key;
+
         const dot = node("span", "donut-dot");
-        dot.dataset.sentiment = key;
+        dot.dataset.sentiment = slice.key;
         dot.setAttribute("aria-hidden", "true");
-        li.appendChild(dot);
-        li.appendChild(node("span", null, label));
-        li.appendChild(
-          node("span", "donut-legend-value", `${count.toLocaleString()} (${pct(count, total)})`)
+        btn.appendChild(dot);
+        btn.appendChild(node("span", null, slice.label));
+        btn.appendChild(
+          node(
+            "span",
+            "donut-legend-value",
+            `${slice.count.toLocaleString()} (${slice.share})`
+          )
         );
+
+        const show = () => showDonutSlice(slice);
+        const hide = () => showDonutSlice(null);
+        btn.addEventListener("mouseenter", show);
+        btn.addEventListener("mouseleave", hide);
+        btn.addEventListener("focus", show);
+        btn.addEventListener("blur", hide);
+        // Touch: a tap focuses the button, which is what shows the slice; the
+        // click handler only keeps a second tap from being a no-op.
+        btn.addEventListener("click", show);
+
+        li.appendChild(btn);
         legend.appendChild(li);
       });
     }
@@ -273,8 +335,9 @@ const PodLensDashboard = (() => {
 
   // One dot per comment, up to this many. Past it the dots stand for a fixed
   // number of comments each and the caption says so -- a 5,000-comment episode
-  // must not paint 5,000 nodes.
-  const MAX_DOTS = 180;
+  // must not paint 5,000 nodes. 250 covers a full 200-comment run one dot per
+  // comment, which is the cap the Analyze slider offers.
+  const MAX_DOTS = 250;
 
   function renderSpamTile(data) {
     const collected = Number(data.total_comments_collected) || 0;
@@ -324,36 +387,71 @@ const PodLensDashboard = (() => {
   // 4. Tile three: topics, and the ink tile: what they want next
   // ---------------------------------------------------------------------
 
-  function renderTopicsTile(insights) {
-    const pills = document.getElementById("discussion-themes");
-    const themes =
-      insights && Array.isArray(insights.discussion_themes) ? insights.discussion_themes : [];
+  // Four pills is the height that balances this tile against the donut and the
+  // dot field beside it. The rest are one click away; the list itself is never
+  // truncated, so nothing is lost.
+  const TOPICS_COLLAPSED = 4;
 
-    if (pills) {
-      clear(pills);
-      themes.forEach((theme) => {
-        const li = document.createElement("li");
-        // Untrusted: an LLM-written label derived from comment text.
-        li.appendChild(node("span", "topic-pill", String(theme)));
-        pills.appendChild(li);
-      });
-      if (!themes.length) {
-        const li = document.createElement("li");
-        li.appendChild(node("span", "tile-note", "No recurring themes were identified."));
-        pills.appendChild(li);
-      }
-    }
+  let discussionThemes = [];
+  let themesExpanded = false;
+
+  function renderTopicsTile(insights) {
+    discussionThemes =
+      insights && Array.isArray(insights.discussion_themes)
+        ? insights.discussion_themes.filter((t) => t)
+        : [];
+    themesExpanded = false;
+    paintTopics();
 
     setText(
       "topics-tile-note",
-      themes.length
-        ? `${plural(themes.length, "theme", "themes")} came up repeatedly.`
+      discussionThemes.length
+        ? `${plural(discussionThemes.length, "theme", "themes")} came up repeatedly.`
         : ""
     );
   }
 
+  function paintTopics() {
+    const pills = document.getElementById("discussion-themes");
+    const toggle = document.getElementById("topics-toggle");
+
+    if (pills) {
+      clear(pills);
+      if (!discussionThemes.length) {
+        const li = document.createElement("li");
+        li.appendChild(node("span", "tile-note", "No recurring themes were identified."));
+        pills.appendChild(li);
+      } else {
+        const shown = themesExpanded
+          ? discussionThemes
+          : discussionThemes.slice(0, TOPICS_COLLAPSED);
+        shown.forEach((theme) => {
+          const li = document.createElement("li");
+          // Untrusted: an LLM-written label derived from comment text.
+          li.appendChild(node("span", "topic-pill", String(theme)));
+          pills.appendChild(li);
+        });
+      }
+    }
+
+    if (!toggle) return;
+    const hiddenCount = discussionThemes.length - TOPICS_COLLAPSED;
+    if (hiddenCount <= 0) {
+      toggle.hidden = true;
+      return;
+    }
+    toggle.hidden = false;
+    toggle.setAttribute("aria-expanded", themesExpanded ? "true" : "false");
+    // The real remainder, never a round number.
+    toggle.textContent = themesExpanded ? "Show fewer" : `Show ${hiddenCount} more`;
+  }
+
+  function toggleTopics() {
+    themesExpanded = !themesExpanded;
+    paintTopics();
+  }
+
   let futureTopics = [];
-  let futureTopicsExpanded = false;
 
   function renderNextTopicsTile(insights) {
     const tile = document.getElementById("next-topics-tile");
@@ -363,7 +461,6 @@ const PodLensDashboard = (() => {
       insights && Array.isArray(insights.future_topics)
         ? insights.future_topics.filter((t) => t)
         : [];
-    futureTopicsExpanded = false;
 
     if (!futureTopics.length) {
       // Nothing real to show, so the tile is absent rather than empty.
@@ -372,7 +469,6 @@ const PodLensDashboard = (() => {
     }
 
     tile.hidden = false;
-    setText("next-topic-first", String(futureTopics[0]));
     setText(
       "next-topics-note",
       futureTopics.length === 1
@@ -382,52 +478,99 @@ const PodLensDashboard = (() => {
     paintFutureTopics();
   }
 
+  // Five card colours, cycled. The colour is decoration only -- the "Idea n"
+  // label underneath carries the ordering.
+  const IDEA_COLOURS = 5;
+
+  /** Every suggested topic, numbered. Nothing hidden, so there is no button. */
   function paintFutureTopics() {
     const list = document.getElementById("future-topics-list");
-    const toggle = document.getElementById("next-topics-toggle");
-    const rest = futureTopics.slice(1);
+    if (!list) return;
+    clear(list);
+    futureTopics.forEach((topic, index) => {
+      const li = node("li", "idea-card");
+      li.dataset.tone = String((index % IDEA_COLOURS) + 1);
 
-    if (list) {
-      clear(list);
-      rest.forEach((topic) => {
-        list.appendChild(node("li", null, String(topic)));
-      });
-      list.hidden = !futureTopicsExpanded || !rest.length;
-    }
+      // Untrusted: an LLM-written topic derived from comment text.
+      li.appendChild(node("p", "idea-text", String(topic)));
 
-    if (!toggle) return;
-    if (!rest.length) {
-      toggle.hidden = true;
-      return;
-    }
-    toggle.hidden = false;
-    toggle.setAttribute("aria-expanded", futureTopicsExpanded ? "true" : "false");
-    // The real remainder, never a round number.
-    toggle.textContent = futureTopicsExpanded
-      ? "Hide the rest"
-      : `Show ${rest.length} more`;
-  }
+      const foot = node("div", "idea-foot");
+      foot.appendChild(node("span", "idea-label", `Idea ${index + 1}`));
+      // Decorative: the label beside it already names the card.
+      const mic = node("span", "idea-mic");
+      mic.setAttribute("aria-hidden", "true");
+      foot.appendChild(mic);
+      li.appendChild(foot);
 
-  function toggleFutureTopics() {
-    futureTopicsExpanded = !futureTopicsExpanded;
-    paintFutureTopics();
+      list.appendChild(li);
+    });
   }
 
   // ---------------------------------------------------------------------
   // 5. Audience summary and top comments
   // ---------------------------------------------------------------------
 
+  // At most this many bubbles: past four the section stops reading as a short
+  // exchange and starts reading as a wall of blue and white.
+  const SUMMARY_BUBBLES_MAX = 4;
+
+  /**
+   * Split the summary at sentence ends only.
+   *
+   * Not a word of the server's text is rewritten, trimmed of content, reordered
+   * or added to: the string is cut after `.`, `!` or `?` and the pieces are
+   * grouped back together with a single space, so concatenating the bubbles
+   * gives the summary back. A summary of one sentence stays one bubble rather
+   * than being broken somewhere it does not end.
+   */
+  function splitIntoBubbles(text) {
+    const sentences = String(text)
+      .split(/(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (sentences.length <= 1) return sentences.length ? sentences : [String(text)];
+    if (sentences.length <= SUMMARY_BUBBLES_MAX) return sentences;
+
+    // More than four sentences: spread them over four bubbles, the earlier
+    // bubbles taking the extra one each when it does not divide evenly.
+    const groups = [];
+    const per = Math.floor(sentences.length / SUMMARY_BUBBLES_MAX);
+    let extra = sentences.length % SUMMARY_BUBBLES_MAX;
+    let at = 0;
+    for (let i = 0; i < SUMMARY_BUBBLES_MAX; i += 1) {
+      const take = per + (extra > 0 ? 1 : 0);
+      if (extra > 0) extra -= 1;
+      groups.push(sentences.slice(at, at + take).join(" "));
+      at += take;
+    }
+    return groups.filter(Boolean);
+  }
+
   function renderSummary(insights) {
     const summaryEl = document.getElementById("audience-summary");
     if (!summaryEl) return;
 
-    if (insights && insights.status === "available" && insights.audience_summary) {
-      summaryEl.textContent = insights.audience_summary;
-    } else {
+    clear(summaryEl);
+
+    const available =
+      insights && insights.status === "available" && insights.audience_summary;
+
+    if (!available) {
+      // No summary: the reason, as plain text. A chat layout for a single
+      // apology would dress up an absence as a conversation.
       summaryEl.textContent =
         (insights && insights.error) ||
         "An audience summary is not available for this episode.";
+      return;
     }
+
+    // Untrusted LLM text; every bubble is filled with textContent.
+    splitIntoBubbles(insights.audience_summary).forEach((part, index) => {
+      const bubble = node("p", "audience-bubble", part);
+      bubble.dataset.side = index % 2 === 0 ? "left" : "right";
+      summaryEl.appendChild(bubble);
+    });
   }
 
   // Six is a full scan without scrolling the page; the rest are behind the
@@ -438,6 +581,29 @@ const PodLensDashboard = (() => {
   let importantComments = [];
   let importantExpanded = false;
 
+  // Cards awaiting a clamp measurement. Filled while the cards are built and
+  // drained once, after the browser has laid them out: scrollHeight is
+  // meaningless before that.
+  let clampQueue = [];
+
+  function revealClampedQuotes() {
+    const pending = clampQueue;
+    clampQueue = [];
+    if (!pending.length) return;
+    const measure = () => {
+      pending.forEach(({ quote, more }) => {
+        // A one-pixel slack: sub-pixel line heights make an unclamped quote
+        // measure a fraction taller than its own box.
+        more.hidden = quote.scrollHeight - quote.clientHeight <= 1;
+      });
+    };
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(measure);
+    } else {
+      measure();
+    }
+  }
+
   function importantCommentCard(c) {
     const card = node("div", "important-card");
 
@@ -446,6 +612,26 @@ const PodLensDashboard = (() => {
     // every other card a doubled "" at each end.
     const quote = node("p", "important-quote", c.original_text == null ? "" : String(c.original_text));
     card.appendChild(quote);
+
+    // Long comments are clamped to four lines so one 900-word rant cannot set
+    // the height of the whole row. The button is added only once the clamp has
+    // actually cut something off -- measured on the real element, never guessed
+    // from a character count, because wrapping depends on the column width and
+    // the font that loaded.
+    //
+    // Opening a card does not change its box: the quote scrolls inside the
+    // height it already had, so the cards beside it in the row never move.
+    const more = node("button", "important-more", "See more");
+    more.type = "button";
+    more.hidden = true;
+    more.setAttribute("aria-expanded", "false");
+    more.addEventListener("click", () => {
+      const expanded = card.classList.toggle("is-expanded");
+      more.setAttribute("aria-expanded", expanded ? "true" : "false");
+      more.textContent = expanded ? "See less" : "See more";
+    });
+    card.appendChild(more);
+    clampQueue.push({ quote, more });
 
     const footer = node("div", "important-footer");
     footer.appendChild(node("span", "important-author", `@${authorHandle(c)}`));
@@ -474,10 +660,10 @@ const PodLensDashboard = (() => {
 
     clear(gridEl);
 
+    clampQueue = [];
+
     if (!importantComments.length) {
-      const empty = node("p", "text-dim", "No high-importance comments detected.");
-      empty.style.gridColumn = "1 / -1";
-      gridEl.appendChild(empty);
+      gridEl.appendChild(node("p", "text-dim", "No high-importance comments detected."));
       if (toggleEl) toggleEl.hidden = true;
       return;
     }
@@ -486,6 +672,7 @@ const PodLensDashboard = (() => {
       ? importantComments
       : importantComments.slice(0, IMPORTANT_COMMENTS_COLLAPSED);
     shown.forEach((c) => gridEl.appendChild(importantCommentCard(c)));
+    revealClampedQuotes();
 
     if (!toggleEl) return;
     const hiddenCount = importantComments.length - IMPORTANT_COMMENTS_COLLAPSED;
@@ -620,8 +807,8 @@ const PodLensDashboard = (() => {
     const toggleEl = document.getElementById("important-comments-toggle");
     if (toggleEl) toggleEl.addEventListener("click", toggleImportantComments);
 
-    const topicsToggle = document.getElementById("next-topics-toggle");
-    if (topicsToggle) topicsToggle.addEventListener("click", toggleFutureTopics);
+    const topicsToggle = document.getElementById("topics-toggle");
+    if (topicsToggle) topicsToggle.addEventListener("click", toggleTopics);
   });
 
   return {
@@ -629,7 +816,7 @@ const PodLensDashboard = (() => {
     escapeHtml,
     sentimentBadgeClass,
     toggleImportantComments,
-    toggleFutureTopics,
+    toggleTopics,
     // Exported for the headline-rule checks, which run under node.
     chooseHeadline,
   };

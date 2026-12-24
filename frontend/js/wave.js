@@ -232,35 +232,70 @@ const PodLensWave = (() => {
     clear(body);
     body.appendChild(list);
 
+    // Where along the episode the bars sit. Without it the shape has no
+    // horizontal scale at all, and a reader cannot tell a spike at 3 minutes
+    // from one at 50.
+    body.appendChild(buildAxis(bars, mode));
+
     body.appendChild(buildLegend(peakIndex >= 0));
 
-    // The summary line. It states the shape of the chart in a sentence, so the
-    // chart is never the only way to get the finding.
-    const total = bars.reduce((sum, bar) => sum + bar.n, 0);
-    const parts = [];
-    if (groupSize > 1) {
-      parts.push(
-        `${bars.length} bars, each covering ${plural(groupSize, "moment", "moments")}`
-      );
+    // The one finding the chart is there to deliver, said in words. Both
+    // numbers are the peak bar's own: its position and its real comment count,
+    // never a rounded or representative figure.
+    if (peakIndex < 0) {
+      setNote("No comments were placed on a moment of this episode.");
     } else {
-      parts.push(plural(bars.length, "moment", "moments"));
-    }
-    if (peakIndex >= 0) {
       const peak = bars[peakIndex];
-      parts.push(
-        `busiest at ${positionLabel(peak, mode)} with ${plural(
-          peak.n,
-          "comment",
-          "comments"
-        )}`
-      );
+      let note = `Busiest moment: ${startLabel(peak, mode)}, ${plural(
+        peak.n,
+        "comment",
+        "comments"
+      )}`;
+      if (mode !== MODE_TIMESTAMP) {
+        // Said plainly rather than hidden in a caption: these positions are not
+        // times, and a reader must not take them for times.
+        note += " (progress through the transcript, not real time)";
+      }
+      setNote(note);
     }
-    if (mode !== MODE_TIMESTAMP) {
-      // Said plainly rather than hidden in a caption: these positions are not
-      // times, and a reader must not take them for times.
-      parts.push("positions are progress through the transcript, not real time");
+  }
+
+  /**
+   * A bar's start alone, in the units of the mode.
+   *
+   * The readout still names the whole range a bar covers; the note and the axis
+   * name only where it begins, because "52:00-52:30, 12 comments" reads as a
+   * duration rather than a moment.
+   */
+  function startLabel(bar, mode) {
+    if (mode === MODE_TIMESTAMP) return formatMinutesSeconds(bar.start);
+    return `${formatProgressPercent(bar.start)} in`;
+  }
+
+  // How many ticks the axis carries: start, three points between, and the end.
+  const AXIS_TICKS = 5;
+
+  /**
+   * The time scale under the bars.
+   *
+   * Every tick is read off a real bar's own bounds -- the first tick is the
+   * first bar's start and the last is the final bar's end -- so the labels
+   * cannot drift away from the bars they sit under. aria-hidden: the bars
+   * themselves already carry their position in their labels, and the note above
+   * states the one that matters, so reading five bare timestamps adds nothing.
+   */
+  function buildAxis(bars, mode) {
+    const axis = node("ul", "wave-axis");
+    axis.setAttribute("aria-hidden", "true");
+
+    const last = bars[bars.length - 1];
+    for (let tick = 0; tick < AXIS_TICKS; tick += 1) {
+      const atEnd = tick === AXIS_TICKS - 1;
+      const index = Math.round((tick / (AXIS_TICKS - 1)) * (bars.length - 1));
+      const point = atEnd ? { start: last.end } : { start: bars[index].start };
+      axis.appendChild(node("li", null, startLabel(point, mode)));
     }
-    setNote(`${plural(total, "placed comment", "placed comments")} - ${parts.join("; ")}.`);
+    return axis;
   }
 
   function buildLegend(hasPeak) {
@@ -437,6 +472,7 @@ const PodLensWave = (() => {
     condense,
     leadingSentiment,
     positionLabel,
+    startLabel,
     formatMinutesSeconds,
     formatProgressPercent,
   };

@@ -67,23 +67,37 @@
   --tile-muted: #4A505E;
   --tile-line: rgba(20, 23, 31, 0.1);
 
-  /* Chart colours for marks drawn ON a tile.
-     --pos / --neu / --neg are tuned to read as fills on a white card; on the
-     mint tile the neutral grey measures 1.95:1 against the tile, which is not
-     a visible mark. These are the same three readings at a strength that
-     clears 3:1 on the tile (5.65 / 4.11 / 5.29).
+  /* The donut's three slice colours: green, blue-grey, coral.
 
-     Three colours cannot ALSO be 3:1 from each other on a light background --
-     the lightness range does not stretch that far -- so adjacency is resolved
-     structurally instead: the donut draws a tile-coloured separator between
-     slices, and every slice is named and counted in the legend beside it. */
-  --chart-pos: #1F6B47;
-  --chart-neu: #6E7480;
-  --chart-neg: #B03A1E;
+     Three colours cannot all be 3:1 from each other AND from a light tile --
+     the lightness range does not stretch that far -- so legibility is resolved
+     structurally rather than by hue: the ring draws a tile-coloured separator
+     between slices, each slice is named and counted in the legend beside it,
+     and hovering, tapping or focusing a legend row thickens that arc and
+     repeats its share, name and count inside the ring. */
+  --chart-pos: #1FB56B;
+  --chart-neu: #AFC0D8;
+  --chart-neg: #FF7547;
   /* The spam tile's two dot kinds. They differ by shape as well as by colour,
      because no two marks this close together can be told apart by hue alone. */
-  --dot-spam: #B84E0E;
-  --dot-clean: rgba(20, 23, 31, 0.55);
+  --dot-spam: #F2541B;
+  --dot-clean: #FFB38F;
+
+  /* The one solid hover fill, shared by every card, pill and button that fills
+     in on hover. Fixed in both schemes -- it is the brand blue, not a themed
+     surface -- and always carries white text (8.6:1). */
+  --hover-solid: #1557D6;
+  --hover-solid-ink: #FFFFFF;
+
+  /* The "What the audience said" band, and the five idea-card colours. All
+     carry --text (ink) on top, which measures at least 11:1 on each. */
+  --band-audience: #EAF1FF;
+  --idea-1: #FFD45C;
+  --idea-2: #FF9B78;
+  --idea-3: #8FE0B5;
+  --idea-4: #A9C8FF;
+  --idea-5: #D9C6FF;
+  --idea-ink: #14171F;
 
   /* Wave bars, drawn on the blue hero. Each is at least 3:1 against the hero so
      the chart is legible, and every bar also states its sentiment in words. */
@@ -262,18 +276,27 @@
   --yellow: #FFD45C;
   --yellow-strong: #FFE08A;
   --yellow-ink: #14171F;
-  --hero: #16398C;
+  /* Brighter than the old #16398C, which read as a grey-navy block beside the
+     tiles rather than as the brand blue. White on it measures 8.1:1. */
+  --hero: #1E46AE;
   --hero-ink: #FFFFFF;
-  --hero-muted: rgba(255, 255, 255, 0.76);
-  --hero-line: rgba(255, 255, 255, 0.18);
+  --hero-muted: rgba(255, 255, 255, 0.78);
+  --hero-line: rgba(255, 255, 255, 0.2);
 
   /* Dark tiles keep each other's identity by hue, not by lightness: the same
      mint / peach / butter family, dropped to a depth where --text reads on it
-     at better than 12:1. The ink tile inverts, since a near-black tile on a
-     near-black page would disappear. */
-  --tile-mint: #15322A;
-  --tile-peach: #3A2419;
-  --tile-butter: #332A12;
+     at better than 10:1. The ink tile inverts, since a near-black tile on a
+     near-black page would disappear.
+
+     The previous three (#15322A / #3A2419 / #332A12) were all close to the page
+     grey in chroma, so the row read as three muddy rectangles. These are the
+     same hues held further from grey: a true dark green, a warm orange-brown,
+     and a golden one. Measured against --tile-text #F2F1EC they are 10.6:1,
+     12.0:1 and 11.2:1, and against --tile-muted #C3C8D2 7.1:1, 8.0:1 and
+     7.5:1, so both text roles stay well past AA. */
+  --tile-mint: #123D30;
+  --tile-peach: #43271A;
+  --tile-butter: #3D3114;
   --tile-ink: #F2F1EC;
   --tile-ink-text: #14171F;
   --tile-ink-muted: rgba(20, 23, 31, 0.72);
@@ -281,13 +304,18 @@
   --tile-muted: #C3C8D2;
   --tile-line: rgba(255, 255, 255, 0.12);
 
-  /* The same three readings, lifted for the dark tiles: 7.58 / 5.30 / 7.07
-     against the dark mint. */
-  --chart-pos: #6FD3A4;
-  --chart-neu: #9AA1AB;
-  --chart-neg: #F5A693;
-  --dot-spam: #F08A4B;
-  --dot-clean: rgba(255, 255, 255, 0.5);
+  /* The three donut colours are the brand's, not the theme's, so they are the
+     same in both schemes; the dark tiles below them are deep enough that all
+     three still read as marks (6.2 / 7.9 / 5.1 against the dark mint). */
+  --chart-pos: #1FB56B;
+  --chart-neu: #AFC0D8;
+  --chart-neg: #FF7547;
+  --dot-spam: #F2541B;
+  --dot-clean: #FFB38F;
+
+  /* A deep blue of the same hue as the light band, so the section still reads
+     as the one blue stretch of the page. */
+  --band-audience: #16203A;
 
   --wave-positive: #5FC795;
   --wave-neutral: #9FB6E4;
@@ -466,6 +494,14 @@ a {
   outline: none;
 }
 
+/* The Options summary, the Menu button and the avatar all keep focus once
+   clicked, and browsers disagree about whether that counts as :focus-visible.
+   js/app.js marks the element while a pointer-initiated focus lasts and clears
+   the mark on blur, so a click leaves no ring and a Tab still draws one. */
+[data-pointer-focus="true"]:focus-visible {
+  outline: none;
+}
+
 /* --- Shared interaction states ------------------------------------------
    Every control in the app transitions the same four properties over the same
    duration, so hover and press feel identical whichever page you are on. */
@@ -588,9 +624,14 @@ textarea:disabled {
   stroke: currentColor;
 }
 
+/* On index.html the wordmark is alone now, so it is centred against the mark
+   beside it rather than sitting as the top line of a two-line stack.
+   discovery.html still carries a tagline, and centring a two-line stack is
+   right there too. */
 .brand-meta {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   line-height: 1.1;
 }
 
@@ -1082,15 +1123,19 @@ main.container {
 }
 
 /* Hover belongs on the things you can actually act on or read into, not on every
-   panel: the tiles, the quotable comments and the clickable episode cards. The
-   lift is 3px, matching the tiles. */
-.tile:hover,
-.important-card:hover,
-.video-card:hover,
-.breakdown-card:hover,
-.insight-card:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--shadow-card-hover);
+   panel: the tiles, the quotable comments and the clickable episode cards.
+
+   Behind (hover: hover) so a touch screen, where :hover sticks to whatever was
+   last tapped, never leaves a card raised. The comment and episode cards take
+   their own stronger states further down; this is the quiet 3px lift for the
+   rest. */
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover,
+  .breakdown-card:hover,
+  .insight-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-card-hover);
+  }
 }
 
 /* The glow variant is now just a card. */
@@ -1946,11 +1991,14 @@ main.container {
   transform: rotate(-135deg) translate(-2px, -2px);
 }
 
+/* Two rows, not a wrapping flow: the slider and its value belong on the label's
+   own line, and the "Podcast episodes only" note underneath rather than beside
+   them, where it used to compete with the value for the same line. */
 .target-options-body {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-5);
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
   margin-top: var(--space-3);
   padding: var(--space-4) var(--space-5);
   background: var(--surface-2);
@@ -1960,8 +2008,26 @@ main.container {
 .slider-group {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  flex-wrap: wrap;
+  gap: var(--space-4);
+  flex-wrap: nowrap;
+}
+
+/* The label keeps its natural width; the track takes whatever is left, so the
+   three parts stay on one line at any panel width. */
+.slider-group .slider-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.slider-group .cyber-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+}
+
+.slider-group .slider-val {
+  flex: 0 0 auto;
+  text-align: right;
 }
 
 .slider-label {
@@ -2299,6 +2365,29 @@ main.container {
   50% { transform: translateY(-7px); }
 }
 
+/* In dark mode the bubble used --surface, a near-black card on a dark blue
+   hero: it read as a hole rather than as a card floating above it. A real white
+   card with ink text is the one bright object in the hero, the same way it is
+   in light mode. 15.9:1 for the quote, 6.5:1 for the grey footer. */
+:root[data-theme="dark"] .hero-bubble,
+:root[data-theme="dark"] .hero-bubble::after {
+  background: #FFFFFF;
+}
+
+:root[data-theme="dark"] .hero-bubble {
+  color: #14171F;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="dark"] .hero-bubble-label,
+:root[data-theme="dark"] .hero-bubble-foot {
+  color: #5A6170;
+}
+
+:root[data-theme="dark"] .hero-bubble-author {
+  color: #14171F;
+}
+
 /* --- 2. The podcast wave --- */
 
 .wave {
@@ -2323,9 +2412,14 @@ main.container {
   color: var(--hero-ink);
 }
 
+/* Now carries the chart's one finding -- "Busiest moment: 52:00, 12 comments"
+   -- rather than a description of the chart's own shape, so it reads at the
+   same weight as the title beside it instead of as a caption. */
 .wave-note {
-  color: var(--hero-muted);
-  font-size: var(--text-xs);
+  color: var(--hero-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 /* The bars. One per timeline bucket (neighbours combined so there are never
@@ -2335,10 +2429,36 @@ main.container {
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  height: 92px;
+  /* Was 92px. At that height a 60-bar wave was a strip rather than a shape, and
+     the difference between a quiet stretch and a busy one was a few pixels. */
+  height: 130px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The time scale under the bars: five ticks, the first under the left edge and
+   the last under the right, written by js/wave.js from the bars' own bounds. */
+.wave-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--hero-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The outer two are pulled back inside the track, so neither hangs off the end
+   of the chart it is labelling. */
+.wave-axis li:first-child {
+  text-align: left;
+}
+
+.wave-axis li:last-child {
+  text-align: right;
 }
 
 .wave-bar-item {
@@ -2449,7 +2569,8 @@ main.container {
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  height: 92px;
+  /* Matches .wave-bars, so the chart does not jump taller when it arrives. */
+  height: 130px;
 }
 
 .wave-skeleton span {
@@ -2542,8 +2663,17 @@ main.container {
   font-size: var(--text-sm);
 }
 
+/* Grows to fill whatever height the tallest tile sets, so each tile's own
+   content sits against the top and bottom of its card rather than clustering at
+   the top with a band of empty colour underneath. */
 .tile-body {
   margin-top: var(--space-5);
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 0;
 }
 
 /* The sentiment donut. One conic ring; --pos-deg and --neu-deg are written by
@@ -2558,8 +2688,11 @@ main.container {
 
 .donut {
   position: relative;
-  width: 108px;
-  height: 108px;
+  /* 168px with a 112px hole. The extra 16px over the previous 152px is what
+     lets the highlighted slice thicken inward (to a 92px hole) with the three
+     lines of the active readout still sitting clear of the ring. */
+  width: 168px;
+  height: 168px;
   flex: 0 0 auto;
   border-radius: 50%;
   /* Hard stops only: this paints three flat sectors and two tile-coloured
@@ -2594,33 +2727,100 @@ main.container {
 .donut::after {
   content: "";
   position: absolute;
-  inset: 17px;
+  inset: 28px;
   border-radius: 50%;
   background: var(--tile-mint);
 }
 
+/* Both lines live inside the hole, not over the ring: the box is inset to the
+   same 28px, and the two are stacked as one centred block so they read as a
+   single figure rather than two stray labels. */
 .donut-centre {
   position: absolute;
-  inset: 0;
+  inset: 28px;
   z-index: 1;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
   text-align: center;
-  line-height: 1.1;
+  line-height: 1;
 }
 
 .donut-centre-value {
   display: block;
   font-family: var(--font-display);
-  font-size: 1.5rem;
+  font-size: 1.875rem;
   font-weight: 700;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
 .donut-centre-label {
   display: block;
   font-size: var(--text-xs);
+  line-height: 1;
   color: var(--tile-muted);
+}
+
+/* Only ever filled while a slice is picked, so at rest the hole holds the same
+   two lines it always did. */
+.donut-centre-count {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  line-height: 1.2;
+  color: var(--tile-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.donut-centre-count:empty {
+  display: none;
+}
+
+/* The picked slice, redrawn as a thicker arc on top of the ring.
+   --focus-from / --focus-to are written by js/dashboard.js from the SAME two
+   angles the ring itself uses, so the highlight cannot cover a different slice
+   from the one the legend row names. Hidden until a slice is picked. */
+.donut-focus {
+  position: absolute;
+  inset: 0;
+  /* Above .donut::after, which paints the hole: without this the hole would
+     clip the thicker arc straight back to the ring's own width. */
+  z-index: 1;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-base) var(--ease-out);
+  background: conic-gradient(
+    transparent 0deg var(--focus-from, 0deg),
+    var(--focus-colour, transparent) var(--focus-from, 0deg) var(--focus-to, 0deg),
+    transparent var(--focus-to, 0deg) 360deg
+  );
+  /* A 38px band instead of the ring's own 28px: the slice grows inward, which
+     is the only direction it can grow without changing the tile's layout. */
+  -webkit-mask: radial-gradient(circle, transparent 45px, #000 46px);
+  mask: radial-gradient(circle, transparent 45px, #000 46px);
+}
+
+.donut[data-active] .donut-focus {
+  opacity: 1;
+}
+
+.donut[data-active="positive"] .donut-focus { --focus-colour: var(--chart-pos); }
+.donut[data-active="neutral"] .donut-focus { --focus-colour: var(--chart-neu); }
+.donut[data-active="negative"] .donut-focus { --focus-colour: var(--chart-neg); }
+
+/* With three lines in the hole, and the picked arc reaching 10px further in,
+   the readout pulls back to the smaller hole and the percentage steps down one
+   size, so nothing is ever drawn over the ring. */
+.donut[data-active] .donut-centre {
+  inset: 40px;
+}
+
+.donut[data-active] .donut-centre-value {
+  font-size: 1.5rem;
 }
 
 .donut-legend {
@@ -2638,8 +2838,35 @@ main.container {
 
 .donut-legend li {
   display: flex;
+}
+
+/* Each row is a real button, so the slice readout is reachable by pointer, by
+   tap and by Tab. It is styled as a row of text rather than as a control: a
+   third filled shape on this tile would compete with the ring beside it. */
+.donut-legend-item {
+  display: flex;
   align-items: center;
   gap: var(--space-2);
+  width: 100%;
+  min-height: 28px;
+  padding: var(--space-1) var(--space-2);
+  margin: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--motion-base) var(--ease-out),
+    color var(--motion-base) var(--ease-out);
+}
+
+.donut-legend-item:hover,
+.donut-legend-item:focus-visible {
+  background: var(--hover-solid);
+  color: var(--hover-solid-ink);
 }
 
 .donut-dot {
@@ -2661,27 +2888,42 @@ main.container {
 /* The spam tile: one dot per comment, spam dots in orange. A real count of
    dots, capped so a 5,000-comment episode does not paint 5,000 nodes -- when it
    is capped the caption says what one dot stands for. */
+/* The dots sit on a white panel rather than straight on the peach tile: a pale
+   peach mark on a peach surface is not a mark. On white the pale dots read as
+   a field and the bright orange spam marks stand out of it. */
 .dot-field {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin: 0 0 var(--space-4);
-  padding: 0;
+  gap: 5px;
+  /* The bottom gap is .tile-body's own now. */
+  margin: 0;
+  align-content: flex-start;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface);
   list-style: none;
 }
 
+.dot-field:empty {
+  display: none;
+}
+
+/* Was 9px. Larger marks fill the tile beside the bigger donut and make the
+   rounded square of a spam mark readable as a different shape rather than as a
+   slightly fuzzy dot. */
 .dot-field li {
-  width: 9px;
-  height: 9px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
   background: var(--dot-clean);
 }
 
-/* Two marks this small and this close cannot be told apart by hue: orange on
-   peach against grey on peach is about 1.1:1 between the two. So a spam mark is
-   a different SHAPE -- a rounded square rather than a circle -- and the
-   difference survives greyscale, colour blindness and a bad screen. The counts
-   underneath and the text alternative state the same split in words. */
+/* Two marks this small and this close cannot be told apart by hue alone: a
+   bright orange against a pale peach is a strong difference in colour but a
+   weak one in lightness. So a spam mark is also a different SHAPE -- a rounded
+   square rather than a circle -- and that difference survives greyscale,
+   colour blindness and a bad screen. The counts underneath and the text
+   alternative state the same split in words. */
 .dot-field li[data-kind="spam"] {
   background: var(--dot-spam);
   border-radius: 2px;
@@ -2706,10 +2948,35 @@ main.container {
 .topic-pills {
   display: flex;
   flex-wrap: wrap;
+  align-content: flex-start;
   gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* "Show 3 more". A quiet text control rather than a filled button: it sits on a
+   coloured tile where a second solid shape would compete with the pills. */
+.topic-more {
+  align-self: flex-start;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--tile-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.topic-more[hidden] {
+  display: none;
+}
+
+.topic-more:hover {
+  color: var(--tile-muted);
 }
 
 .topic-pill {
@@ -2722,6 +2989,18 @@ main.container {
   font-size: var(--text-sm);
   font-weight: 600;
   overflow-wrap: anywhere;
+  transition: background-color var(--motion-base) var(--ease-out),
+    color var(--motion-base) var(--ease-out);
+}
+
+/* A pill is a label, not a control, so it has nothing to focus; the fill is
+   pointer feedback that the theme name is a single object, and it carries no
+   information the pill does not already say in words. */
+@media (hover: hover) and (pointer: fine) {
+  .topic-pill:hover {
+    background: var(--hover-solid);
+    color: var(--hover-solid-ink);
+  }
 }
 
 :root[data-theme="dark"] .topic-pill {
@@ -2747,85 +3026,150 @@ main.container {
   margin-top: var(--space-3);
 }
 
-/* --- 4. The ink tile: what they want next --- */
+/* --- 4. What the audience said --- */
 
-.tile-ink {
-  background: var(--tile-ink);
-  color: var(--tile-ink-text);
+/* A full-width tinted band. The Overview's stacked sections alternate between
+   the plain page and one soft tint, so the eye can tell where one finding ends
+   and the next begins without a rule or a box around each. The band bleeds the
+   same distance on both sides at every width, so the content column inside it
+   stays exactly the container's width. */
+.band {
   padding: var(--space-8);
-  border-radius: var(--radius-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
+  border-radius: var(--radius-xl);
 }
 
-.tile-ink .tile-note {
-  color: var(--tile-ink-muted);
+.band-audience {
+  background: var(--band-audience);
 }
 
-.tile-ink-lead {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: 700;
-  margin: 0;
-  max-width: 34ch;
-  overflow-wrap: anywhere;
+.band-comments {
+  background: var(--surface-2);
 }
 
-.tile-ink-rest {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* The summary, as the exchange it describes.
+   The bubbles hold the server's own sentences, split only at sentence ends by
+   js/dashboard.js; nothing here changes, shortens or adds to a word of it. */
+.audience-text {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  counter-reset: topic 1;
-}
-
-.tile-ink-rest li {
-  display: flex;
-  gap: var(--space-3);
-  align-items: baseline;
-  overflow-wrap: anywhere;
-}
-
-.tile-ink-rest li::before {
-  counter-increment: topic;
-  content: counter(topic);
-  flex: 0 0 auto;
-  color: var(--yellow);
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.tile-ink-action {
-  align-self: flex-start;
-  min-height: var(--tap-min);
-  padding: 0 var(--space-5);
-  background: var(--yellow);
-  color: var(--yellow-ink);
-  border: 0;
-  border-radius: var(--radius-pill);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.tile-ink-action:hover {
-  background: var(--yellow-strong);
-}
-
-/* --- 5. Audience summary and top comments --- */
-
-.summary-block p {
   max-width: 68ch;
   font-size: var(--text-md);
 }
 
+.audience-bubble {
+  margin: 0;
+  max-width: min(100%, 52ch);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+  overflow-wrap: anywhere;
+}
+
+/* Left and right are a reading rhythm, not a speaker: both sides are the same
+   summary. The two fills are 15.9:1 and 8.6:1 against their own text. */
+.audience-bubble[data-side="left"] {
+  align-self: flex-start;
+  background: var(--surface);
+  color: var(--text);
+  border-bottom-left-radius: var(--radius-sm);
+}
+
+.audience-bubble[data-side="right"] {
+  align-self: flex-end;
+  background: var(--hover-solid);
+  color: var(--hover-solid-ink);
+  border-bottom-right-radius: var(--radius-sm);
+}
+
+/* --- 5. Ideas for the next episode --- */
+
+.ideas-block[hidden] {
+  display: none;
+}
+
+/* Fixed-width tracks that wrap, so three cards on a desktop become two and
+   then one without a breakpoint of their own, and a single idea does not
+   stretch into a banner. */
+.idea-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.idea-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-6);
+  min-height: 170px;
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--idea-1);
+  color: var(--idea-ink);
+  box-shadow: var(--shadow-card);
+  transition: transform var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out);
+}
+
+/* The five colours, cycled by js/dashboard.js. Decoration only: the "Idea n"
+   label underneath carries the ordering. */
+.idea-card[data-tone="1"] { background: var(--idea-1); }
+.idea-card[data-tone="2"] { background: var(--idea-2); }
+.idea-card[data-tone="3"] { background: var(--idea-3); }
+.idea-card[data-tone="4"] { background: var(--idea-4); }
+.idea-card[data-tone="5"] { background: var(--idea-5); }
+
+.idea-text {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.idea-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.idea-label {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A microphone, drawn as a mask so it takes the card's ink colour rather than
+   shipping five recoloured copies of the same glyph. */
+.idea-mic {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  background: currentColor;
+  transition: transform var(--motion-base) var(--ease-out);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='2' width='6' height='11' rx='3'/%3E%3Cpath d='M5 10a7 7 0 0 0 14 0'/%3E%3Cline x1='12' y1='17' x2='12' y2='22'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='2' width='6' height='11' rx='3'/%3E%3Cpath d='M5 10a7 7 0 0 0 14 0'/%3E%3Cline x1='12' y1='17' x2='12' y2='22'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* --- 5b. Top comments --- */
+
+/* An even grid: three columns on a desktop, two on a tablet, one on a phone,
+   and every card in the grid exactly the same height.
+
+   This is a grid rather than CSS columns because the ranking has to read
+   across rows, left to right, the way the list is ordered. Equal heights are
+   affordable because the quote is clamped to four lines, so no card can be
+   more than a line or two taller than its neighbours in the first place; 1fr
+   rows then settle the rest. */
 .important-comments-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   gap: var(--space-4);
 }
 
@@ -2841,19 +3185,67 @@ main.container {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
 }
 
+/* Four lines, then "See more". The text is never truncated in the DOM, only
+   the box it is drawn in. */
 .important-quote {
   margin: 0;
+  min-height: 0;
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
 }
 
+/* Opening a card must not move the cards beside it. The box keeps the height
+   the grid gave it and the rest of the quote scrolls inside it, so a row never
+   reflows and nothing below the grid jumps. */
+.is-expanded > .important-quote {
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  display: block;
+  /* Takes the space the footer and the button leave, and no more. */
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* A quiet text control: a filled button here would read as more important than
+   the quote above it. */
+.important-more {
+  align-self: flex-start;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.important-more:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Always the last row of the card, whatever the quote above it does. */
 .important-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   margin-top: auto;
+  padding-top: var(--space-2);
   font-size: var(--text-xs);
   color: var(--muted);
 }
@@ -2862,6 +3254,203 @@ main.container {
   font-weight: 600;
   color: var(--text);
   overflow-wrap: anywhere;
+}
+
+/* --- 5c. Pointer and keyboard states for the Overview's cards ---
+
+   Every state below is driven by custom properties set on the card, so the
+   hover block and the keyboard block set six values rather than repeating a
+   whole declaration list twice and drifting apart.
+
+   Pointer hover is gated behind (hover: hover): on a touch screen a :hover
+   rule sticks to the last thing tapped, which would leave one card filled in
+   blue until something else was touched. Touch and keyboard both get the same
+   state through :focus-within, which a tap sets and the next tap clears, and
+   nothing on this page is reachable ONLY by hover -- every card's content is
+   fully readable in its resting state. */
+
+.important-card {
+  --card-bg: var(--surface);
+  --card-ink: var(--text);
+  --card-sub: var(--muted);
+  --card-line: var(--border);
+  --card-link: var(--accent);
+  --card-badge-bg: transparent;
+  --card-badge-ink: inherit;
+  --card-lift: 0;
+  --card-shadow: var(--shadow-card);
+
+  background: var(--card-bg);
+  color: var(--card-ink);
+  border-color: var(--card-line);
+  transform: translateY(var(--card-lift));
+  box-shadow: var(--card-shadow);
+  transition: transform var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out),
+    background-color var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out),
+    color var(--motion-base) var(--ease-out);
+}
+
+.important-card .important-author {
+  color: var(--card-ink);
+}
+
+.important-card .important-footer {
+  color: var(--card-sub);
+}
+
+.important-card .important-more {
+  color: var(--card-link);
+}
+
+/* The sentiment badge has to stay readable once the card fills in, so it is
+   repainted rather than left as a coloured tint on blue. */
+.important-card:focus-within .terminal-badge {
+  background: var(--card-badge-bg);
+  color: var(--card-badge-ink);
+  border-color: var(--card-badge-bg);
+}
+
+.important-card:focus-within {
+  --card-bg: var(--hover-solid);
+  --card-ink: var(--hover-solid-ink);
+  --card-sub: rgba(255, 255, 255, 0.86);
+  --card-line: var(--hover-solid);
+  --card-link: var(--yellow);
+  --card-badge-bg: #FFFFFF;
+  --card-badge-ink: #14171F;
+  --card-lift: -6px;
+  --card-shadow: var(--shadow-card-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .important-card:hover {
+    --card-bg: var(--hover-solid);
+    --card-ink: var(--hover-solid-ink);
+    --card-sub: rgba(255, 255, 255, 0.86);
+    --card-line: var(--hover-solid);
+    --card-link: var(--yellow);
+    --card-badge-bg: #FFFFFF;
+    --card-badge-ink: #14171F;
+    --card-lift: -6px;
+    --card-shadow: var(--shadow-card-hover);
+  }
+
+  .important-card:hover .terminal-badge {
+    background: var(--card-badge-bg);
+    color: var(--card-badge-ink);
+    border-color: var(--card-badge-bg);
+  }
+
+  /* An idea card tilts a degree and its microphone slides toward the corner.
+     Nothing is revealed by either: both are feedback that the card is one
+     object. */
+  .idea-card:hover {
+    transform: translateY(-6px) rotate(-1deg);
+    box-shadow: var(--shadow-card-hover);
+  }
+
+  .idea-card:hover .idea-mic {
+    transform: translateX(4px);
+  }
+
+  .video-card:hover {
+    transform: translateY(-6px);
+    border-color: var(--hover-solid);
+    box-shadow: var(--shadow-card-hover), inset 0 0 0 1px var(--hover-solid);
+  }
+
+  .video-card:hover .video-card-title {
+    color: var(--hover-solid);
+  }
+
+  .video-card:hover .video-card-thumb {
+    transform: scale(1.06);
+  }
+
+  .cyber-btn-analyze:hover,
+  .cyber-btn-download:hover,
+  .cyber-btn-secondary:hover,
+  .btn-yellow:hover,
+  .btn-analyze-header:hover {
+    transform: translateY(-2px);
+    filter: brightness(0.94);
+  }
+}
+
+/* The idea cards carry no control, so there is nothing in them to focus; they
+   are a list of topics the comments asked for, read in place. */
+
+/* --- Episode cards on My videos --- */
+
+.video-card {
+  transition: transform var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out);
+}
+
+/* The thumbnail zooms inside the card's own rounded corners, which already
+   clip it (.video-card is overflow: hidden). */
+.video-card-thumb {
+  transition: transform var(--motion-base) var(--ease-out);
+}
+
+.video-card:focus-within {
+  transform: translateY(-6px);
+  border-color: var(--hover-solid);
+  /* A 2px blue edge without changing the box: the 1px border is recoloured and
+     an inset 1px ring sits inside it, so the card does not resize and nudge
+     the rest of the grid. */
+  box-shadow: var(--shadow-card-hover), inset 0 0 0 1px var(--hover-solid);
+}
+
+.video-card:focus-within .video-card-title {
+  color: var(--hover-solid);
+}
+
+.video-card:focus-within .video-card-thumb {
+  transform: scale(1.06);
+}
+
+/* --- Buttons lift and darken --- */
+
+.cyber-btn-analyze,
+.cyber-btn-download,
+.cyber-btn-secondary,
+.btn-yellow,
+.btn-analyze-header {
+  transition: transform var(--motion-base) var(--ease-out),
+    filter var(--motion-base) var(--ease-out),
+    background-color var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out),
+    color var(--motion-base) var(--ease-out);
+}
+
+.cyber-btn-analyze:focus-visible,
+.cyber-btn-download:focus-visible,
+.cyber-btn-secondary:focus-visible,
+.btn-yellow:focus-visible,
+.btn-analyze-header:focus-visible {
+  transform: translateY(-2px);
+  filter: brightness(0.94);
+}
+
+/* --- Sections fade up once as they are scrolled into view ---
+
+   js/motion.js adds .will-reveal and then .is-revealed; the stylesheet never
+   hides anything on its own, so with scripts blocked, with no
+   IntersectionObserver, or under reduced motion every section is simply
+   visible from the start. */
+.will-reveal {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+.will-reveal.is-revealed {
+  opacity: 1;
+  transform: none;
+  transition: opacity 420ms var(--ease-out), transform 420ms var(--ease-out);
 }
 
 /* --- 6. About this analysis --- */
@@ -3064,6 +3653,12 @@ main.container {
   border-radius: var(--radius-md);
   background: var(--warn-soft);
   margin-bottom: var(--space-6);
+}
+
+/* Inside "About this analysis" the surrounding flex gap already spaces it, and
+   it is the last thing in the panel. */
+.about-body > .notice {
+  margin-bottom: 0;
 }
 
 .notice-summary {
@@ -4675,6 +5270,11 @@ main.container {
   .tile-row > .tile:last-child {
     grid-column: 1 / -1;
   }
+
+  /* Two columns on a tablet; the cards stay equal-height within each row. */
+  .important-comments-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 900px) {
@@ -4768,6 +5368,17 @@ main.container {
 
   .video-grid {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  }
+
+  /* One comment per row on a phone. */
+  .important-comments-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The tinted bands keep the page's rhythm but stop eating the width. */
+  .band {
+    padding: var(--space-5);
+    border-radius: var(--radius-lg);
   }
 }
 
@@ -4910,12 +5521,45 @@ main.container {
     animation-duration: 2.4s !important;
   }
 
-  /* A lift that cannot be animated should not happen at all. */
+  :root {
+    --motion-base: 0ms;
+  }
+
+  /* A lift that cannot be animated should not happen at all. The colour
+     changes stay: they are the part that actually tells you what is hovered,
+     and they cost no motion. */
   .tile:hover,
   .important-card:hover,
+  .important-card:focus-within,
   .video-card:hover,
+  .video-card:focus-within,
+  .idea-card:hover,
   .breakdown-card:hover,
-  .insight-card:hover {
+  .insight-card:hover,
+  .cyber-btn-analyze:hover,
+  .cyber-btn-download:hover,
+  .cyber-btn-secondary:hover,
+  .btn-yellow:hover,
+  .btn-analyze-header:hover {
+    transform: none;
+  }
+
+  .important-card:hover,
+  .important-card:focus-within {
+    --card-lift: 0;
+  }
+
+  .video-card:hover .video-card-thumb,
+  .video-card:focus-within .video-card-thumb,
+  .idea-card:hover .idea-mic {
+    transform: none;
+  }
+
+  /* js/motion.js never adds .will-reveal under reduced motion; this is the
+     belt-and-braces case where the class is already on an element when the
+     preference changes mid-session. */
+  .will-reveal {
+    opacity: 1;
     transform: none;
   }
 
@@ -4976,8 +5620,7 @@ main.container {
      flexible column instead. */
   .analytics-two-col,
   .insights-two-col,
-  .kpi-grid,
-  .important-comments-grid {
+  .kpi-grid {
     grid-template-columns: 1fr;
   }
 
