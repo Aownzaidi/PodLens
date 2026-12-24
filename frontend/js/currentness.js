@@ -219,6 +219,41 @@ const PodLensCurrentness = (() => {
     ["Newly computed", "newly_processed_comment_count", "decisions computed in this run"],
   ];
 
+  /**
+   * Where every comment in the run ended up, as one bar and one legend.
+   *
+   * The four parts are the run's own counts and they partition the total, so
+   * the bar is the whole set of comments and nothing is counted twice. A part
+   * with no comments is left out of both the bar and the legend.
+   */
+  const SPLIT_PARTS = [
+    ["matched_comments", "a", "matched to a moment"],
+    ["unmatched_comments", "b", "not about one moment"],
+    ["excluded_comments", "c", "spam, off-topic or no usable text"],
+    ["failed_comments", "d", "could not be processed"],
+  ];
+
+  function splitBar(overview) {
+    const wrap = node("div", "accounting-split-wrap");
+    const bar = node("div", "accounting-split");
+    bar.setAttribute("aria-hidden", "true");
+    const legend = node("div", "accounting-split-key");
+    SPLIT_PARTS.forEach(([field, cls, label]) => {
+      const count = Number(overview[field] || 0);
+      if (count <= 0) return;
+      const slice = node("i", `accounting-slice accounting-slice-${cls}`);
+      slice.style.flex = String(count);
+      bar.appendChild(slice);
+      const item = node("span", "accounting-key-item");
+      item.appendChild(node("i", `accounting-slice accounting-slice-${cls}`));
+      item.appendChild(node("span", null, `${count} ${label}`));
+      legend.appendChild(item);
+    });
+    wrap.appendChild(bar);
+    wrap.appendChild(legend);
+    return wrap;
+  }
+
   function countGrid(overview, rows) {
     const grid = node("div", "accounting-grid");
     rows.forEach(([label, field, hint]) => {
@@ -245,11 +280,18 @@ const PodLensCurrentness = (() => {
     const panel = node("div", "accounting-panel");
 
     const head = node("div", "accounting-head");
-    head.appendChild(node("span", "accounting-title", "Comment accounting"));
-    head.appendChild(
-      node("code", "accounting-run", `run ${overview.run_id} · ${overview.result_status || "—"}`)
-    );
+    head.appendChild(node("h2", "accounting-title", "Where the other comments went"));
     panel.appendChild(head);
+
+    const total = Number(overview.total_comments || 0);
+    panel.appendChild(
+      node(
+        "p",
+        "accounting-sub",
+        `Every one of the ${total} comment${total === 1 ? "" : "s"} is counted once.`
+      )
+    );
+    panel.appendChild(splitBar(overview));
 
     const mismatch = accountingMismatch(overview);
     if (mismatch) {
@@ -264,9 +306,22 @@ const PodLensCurrentness = (() => {
       );
     }
 
-    panel.appendChild(countGrid(overview, COUNT_ROWS));
-    panel.appendChild(node("div", "accounting-subhead", "How the matches were made"));
-    panel.appendChild(countGrid(overview, MATCH_ROWS));
+    // Every count the run reports, and the run's own id and status: true, but
+    // machinery. One place for it, at the foot of the page.
+    const technical = document.getElementById("acc-technical");
+    if (technical) {
+      clear(technical);
+      technical.appendChild(
+        node(
+          "p",
+          "technical-line",
+          `Run ${overview.run_id} · ${overview.result_status || "—"}`
+        )
+      );
+      technical.appendChild(countGrid(overview, COUNT_ROWS));
+      technical.appendChild(node("div", "accounting-subhead", "How the matches were made"));
+      technical.appendChild(countGrid(overview, MATCH_ROWS));
+    }
 
     const flags = node("div", "accounting-flags");
     if (overview.is_degraded) {
@@ -275,13 +330,15 @@ const PodLensCurrentness = (() => {
     if (overview.retry_recommended) {
       flags.appendChild(node("span", "terminal-badge badge-negative", "RETRY RECOMMENDED"));
     }
-    if (overview.cache_eligible) {
-      flags.appendChild(node("span", "terminal-badge badge-ok", "CACHEABLE"));
-    }
-    if (overview.semantic_status) {
-      flags.appendChild(
-        node("span", "terminal-badge badge-neutral", `semantic: ${overview.semantic_status}`)
-      );
+    if (technical) {
+      if (overview.cache_eligible) {
+        technical.appendChild(node("p", "technical-line", "Cacheable: yes"));
+      }
+      if (overview.semantic_status) {
+        technical.appendChild(
+          node("p", "technical-line", `Semantic status: ${overview.semantic_status}`)
+        );
+      }
     }
     if (flags.childNodes.length) panel.appendChild(flags);
 

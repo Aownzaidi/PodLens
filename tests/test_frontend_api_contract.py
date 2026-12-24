@@ -889,20 +889,22 @@ def test_low_sample_buckets_are_marked_not_just_faded(timeline_js_source):
     assert ".tl-low-outline" in css
 
 
-def test_net_sentiment_is_shown_above_unmasked_bars_only(timeline_js_source):
-    """The net-sentiment label is the `else` of the low-sample branch.
+def test_net_sentiment_is_reported_for_unmasked_buckets_only(timeline_js_source):
+    """A masked bucket says so; it never shows a score the server withheld.
 
-    A masked bucket has net_sentiment null, so printing it regardless would show
-    an empty label where a number belongs; worse, a future change could print a
-    number the server deliberately withheld.
+    Nothing is drawn above a bar any more -- the chart is a shape, not a field
+    of little numbers -- so the score lives in the blue label that hover, tap
+    and keyboard focus all write. The low-sample branch of that sentence must
+    say "hidden" rather than print a null.
     """
-    start = timeline_js_source.index("if (lowSample && bucket.n_comments > 0) {")
-    window = timeline_js_source[start : start + 1100]
-    assert "tl-low-marker" in window, "low-sample branch lost its marker"
-    branch = window.index("} else if")
-    else_branch = window[branch:]
-    assert "net_sentiment !== null" in else_branch
-    assert "tl-net-label" in else_branch
+    start = timeline_js_source.index("function describeForLabel(")
+    window = timeline_js_source[start : start + 1200]
+    assert "m.low_sample" in window
+    assert "sentiment hidden, fewer than" in window
+    low, scored = window.index("sentiment hidden"), window.index("formatNetSentiment(m.net_sentiment)")
+    assert low < scored, "the masked case must be the one that wins"
+    # And nothing is painted above the bars.
+    assert "tl-net-label" not in timeline_js_source
 
 
 def test_unavailable_timeline_renders_no_chart(timeline_js_source):
@@ -1283,12 +1285,20 @@ def test_estimated_mode_segments_never_show_seconds(matches_js_source):
     assert "by segment order" in tail
 
 
-def test_segments_without_matches_stay_visible(matches_js_source):
+def test_segments_without_matches_stay_reachable(matches_js_source):
+    """A stretch nobody replied to is still there, one click away.
+
+    "With comments" is the default view, so those rows start hidden; they are
+    built into the document all the same, and "Full transcript" shows them
+    without another request. The marker class is never display:none, so the
+    toggle is the only thing that decides.
+    """
     assert "mx-segment-empty" in matches_js_source
     assert '"no comments"' in matches_js_source
+    assert '"Full transcript"' in matches_js_source
+    assert "const quiet = !showAll && !(bySegment.get(segment.id) || []).length;" in matches_js_source
     css = (FRONTEND / "css" / "styles.css").read_text(encoding="utf-8")
     assert ".mx-segment-empty" in css
-    # Compact, not removed: no display:none on the empty variant.
     block = css[css.index(".mx-segment-empty") : css.index(".mx-segment-empty") + 160]
     assert "display: none" not in block
 
@@ -1297,7 +1307,12 @@ def test_comment_chip_shows_the_required_facts(matches_js_source):
     assert "sentimentBadgeClass" in matches_js_source
     assert 'decision.primary_alignment_source === "explicit_timestamp"' in matches_js_source
     assert "mx-timestamp-marker" in matches_js_source
-    assert "similarity ${formatScore(decision.top_similarity_score)}" in matches_js_source
+    # How strongly the comment matched: a meter plus the run's own score, which
+    # formatScore renders. A comment the commenter timestamped has no
+    # similarity to show, so it says so in words instead of drawing a bar.
+    assert "matchMeter(decision.top_similarity_score)" in matches_js_source
+    assert 'node("span", "mx-score", formatScore(score))' in matches_js_source
+    assert '"Mentioned this time"' in matches_js_source
     # A long comment is still openable in place, but the affordance is now the
     # Overview's own "See more": the chip is built by the shared card builder
     # rather than by a second, slightly different truncation of its own.
@@ -1323,12 +1338,26 @@ def test_bucket_filter_is_wired_both_ways(matches_js_source, timeline_js_source)
     assert "PodLensTimeline.clearSelection()" in matches_js_source
 
 
-def test_filtering_toggles_hidden_instead_of_rebuilding(matches_js_source):
-    """A 206-segment spine must not be rebuilt on every filter change."""
+def test_filtering_redraws_from_loaded_data_only(matches_js_source):
+    """A filter change re-pages the spine; it never asks the server again.
+
+    The spine is built six moments at a time now, so changing the view starts
+    again from the first page rather than toggling `hidden` on 206 rows that
+    were all built up front. Everything it needs is already in memory.
+    """
     start = matches_js_source.index("function applyFilter()")
     window = matches_js_source[start : start + 700]
-    assert "row.hidden =" in window
-    assert "buildSpine" not in window
+    assert "renderMoments()" in window
+    for sink in ("fetch(", "PodLensApi."):
+        assert sink not in matches_js_source[start : matches_js_source.index("function onTimelineSelectionChanged")]
+    # The page itself is cut from data already loaded, not re-requested.
+    build = matches_js_source[
+        matches_js_source.index("function showNextMoments(") : matches_js_source.index(
+            "function updateMomentsFooter("
+        )
+    ]
+    assert "queue.slice(built, built + MOMENTS_PAGE)" in build
+    assert "PodLensApi." not in build
 
 
 def test_nothing_is_refetched_on_every_poll(matches_js_source):

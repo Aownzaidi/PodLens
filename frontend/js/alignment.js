@@ -127,10 +127,41 @@ const PodLensAlignment = (() => {
     if (node) node.hidden = !visible;
   }
 
-  function setMessage(text) {
-    setText("alignment-message", text || "");
-    show("alignment-message", !!text);
+  /**
+   * Say what the run is doing -- but only where it is worth a reader's time.
+   *
+   * A run that simply finished tells the reader nothing the chart below does
+   * not already show, and a standing "Alignment completed" banner pushes the
+   * findings down the page. Those lines go into Technical details instead, and
+   * the box at the top is left empty (and hidden, so there is no blank card).
+   * Everything the reader does need -- a run in progress, cancelled, failed,
+   * partial, or one that could not run at all -- still appears at the top.
+   */
+  function setMessage(text, quiet) {
+    const slot = el("al-technical");
+    if (slot) {
+      while (slot.firstChild) slot.removeChild(slot.firstChild);
+      if (quiet && text) {
+        const line = document.createElement("p");
+        line.className = "technical-line";
+        line.textContent = String(text);
+        slot.appendChild(line);
+      }
+    }
+    const visible = quiet ? "" : text || "";
+    setText("alignment-message", visible);
+    show("alignment-message", !!visible);
   }
+
+  // Statuses that mean "it worked, there is nothing to do": their sentence is
+  // filed under Technical details rather than shown above the findings.
+  const QUIET_STATUSES = new Set([
+    "completed",
+    "cached_reused",
+    "semantic_only_completed",
+    "timestamp_only_completed",
+    "no_eligible_comments",
+  ]);
 
   function setError(text) {
     setText("alignment-error", text ? `⚠ ${text}` : "");
@@ -253,7 +284,8 @@ const PodLensAlignment = (() => {
       setProgress(false);
       setMessage(
         (LIFECYCLE_MESSAGES[lifecycle] || `Alignment status: ${lifecycle}`) +
-          reuseSuffix(status)
+          reuseSuffix(status),
+        QUIET_STATUSES.has(lifecycle)
       );
       setError(status.error_message || "");
       setButtons({ canRun: true, canCancel: false });

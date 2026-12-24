@@ -440,10 +440,13 @@ body.discovery-body .site-header {
   cursor: pointer;
 }
 
+/* YouTube serves these thumbnails as 4:3 with black bars baked into the top
+   and bottom. In a true 16:9 box, `cover` crops away exactly those bars, so
+   nothing of the picture itself is lost and no grey gap appears beside it. */
 .disc-pic-img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   display: block;
   transition: transform 0.4s;
 }
@@ -513,10 +516,20 @@ body.discovery-body .site-header {
   padding: 16px 18px 18px;
 }
 
+/* One line, always: two badges and, when there are more facts, a "+N" whose
+   title lists them. A second row of badges pushed the titles out of line. */
 .discovery-card-badges {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
+  min-width: 0;
+}
+
+.discovery-card-badges .discovery-badge {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .discovery-badge {
@@ -568,11 +581,28 @@ body.discovery-body .site-header {
   text-underline-offset: 3px;
 }
 
+/* Channel on its own line, then views and the date on the next. The date is
+   one unbreakable word, so "Nov 28, 2026" never splits across two lines. */
 .disc-ep-meta {
   margin-bottom: 6px;
   font-size: 14px;
   color: var(--muted);
   overflow-wrap: anywhere;
+}
+
+.disc-ep-channel {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.disc-ep-stats {
+  display: block;
+}
+
+.disc-ep-date {
+  white-space: nowrap;
 }
 
 .disc-go {
@@ -586,7 +616,7 @@ body.discovery-body .site-header {
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.2s, color 0.2s;
+  /* No transition: pale blue fading into yellow passes through a dead grey. */
 }
 
 @media (hover: hover) and (pointer: fine) {

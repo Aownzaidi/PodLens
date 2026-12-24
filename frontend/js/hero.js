@@ -59,5 +59,33 @@ const PodLensHero = (() => {
     ).observe(hero);
   }
 
-  return { buildWave, watch };
+  /**
+   * Keep the focus ring off a tab that was clicked with a mouse.
+   *
+   * :focus-visible already does this for most controls, but a tab that swaps
+   * the panel under it keeps focus, and browsers disagree about whether that
+   * counts as keyboard focus -- Edge rings it, on top of the tab's own selected
+   * fill. The mark lasts exactly as long as the pointer-initiated focus, so
+   * reaching the same tab with Tab still draws the ring.
+   */
+  function noRingOnClick(selector) {
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        const target = event.target && event.target.closest ? event.target.closest(selector) : null;
+        if (target) target.dataset.pointerFocus = "true";
+      },
+      true
+    );
+    document.addEventListener(
+      "blur",
+      (event) => {
+        const el = event.target;
+        if (el && el.dataset && el.dataset.pointerFocus) delete el.dataset.pointerFocus;
+      },
+      true
+    );
+  }
+
+  return { buildWave, watch, noRingOnClick };
 })();

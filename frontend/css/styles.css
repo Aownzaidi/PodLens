@@ -539,10 +539,8 @@ a {
 .report-kpi-val,
 .report-bar-stat,
 .mx-score,
-.mx-segment-count,
 .mx-tally,
 .tl-axis-label,
-.tl-net-label,
 .tl-table td,
 .accounting-value,
 .terminal-table td,
@@ -1305,7 +1303,9 @@ main.container {
 .view,
 .view h1,
 .view h2,
-.section-head {
+.section-head,
+.accounting-panel,
+.mx-moment {
   scroll-margin-top: calc(var(--chrome-height) + var(--space-4));
 }
 
@@ -1464,8 +1464,7 @@ main.container {
 .cyber-btn-secondary,
 .history-toggle-trigger,
 .tl-table-toggle,
-.currentness-action,
-.mx-link {
+.currentness-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1485,8 +1484,7 @@ main.container {
 .cyber-btn-secondary:hover:not(:disabled),
 .history-toggle-trigger:hover,
 .tl-table-toggle:hover,
-.currentness-action:hover,
-.mx-link:hover {
+.currentness-action:hover {
   border-color: var(--border-strong);
   background: var(--surface-2);
 }
@@ -1678,8 +1676,7 @@ main.container {
 .report-comment-footer,
 .report-comment-meta,
 .important-head,
-.mx-segment-text,
-.mx-segment-text-compact,
+.mx-said,
 .mx-detail-value,
 .topic-title,
 .report-topic-text,
@@ -1705,7 +1702,7 @@ main.container {
 .topic-item,
 .report-topic-row,
 .mx-comment,
-.mx-segment {
+.mx-moment {
   min-width: 0;
 }
 
@@ -2361,6 +2358,8 @@ body.is-home .target-hub {
   margin: 20px auto 28px;
   font-size: 19px;
   line-height: 1.55;
+  /* Even lines, so the sentence never ends with one word on its own. */
+  text-wrap: balance;
 }
 
 /* Everything the form can show sits in this column, centred under the pill and
@@ -2638,6 +2637,19 @@ body.is-home .videos-block {
 
 @keyframes home-rise {
   from { opacity: 0; transform: translateY(22px); }
+}
+
+/* Laptop widths: the hero column is nearly as wide as the window, so the two
+   middle cards would sit on the headline and the field. They go, and the four
+   that stay are pulled into the margins the text does not use. */
+@media (min-width: 1241px) and (max-width: 1480px) {
+  .l2,
+  .r2 { display: none; }
+
+  .l1 { left: 22px; top: 190px; width: 160px; }
+  .l3 { left: 20px; width: 150px; }
+  .r1 { right: 26px; width: 130px; height: 130px; }
+  .r3 { right: 22px; top: 380px; width: 140px; }
 }
 
 @media (max-width: 1240px) {
@@ -5178,9 +5190,60 @@ body.is-home .videos-block {
 }
 
 .accounting-title {
-  font-size: 0.9rem;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 25px;
   font-weight: 700;
-  margin-bottom: 4px;
+  letter-spacing: -0.02em;
+}
+
+.accounting-sub {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+/* Where every comment in the run ended up: one bar, in the run's own counts,
+   and a legend that names and counts each part. The bar is decoration for the
+   legend beside it, which is why it is aria-hidden. */
+.accounting-split {
+  display: flex;
+  gap: 4px;
+  height: 26px;
+  margin: 18px 0 16px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.accounting-slice {
+  display: block;
+  min-width: 5px;
+  border-radius: 2px;
+}
+
+.accounting-slice-a { background: var(--accent); }
+.accounting-slice-b { background: var(--idea-4); }
+.accounting-slice-c { background: var(--chart-neg); }
+.accounting-slice-d { background: var(--chart-neu); }
+
+.accounting-split-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 0.93rem;
+  color: var(--muted);
+}
+
+.accounting-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.accounting-key-item .accounting-slice {
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
 }
 
 .accounting-subhead,
@@ -5251,53 +5314,150 @@ body.is-home .videos-block {
   font-size: 0.79rem;
 }
 
-/* --- Sentiment timeline chart (F4) --- */
+/* --- Sentiment timeline chart (F4) ---
 
-.tl-panel {
-  margin-bottom: 14px;
+   The page opens the way the Overview does: one headline, then the three facts
+   a reader wants before any chart, then the chart itself on a white card. */
+
+.tl-top {
+  margin-bottom: var(--space-6);
+}
+
+.tl-headline {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 3.9vw, 46px);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.tl-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 22px;
+}
+
+.tl-facts:empty {
+  display: none;
+}
+
+/* Three different surfaces, so three facts read as three things rather than as
+   one striped row. Ink on each measures at least 11:1. */
+.tl-fact {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 22px;
+  border: 0;
+  border-radius: 24px;
+  text-align: left;
+  color: var(--idea-ink);
+  font: inherit;
+  transition: transform var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
+}
+
+.tl-fact:nth-child(1) { background: var(--idea-4); }
+.tl-fact:nth-child(2) { background: var(--idea-1); }
+.tl-fact:nth-child(3) { background: var(--idea-2); }
+
+button.tl-fact {
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.tl-fact:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 14px 28px rgba(18, 40, 90, 0.2);
+  }
+}
+
+button.tl-fact:focus-visible {
+  transform: translateY(-5px);
+  box-shadow: 0 14px 28px rgba(18, 40, 90, 0.2);
+}
+
+.tl-fact-n {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.tl-fact-label {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+/* The three sections of the page are the cards; the wrapper around them is
+   just the column they sit in, so the page shows between them. */
+.alignment-panel {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.tl-panel,
+.mx-panel,
+.accounting-panel {
+  margin: 0 0 28px;
+  border: 0;
+  border-radius: 32px;
+  padding: 28px 32px;
 }
 
 .tl-head {
   display: flex;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: 18px;
 }
 
-.tl-title {
-  font-size: 0.95rem;
+.tl-title,
+.mx-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 25px;
   font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
+.tl-sub,
+.mx-sub {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
 
 .tl-controls {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   flex-wrap: wrap;
+  margin-bottom: 4px;
 }
 
 .tl-control {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-}
-
-.tl-control-label {
-  font-size: 0.78rem;
-  color: var(--muted);
 }
 
 .tl-select {
-  padding: 6px 9px;
+  height: 44px;
+  padding: 0 14px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
   color: var(--text);
   font: inherit;
-  font-size: 0.79rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .tl-chips {
@@ -5310,15 +5470,19 @@ body.is-home .videos-block {
 /* The chart's own panel. Taller and wider than the rest of the page's cards
    because it is the thing the page is for: the bars have to be comparable by
    eye, which a 240px-high strip does not allow. */
+/* The chart and its one blue label. The label's row is reserved at the top of
+   this box, so the label can never cover the controls above it, and it is
+   clamped to the box's width, so it can never hang off the chart either. */
+.tl-chart-wrap {
+  position: relative;
+  padding-top: 46px;
+  margin-top: 14px;
+}
+
 .tl-svg {
   display: block;
   width: 100%;
   height: auto;
-  margin-top: 10px;
-  padding: 12px 14px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
   overflow: visible;
 }
 
@@ -5392,28 +5556,11 @@ body.is-home .videos-block {
   stroke-width: 1;
 }
 
+/* The low-sample marker is the dashed outline on the bar itself. Nothing is
+   drawn above a bar: the blue label and the legend say it in words, and the
+   bar's own aria-label says it to a screen reader. */
 .tl-low-marker {
-  fill: var(--muted);
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.tl-net-label {
-  fill: var(--muted);
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.tl-net-pos {
-  fill: var(--pos);
-}
-
-.tl-net-neg {
-  fill: var(--neg);
-}
-
-.tl-net-neu {
-  fill: var(--muted);
+  fill: none;
 }
 
 .tl-bucket {
@@ -5506,16 +5653,22 @@ body.is-home .videos-block {
    placeholder below keeps the height -- so pointing at a bar never shifts the
    chart or the list underneath it. */
 .tl-readout {
-  margin: 10px 0 0;
-  min-height: 1.4em;
-  font-size: 0.82rem;
-  color: var(--text);
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 2;
+  margin: 0;
+  max-width: 100%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: var(--hero);
+  color: var(--hero-ink);
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.3;
+  pointer-events: none;
   font-variant-numeric: tabular-nums;
-}
-
-.tl-readout:empty::before {
-  content: attr(data-placeholder);
-  color: var(--muted);
 }
 
 /* --- Technical details, collapsed at the foot of the Timeline ---
@@ -5628,21 +5781,37 @@ body.is-home .videos-block {
 
 .mx-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
   margin-bottom: 14px;
 }
 
-.mx-title {
-  font-size: 0.95rem;
-  font-weight: 700;
+/* "With comments" / "Full transcript": two views of data already loaded. */
+.mx-seg {
+  display: flex;
+  flex: 0 0 auto;
+  padding: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
 }
 
-.mx-tally {
-  font-size: 0.77rem;
-  color: var(--muted);
+.mx-seg button {
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 10px 18px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mx-seg [aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .mx-version-warning {
@@ -5672,78 +5841,228 @@ body.is-home .videos-block {
   color: var(--accent);
 }
 
+/* The way back to the evidence, at the end of the comment's own meta row.
+   `font: inherit` first: a <button> otherwise draws itself in the browser's
+   own UI font instead of the page's. */
 .mx-link {
+  font: inherit;
+  margin-left: auto;
   min-height: 30px;
-  padding: 4px 10px;
-  font-size: 0.77rem;
-  font-weight: 500;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.mx-comment .important-footer:empty {
+  display: none;
 }
 
 .mx-spine {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 4px;
 }
 
-.mx-segment {
-  padding: 13px 15px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
+/* One moment: the rail down the left, the time, what the podcast said, and the
+   replies to it. The rail is drawn with pseudo-elements, so a moment is one
+   element in the document and nothing decorative can take a click. */
+.mx-moment {
+  position: relative;
+  margin-top: 26px;
+  padding-left: 34px;
+  border-radius: var(--radius-lg);
+  transition: background-color var(--motion-base) var(--ease-out);
 }
 
-/* Compact, never hidden: a segment nobody commented on is information. */
-.mx-segment-empty {
-  border-left-color: var(--border-strong);
-  padding: 8px 15px;
-  opacity: 0.75;
+.mx-moment::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 14px;
+  bottom: -30px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--border);
 }
 
-.mx-segment-head {
+.mx-moment:last-of-type::before {
+  bottom: 0;
+}
+
+.mx-moment::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 4px solid var(--surface);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* A section or a moment something was clicked to reach, for as long as it
+   takes to find it. */
+.tl-section-flash,
+.mx-moment-flash {
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 10px var(--accent-soft);
+}
+
+.mx-segment-empty::after {
+  background: var(--border-strong);
+  box-shadow: 0 0 0 2px var(--border-strong);
+}
+
+.mx-when {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
   flex-wrap: wrap;
-  margin-bottom: 7px;
+  gap: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 
-.mx-segment-time {
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--accent);
+.mx-time {
+  padding: 5px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--yellow);
+  color: var(--yellow-ink);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
-.mx-segment-count {
-  font-size: 0.75rem;
-  color: var(--muted);
+/* What the podcast said, in the podcast's colour. */
+.mx-said {
+  width: fit-content;
+  max-width: 78%;
+  margin: 12px 0 14px;
+  padding: 16px 20px;
+  border-radius: 22px 22px 22px 6px;
+  background: var(--hero);
+  color: var(--hero-ink);
+  font-size: 1.02rem;
+  line-height: 1.55;
 }
 
-.mx-segment-count-zero {
-  color: var(--muted);
-  opacity: 0.8;
-}
-
-.mx-segment-text {
+.mx-said small {
+  display: block;
+  margin-bottom: 3px;
   font-size: 0.84rem;
-  line-height: 1.6;
-  margin-bottom: 10px;
+  font-weight: 600;
+  color: var(--hero-muted);
 }
 
-.mx-segment-text-compact {
-  font-size: 0.8rem;
+.mx-segment-empty .mx-said {
+  background: var(--surface-2);
   color: var(--muted);
-  margin-bottom: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 0.92rem;
 }
 
+.mx-segment-empty .mx-said small {
+  color: var(--muted);
+}
+
+/* The replies sit in from the podcast's own words, so the conversation reads
+   as two voices rather than as one column. */
 .mx-comment-list {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  margin-left: 12%;
+}
+
+/* The rest of a busy moment's comments, one button away. */
+.mx-more {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--yellow);
+  color: var(--yellow-ink);
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mx-more:hover {
+  background: var(--yellow-strong);
+}
+
+/* The rest of the moments, a page at a time: one pill under the spine and the
+   count beneath it. Both go as soon as every moment is on the page. */
+.mx-more-moments {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 8px;
+  margin-top: 28px;
+}
+
+.mx-more-moments-btn {
+  align-self: center;
+}
+
+.mx-more-count {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+/* A page the reader asked for arrives rather than appearing. The global
+   reduced-motion rule at the foot of this file shortens it to nothing. */
+.mx-moment-new {
+  animation: mx-moment-in 0.32s var(--ease-out) both;
+}
+
+@keyframes mx-moment-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.mx-moment:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 6px;
+}
+
+/* How strongly the comment matched this moment: the bar and the number say the
+   same thing, so neither has to be read alone. */
+.mx-match {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+}
+
+.mx-meter {
+  display: inline-block;
+  width: 64px;
+  height: 7px;
+  border-radius: 7px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.mx-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 7px;
+  background: var(--accent);
 }
 
 /* The Overview's comment card, tightened for the spine: the same card, the same
@@ -5857,6 +6176,64 @@ body.is-home .videos-block {
   flex-wrap: wrap;
   gap: 5px;
   margin-top: 6px;
+}
+
+/* Narrow: the three facts stack and read as rows, the chart keeps its label
+   on as many lines as it needs, and the conversation loses its indent so the
+   comments keep their width. */
+@media (max-width: 760px) {
+  .tl-panel,
+  .mx-panel,
+  .accounting-panel {
+    padding: 22px 18px;
+    border-radius: 26px;
+  }
+
+  .tl-facts {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .tl-fact {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 12px;
+    padding: 14px 18px;
+  }
+
+  .tl-fact-n {
+    font-size: 24px;
+    white-space: nowrap;
+  }
+
+  /* Fifty bars squeezed into 350px is a smear with unreadable ticks. The chart
+     keeps a readable width and scrolls inside its own box, so the page itself
+     still never scrolls sideways. */
+  .tl-chart-wrap {
+    padding-top: 62px;
+    overflow-x: auto;
+  }
+
+  .tl-svg {
+    min-width: 560px;
+  }
+
+  .tl-readout {
+    width: max-content;
+    max-width: 100%;
+  }
+
+  .mx-moment {
+    padding-left: 26px;
+  }
+
+  .mx-said {
+    max-width: 100%;
+  }
+
+  .mx-comment-list {
+    margin-left: 0;
+  }
 }
 
 /* ==========================================================================

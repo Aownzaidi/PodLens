@@ -183,10 +183,44 @@ const PodLensTimeline = (() => {
     return defs;
   }
 
-  /** The one line under the chart that every bucket writes into. */
-  function setChartReadout(text) {
+  /** The one blue label above the chart that every bucket writes into.
+   *
+   *  `anchor` is the bucket group it belongs to; the label is centred on it and
+   *  then clamped inside the chart, so it never hangs off the edge and never
+   *  rides up over the controls (the wrapper reserves its row).
+   */
+  function setChartReadout(text, anchor) {
     const el = document.getElementById("tl-readout");
-    if (el) el.textContent = text || "";
+    if (!el) return;
+    el.textContent = text || "";
+    el.hidden = !text;
+    const wrap = el.parentElement;
+    if (!text || !anchor || !wrap || !anchor.getBoundingClientRect) return;
+    const wrapBox = wrap.getBoundingClientRect();
+    const barBox = anchor.getBoundingClientRect();
+    if (!wrapBox.width) return;
+    const half = el.offsetWidth / 2;
+    const centre = barBox.left + barBox.width / 2 - wrapBox.left;
+    el.style.left = `${Math.min(wrapBox.width - half, Math.max(half, centre))}px`;
+  }
+
+  /** Human sentence for the blue label: time, counts and the sentiment score. */
+  function describeForLabel(bucket, mode, minSample) {
+    const c = bucket.counts || {};
+    const m = bucket.metrics || {};
+    const head = `${formatBucketStart(bucket, mode)}, ${bucket.n_comments} comment${
+      bucket.n_comments === 1 ? "" : "s"
+    }`;
+    const counts = [
+      `${c.positive || 0} positive`,
+      `${c.neutral || 0} neutral`,
+      `${c.negative || 0} negative`,
+    ];
+    if (c.unlabeled) counts.push(`${c.unlabeled} with no label`);
+    const score = m.low_sample
+      ? `sentiment hidden, fewer than ${minSample} comments`
+      : `sentiment ${formatNetSentiment(m.net_sentiment)}`;
+    return `${head}: ${counts.join(", ")} · ${score}`;
   }
 
   function buildChart(data) {
@@ -196,7 +230,9 @@ const PodLensTimeline = (() => {
     const plotWidth = PLOT.width - PLOT.left - PLOT.right;
     const plotHeight = PLOT.height - PLOT.top - PLOT.bottom;
     const slot = plotWidth / buckets.length;
-    const barWidth = Math.max(2, slot * 0.72);
+    // Wide bars: the shape of the episode is the point, and a 72%-of-slot bar
+    // on a 55-bucket chart was a hairline.
+    const barWidth = Math.max(3, Math.min(30, slot * 0.86));
 
     const svg = svgNode("svg", {
       class: "tl-svg",
@@ -230,7 +266,9 @@ const PodLensTimeline = (() => {
       );
     });
 
-    // Bars.
+    // Bars. The busiest one is remembered so the label has something to say
+    // before the reader has pointed at anything.
+    let busiest = null;
     buckets.forEach((bucket, index) => {
       const x = PLOT.left + index * slot + (slot - barWidth) / 2;
       const lowSample = !!(bucket.metrics && bucket.metrics.low_sample);
@@ -247,13 +285,14 @@ const PodLensTimeline = (() => {
       // Hover, tap and keyboard focus all write the same sentence into the one
       // readout under the chart, so the bucket's time and counts are reachable
       // without a tooltip a touch device or a screen reader cannot open.
-      const summary = describeBucket(bucket, mode, data.min_sample).replace(/\n/g, " · ");
-      const showThis = () => setChartReadout(summary);
+      const summary = describeForLabel(bucket, mode, data.min_sample);
+      const showThis = () => setChartReadout(summary, group);
       group.addEventListener("mouseenter", showThis);
       group.addEventListener("focus", showThis);
-      group.addEventListener("mouseleave", () => setChartReadout(""));
-      group.addEventListener("blur", () => setChartReadout(""));
       group.addEventListener("pointerdown", showThis);
+      if (bucket.n_comments > 0 && (busiest === null || bucket.n_comments > busiest.count)) {
+        busiest = { count: bucket.n_comments, show: showThis };
+      }
 
       // A full-slot transparent hit area, so narrow/empty bars stay clickable.
       group.appendChild(
@@ -316,8 +355,11 @@ const PodLensTimeline = (() => {
       }
       group.appendChild(barGroup);
 
-      // Low-sample marker: an outline plus a dot above the bar, so the state is
-      // not conveyed by opacity alone.
+      // Low-sample marker: a dashed outline ON the bar, never a glyph above it
+      // -- nothing is drawn above a bar any more, so the chart reads as a shape
+      // rather than as a field of little numbers. The state still reaches a
+      // screen reader through the group's aria-label, and the blue label and
+      // the legend both say it in words.
       if (lowSample && bucket.n_comments > 0) {
         group.appendChild(
           svgNode("rect", {
@@ -326,26 +368,8 @@ const PodLensTimeline = (() => {
             width: barWidth,
             height: PLOT.top + plotHeight - cursor,
             rx: 4,
-            class: "tl-low-outline",
+            class: "tl-low-outline tl-low-marker",
           })
-        );
-        group.appendChild(
-          svgText(x + barWidth / 2, cursor - 5, "tl-low-marker", "·", {
-            "text-anchor": "middle",
-          })
-        );
-      } else if (bucket.metrics && bucket.metrics.net_sentiment !== null && bucket.n_comments > 0) {
-        // Net sentiment above unmasked bars only.
-        const netVal = Number(bucket.metrics.net_sentiment);
-        const netTone = netVal > 0.05 ? " tl-net-pos" : netVal < -0.05 ? " tl-net-neg" : " tl-net-neu";
-        group.appendChild(
-          svgText(
-            x + barWidth / 2,
-            cursor - 7,
-            "tl-net-label" + netTone,
-            formatNetSentiment(bucket.metrics.net_sentiment),
-            { "text-anchor": "middle" }
-          )
         );
       }
 
@@ -354,7 +378,11 @@ const PodLensTimeline = (() => {
       title.textContent = describeBucket(bucket, mode, data.min_sample);
       group.appendChild(title);
 
-      const select = () => selectBucket(bucket);
+      const select = () => {
+        showThis();
+        selectBucket(bucket);
+        jumpToMoment(bucket, mode);
+      };
       group.addEventListener("click", select);
       group.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -401,7 +429,63 @@ const PodLensTimeline = (() => {
     svg.appendChild(
       svgText(12, PLOT.top - 10, "tl-axis-title", "Comments", { "text-anchor": "start" })
     );
-    return svg;
+    return { svg: svg, showBusiest: busiest ? busiest.show : null };
+  }
+
+  /**
+   * Scroll to the first moment this bucket covers and flash it.
+   *
+   * The moments carry their own position (seconds when the transcript is
+   * timestamped, otherwise a 0-1 fraction of the transcript), written by
+   * js/matches.js, so the two views agree without either one importing the
+   * other's data.
+   */
+  function jumpToMoment(bucket, mode) {
+    const attribute = mode === MODE_TIMESTAMP ? "data-start-seconds" : "data-position";
+    const start = Number(bucket.bucket_start);
+    const end = Number(bucket.bucket_end);
+    // The moments below are built a page at a time. Ask for this bar's moment
+    // to be on the page before looking for it, or the jump finds nothing.
+    if (typeof PodLensMatches !== "undefined" && PodLensMatches.revealMomentInRange) {
+      PodLensMatches.revealMomentInRange(start, end);
+    }
+    const moments = document.querySelectorAll(`.mx-moment[${attribute}]`);
+    let target = null;
+    moments.forEach((moment) => {
+      if (target || moment.hidden) return;
+      const value = Number(moment.getAttribute(attribute));
+      if (Number.isFinite(value) && value >= start && value < end) target = moment;
+    });
+    if (!target) return;
+    const still =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
+    target.classList.remove("mx-moment-flash");
+    // Reflow, so the class can be added again for a second click on the same bar.
+    void target.offsetWidth;
+    target.classList.add("mx-moment-flash");
+    window.setTimeout(() => target.classList.remove("mx-moment-flash"), 2200);
+  }
+
+  /**
+   * Scroll to a section of this page and flash it.
+   *
+   * The two header bars are sticky, so the section's own scroll-margin is what
+   * keeps its heading from landing underneath them; "smooth" is dropped when
+   * the reader has asked for less motion.
+   */
+  function jumpToSection(section) {
+    if (!section) return;
+    const still =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    section.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+    section.classList.remove("tl-section-flash");
+    // Reflow, so a second click on the same card flashes it again.
+    void section.offsetWidth;
+    section.classList.add("tl-section-flash");
+    window.setTimeout(() => section.classList.remove("tl-section-flash"), 2200);
   }
 
   function yTicks(maxCount) {
@@ -425,10 +509,92 @@ const PodLensTimeline = (() => {
     const low = node("span", "tl-legend-item");
     low.appendChild(node("span", "tl-swatch tl-swatch-low"));
     low.appendChild(
-      node("span", "tl-legend-label", `Fewer than ${data.min_sample} comments (percentages hidden)`)
+      node(
+        "span",
+        "tl-legend-label",
+        `Faded: fewer than ${data.min_sample} comments to judge`
+      )
     );
     legend.appendChild(low);
     return legend;
+  }
+
+  // --- The three facts above the chart ------------------------------------
+
+  /**
+   * Matched of total, the busiest moment and the hardest one.
+   *
+   * Every number comes from the run: the first from the overview's own counts,
+   * the other two from the buckets the chart is drawn from. A fact with no
+   * data is left out rather than shown as a zero, and the two time facts are
+   * buttons that jump to that moment.
+   */
+  function renderFacts(data, overview) {
+    const box = document.getElementById("tl-facts");
+    if (!box) return;
+    clear(box);
+    if (!data || !data.timeline_available) return;
+    const mode = data.timeline_mode;
+    const buckets = (data.buckets || []).filter((b) => Number(b.n_comments) > 0);
+
+    const add = (value, label, onPick) => {
+      const fact = node(onPick ? "button" : "div", "tl-fact");
+      if (onPick) {
+        fact.type = "button";
+        fact.addEventListener("click", onPick);
+      }
+      fact.appendChild(node("b", "tl-fact-n", value));
+      fact.appendChild(node("span", "tl-fact-label", label));
+      box.appendChild(fact);
+    };
+
+    const total = overview ? Number(overview.total_comments || 0) : 0;
+    const matched = overview ? Number(overview.matched_comments || 0) : 0;
+    if (total > 0) {
+      // A button only when there is a section to go to: the breakdown of where
+      // every other comment went is drawn by js/currentness.js, and a card that
+      // lifts under the mouse and then does nothing is worse than a flat one.
+      const accounting = document.querySelector("#alignment-accounting .accounting-panel");
+      add(
+        `${matched} of ${total}`,
+        "comments matched to a moment",
+        accounting ? () => jumpToSection(accounting) : null
+      );
+    }
+
+    const busiest = buckets.reduce(
+      (best, b) => (best === null || b.n_comments > best.n_comments ? b : best),
+      null
+    );
+    if (busiest) {
+      add(
+        formatBucketStart(busiest, mode),
+        `busiest moment, ${busiest.n_comments} comment${busiest.n_comments === 1 ? "" : "s"}`,
+        () => jumpToMoment(busiest, mode)
+      );
+    }
+
+    // The hardest moment: the lowest sentiment score among the bars the server
+    // considered a large enough sample to score at all.
+    const scored = buckets.filter(
+      (b) =>
+        b.metrics &&
+        !b.metrics.low_sample &&
+        b.metrics.net_sentiment !== null &&
+        b.metrics.net_sentiment !== undefined
+    );
+    const critical = scored.reduce(
+      (worst, b) =>
+        worst === null || Number(b.metrics.net_sentiment) < Number(worst.metrics.net_sentiment)
+          ? b
+          : worst,
+      null
+    );
+    if (critical && Number(critical.metrics.net_sentiment) < 0) {
+      add(formatBucketStart(critical, mode), "most critical moment", () =>
+        jumpToMoment(critical, mode)
+      );
+    }
   }
 
   // --- Table view ---------------------------------------------------------
@@ -502,26 +668,28 @@ const PodLensTimeline = (() => {
     // Only the control that applies to the current mode is offered. The server
     // would accept the other one and echo it under parameters.ignored, but
     // offering a knob that does nothing is worse than not offering it.
+    // Plain names, in the words the chart uses: how much episode one bar
+    // covers, and when a bar is too thin a sample to judge.
     if (mode === MODE_TIMESTAMP) {
       row.appendChild(
-        buildSelect("Bucket width", "tl-bucket-seconds", BUCKET_SECONDS_CHOICES, controls.bucketSeconds, (value) => {
+        buildSelect("Time per bar", "tl-bucket-seconds", BUCKET_SECONDS_CHOICES, controls.bucketSeconds, (value) => {
           controls.bucketSeconds = value;
           onChange();
-        }, (value) => `${value} s`)
+        }, (value) => (value < 60 ? `${value} sec per bar` : `${value / 60} min per bar`))
       );
     } else {
       row.appendChild(
-        buildSelect("Buckets", "tl-bucket-count", BUCKET_COUNT_CHOICES, controls.bucketCount, (value) => {
+        buildSelect("Number of bars", "tl-bucket-count", BUCKET_COUNT_CHOICES, controls.bucketCount, (value) => {
           controls.bucketCount = value;
           onChange();
-        })
+        }, (value) => `${value} bars`)
       );
     }
     row.appendChild(
-      buildSelect("Min sample", "tl-min-sample", MIN_SAMPLE_CHOICES, controls.minSample, (value) => {
+      buildSelect("Fade thin bars", "tl-min-sample", MIN_SAMPLE_CHOICES, controls.minSample, (value) => {
         controls.minSample = value;
         onChange();
-      })
+      }, (value) => `Fade below ${value} comment${value === 1 ? "" : "s"}`)
     );
 
     const toggle = node(
@@ -541,9 +709,11 @@ const PodLensTimeline = (() => {
   }
 
   function buildSelect(label, id, choices, current, onPick, formatChoice) {
-    const wrap = node("label", "tl-control");
-    wrap.appendChild(node("span", "tl-control-label", label));
+    // The option text already says what the control does ("2 min per bar"), so
+    // the label is for assistive technology rather than for the eye.
+    const wrap = node("span", "tl-control");
     const select = document.createElement("select");
+    select.setAttribute("aria-label", label);
     select.className = "tl-select";
     select.id = id;
     choices.forEach((value) => {
@@ -604,6 +774,7 @@ const PodLensTimeline = (() => {
     const container = document.getElementById("alignment-timeline");
     if (!container) return;
     clear(container);
+    renderFacts(timeline, lastOverview);
 
     if (loading) {
       container.appendChild(node("div", "tl-panel", "Loading the sentiment timeline…"));
@@ -618,7 +789,12 @@ const PodLensTimeline = (() => {
 
     const panel = node("div", "tl-panel");
     const head = node("div", "tl-head");
-    head.appendChild(node("span", "tl-title", "Audience sentiment timeline"));
+    const heading = node("div", "tl-heading");
+    heading.appendChild(node("h2", "tl-title", "Reactions through the episode"));
+    heading.appendChild(
+      node("p", "tl-sub", "Taller bar, more comments. Pick a bar to jump to that moment.")
+    );
+    head.appendChild(heading);
     panel.appendChild(head);
 
     // The raw mode name is machinery; the estimated-mode caption below says
@@ -677,16 +853,23 @@ const PodLensTimeline = (() => {
       );
     }
 
-    panel.appendChild(showTable ? buildTable(timeline) : buildChart(timeline));
-
-    if (!showTable) {
-      // Written by whichever bucket is hovered, tapped or focused. Empty at
-      // rest, so the placeholder in the stylesheet shows instead.
+    let showBusiest = null;
+    if (showTable) {
+      panel.appendChild(buildTable(timeline));
+    } else {
+      // The chart and its one blue label live in the same box: the label is
+      // placed against a bar but clamped to this box, so it can neither leave
+      // the chart nor ride up over the controls above it.
+      const wrap = node("div", "tl-chart-wrap");
       const readout = node("p", "tl-readout");
       readout.id = "tl-readout";
       readout.setAttribute("role", "status");
-      readout.dataset.placeholder = "Point at a bar to see that moment.";
-      panel.appendChild(readout);
+      readout.hidden = true;
+      wrap.appendChild(readout);
+      const built = buildChart(timeline);
+      wrap.appendChild(built.svg);
+      showBusiest = built.showBusiest;
+      panel.appendChild(wrap);
     }
 
     panel.appendChild(buildLegend(timeline));
@@ -727,6 +910,10 @@ const PodLensTimeline = (() => {
     }
 
     container.appendChild(panel);
+
+    // In the document now, so the label can be measured and placed. It opens on
+    // the busiest moment, which is the one the facts above point at.
+    if (showBusiest) showBusiest();
   }
 
   // --- Loading ------------------------------------------------------------
@@ -904,6 +1091,8 @@ const PodLensTimeline = (() => {
     };
     const container = document.getElementById("alignment-timeline");
     if (container) clear(container);
+    const facts = document.getElementById("tl-facts");
+    if (facts) clear(facts);
   }
 
   return {

@@ -442,27 +442,35 @@ const PodLensDiscovery = (() => {
     const body = document.createElement("div");
     body.className = "disc-txt";
 
-    const badges = document.createElement("div");
-    badges.className = "discovery-card-badges";
+    // Chapters first, then the first topic, and everything else folded into a
+    // "+N" whose title lists it: one row of badges, never two.
+    const facts = [];
     if (video.has_description_timestamps) {
-      const tsBadge = document.createElement("span");
-      tsBadge.className = "discovery-badge discovery-badge-accent";
-      tsBadge.textContent = `${video.timestamp_count} chapters`;
-      badges.appendChild(tsBadge);
-    }
-    if (video.has_cached_summary) {
-      const sumBadge = document.createElement("span");
-      sumBadge.className = "discovery-badge discovery-badge-success";
-      sumBadge.textContent = "AI summary ready";
-      badges.appendChild(sumBadge);
+      facts.push({ text: `${video.timestamp_count} chapters`, cls: " discovery-badge-accent" });
     }
     (video.matched_interests || []).slice(0, 2).forEach((tag) => {
       const topic = topics.find((t) => t.id === tag);
+      facts.push({ text: topic ? topic.label : tag, cls: "" });
+    });
+    if (video.has_cached_summary) {
+      facts.push({ text: "AI summary ready", cls: " discovery-badge-success" });
+    }
+    const badges = document.createElement("div");
+    badges.className = "discovery-card-badges";
+    facts.slice(0, 2).forEach((fact) => {
       const b = document.createElement("span");
-      b.className = "discovery-badge";
-      b.textContent = topic ? topic.label : tag;
+      b.className = `discovery-badge${fact.cls}`;
+      b.textContent = fact.text;
       badges.appendChild(b);
     });
+    const rest = facts.slice(2);
+    if (rest.length) {
+      const more = document.createElement("span");
+      more.className = "discovery-badge";
+      more.textContent = `+${rest.length}`;
+      more.title = rest.map((fact) => fact.text).join(", ");
+      badges.appendChild(more);
+    }
     if (badges.childNodes.length > 0) body.appendChild(badges);
 
     const titleBtn = document.createElement("button");
@@ -474,12 +482,26 @@ const PodLensDiscovery = (() => {
 
     const meta = document.createElement("div");
     meta.className = "disc-ep-meta";
-    const parts = [
-      video.channel_title,
-      formatCount(video.view_count, "views"),
-      formatDate(video.published_at),
-    ].filter(Boolean);
-    meta.textContent = parts.join(" · ");
+    if (video.channel_title) {
+      const channel = document.createElement("span");
+      channel.className = "disc-ep-channel";
+      channel.textContent = video.channel_title;
+      meta.appendChild(channel);
+    }
+    const views = formatCount(video.view_count, "views");
+    const date = formatDate(video.published_at);
+    if (views || date) {
+      const stats = document.createElement("span");
+      stats.className = "disc-ep-stats";
+      if (views) stats.appendChild(document.createTextNode(date ? `${views} · ` : views));
+      if (date) {
+        const dateEl = document.createElement("span");
+        dateEl.className = "disc-ep-date";
+        dateEl.textContent = date;
+        stats.appendChild(dateEl);
+      }
+      meta.appendChild(stats);
+    }
     body.appendChild(meta);
 
     const playBtn = document.createElement("button");
@@ -1197,6 +1219,7 @@ const PodLensDiscovery = (() => {
     if (typeof PodLensHero !== "undefined") {
       PodLensHero.buildWave(document.getElementById("discovery-wave"));
       PodLensHero.watch(document.getElementById("discovery-hero"));
+      PodLensHero.noRingOnClick(".nav-tab-btn, .disc-tabs button");
     }
 
     try {

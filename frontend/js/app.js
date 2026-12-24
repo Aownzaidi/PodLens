@@ -187,6 +187,7 @@ const PodLensApp = (() => {
   function buildHomeWave() {
     if (typeof PodLensHero === "undefined") return;
     PodLensHero.buildWave(document.getElementById("home-wave"));
+    PodLensHero.noRingOnClick(".nav-tab-btn, .tl-seg button, .mx-seg button");
   }
 
   function watchHomeHero() {

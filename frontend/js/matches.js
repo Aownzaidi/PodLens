@@ -32,6 +32,11 @@ const PodLensMatches = (() => {
   let versionWarning = null;
   let loading = false;
   let appliedFilter = null; // { bucketIndex, segmentIds, rangeLabel }
+  let showAll = false; // "Full transcript" instead of "With comments"
+  // The moments this view is about, and how many of them have been built. A
+  // moment that has not been reached yet exists only as data.
+  let queue = [];
+  let built = 0;
   const segmentNodes = new Map(); // segment_id -> row element, for cheap filtering
 
   // --- Pure helpers -------------------------------------------------------
@@ -160,7 +165,6 @@ const PodLensMatches = (() => {
    * how strong the match was, and the way back to the evidence.
    */
   function buildCommentChip(decision) {
-    const match = rank1Match(decision);
     const sentiment = sentimentByCommentId.get(decision.comment_id);
 
     const head = [
@@ -171,26 +175,27 @@ const PodLensMatches = (() => {
     ];
 
     if (decision.primary_alignment_source === "explicit_timestamp") {
-      // The commenter wrote a timestamp; this placement is their own, not ours.
-      const marker = node("span", "mx-timestamp-marker", "⏱ timestamped by the commenter");
+      // The commenter wrote a timestamp; this placement is their own, not ours,
+      // and there is no similarity to show a bar for.
+      const marker = node("span", "mx-timestamp-marker", "Mentioned this time");
       marker.title =
         "This comment contains an explicit timestamp, so it was placed by that timestamp " +
         "rather than by semantic similarity.";
       head.push(marker);
+    } else {
+      head.push(matchMeter(decision.top_similarity_score));
     }
 
-    head.push(node("span", "mx-score", `similarity ${formatScore(decision.top_similarity_score)}`));
-    if (match && match.alignment_source) {
-      head.push(node("span", "mx-source", match.alignment_source));
-    }
-
-    const detail = node("button", "mx-link", "Why this segment?");
+    // The way back to the evidence sits at the end of the same row as the
+    // sentiment and the match, where the reader is already looking.
+    const detail = node("button", "mx-link", "Why here?");
     detail.type = "button";
+    head.push(detail);
 
     const chip = PodLensDashboard.commentCard({
       text: decision.current_comment_text || "",
       head,
-      footer: [detail],
+      footer: [],
     });
     chip.classList.add("mx-comment");
 
@@ -200,6 +205,25 @@ const PodLensMatches = (() => {
     });
 
     return chip;
+  }
+
+  /**
+   * "Match ▬▬▭▭ 0.67": the bar and the number say the same thing, so neither
+   * has to be read on its own. The value is the run's own similarity score.
+   */
+  function matchMeter(score) {
+    const wrap = node("span", "mx-match");
+    wrap.appendChild(node("span", "mx-match-word", "Match"));
+    const meter = node("span", "mx-meter");
+    const fill = node("i");
+    const n = Number(score);
+    const pct = Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n * 100))) : 0;
+    fill.style.width = `${pct}%`;
+    meter.appendChild(fill);
+    meter.setAttribute("aria-hidden", "true");
+    wrap.appendChild(meter);
+    wrap.appendChild(node("span", "mx-score", formatScore(score)));
+    return wrap;
   }
 
   // --- Detail panel -------------------------------------------------------
@@ -310,67 +334,254 @@ const PodLensMatches = (() => {
     return !!(transcript && transcript.transcript && transcript.transcript.timestamp_available);
   }
 
-  function buildSpine() {
-    segmentNodes.clear();
-    const segments = (transcript && transcript.segments) || [];
-    const timestamped = isTimestamped();
-    const spine = node("div", "mx-spine");
+  // How many comments a moment shows before the rest are folded away, and how
+  // many moments a page of the spine holds.
+  const COMMENTS_SHOWN = 2;
+  const MOMENTS_PAGE = 6;
 
-    segments.forEach((segment, index) => {
+  /**
+   * One moment: when it happened, what the podcast said, and what listeners
+   * replied to it.
+   *
+   * The podcast's own words go in the blue bubble; every comment matched to
+   * that moment sits under it in the shared comment card. Two are shown and the
+   * rest wait behind one button, so a moment with thirty comments does not bury
+   * the next moment.
+   *
+   * `data-start-seconds` / `data-position` is how the chart finds the first
+   * moment of a bar it was asked to jump to.
+   */
+  function buildMoment(segment, index, count) {
+      const timestamped = isTimestamped();
       const matched = bySegment.get(segment.id) || [];
-      const row = node("div", `mx-segment${matched.length ? "" : " mx-segment-empty"}`);
+      const row = node(
+        "div",
+        `mx-moment${matched.length ? "" : " mx-segment-empty"}`
+      );
       row.id = `mx-segment-${segment.id}`;
+      if (timestamped) {
+        row.setAttribute("data-start-seconds", String(Number(segment.start_seconds) || 0));
+      } else {
+        row.setAttribute(
+          "data-position",
+          String(count ? index / count : 0)
+        );
+      }
 
-      const head = node("div", "mx-segment-head");
-      head.appendChild(
-        node(
-          "span",
-          "mx-segment-time",
-          segmentTimingLabel(segment, index, segments.length, timestamped)
-        )
-      );
-      head.appendChild(
-        node(
-          "span",
-          matched.length ? "mx-segment-count" : "mx-segment-count mx-segment-count-zero",
-          matched.length
-            ? `${matched.length} comment${matched.length === 1 ? "" : "s"}`
-            : "no comments"
-        )
-      );
-      row.appendChild(head);
+      const when = node("div", "mx-when");
+      if (timestamped) {
+        when.appendChild(node("span", "mx-time", formatMinutesSeconds(segment.start_seconds)));
+        when.appendChild(
+          node(
+            "span",
+            "mx-when-rest",
+            `to ${formatMinutesSeconds(segment.end_seconds)}, ` +
+              (matched.length
+                ? `${matched.length} comment${matched.length === 1 ? "" : "s"}`
+                : "no comments")
+          )
+        );
+      } else {
+        when.appendChild(node("span", "mx-time", `${index + 1}`));
+        when.appendChild(
+          node(
+            "span",
+            "mx-when-rest",
+            segmentTimingLabel(segment, index, count, timestamped) +
+              (matched.length
+                ? ` · ${matched.length} comment${matched.length === 1 ? "" : "s"}`
+                : " · no comments")
+          )
+        );
+      }
+      row.appendChild(when);
 
-      row.appendChild(
-        node(
-          "p",
-          matched.length ? "mx-segment-text" : "mx-segment-text mx-segment-text-compact",
-          matched.length ? segment.text : truncate(segment.text, 120)
-        )
+      const said = node("div", "mx-said");
+      said.appendChild(node("small", null, "Podcast"));
+      said.appendChild(
+        node("span", null, matched.length ? segment.text : truncate(segment.text, 180))
       );
+      row.appendChild(said);
 
       if (matched.length) {
         const list = node("div", "mx-comment-list");
-        matched.forEach((decision) => list.appendChild(buildCommentChip(decision)));
+        const extra = [];
+        matched.forEach((decision, position) => {
+          const chip = buildCommentChip(decision);
+          if (position >= COMMENTS_SHOWN) {
+            chip.hidden = true;
+            extra.push(chip);
+          }
+          list.appendChild(chip);
+        });
+        if (extra.length) {
+          const more = node(
+            "button",
+            "mx-more",
+            `Show ${extra.length} more comment${extra.length === 1 ? "" : "s"}`
+          );
+          more.type = "button";
+          more.addEventListener("click", () => {
+            extra.forEach((chip) => {
+              chip.hidden = false;
+            });
+            more.remove();
+            // The cards are visible now, so their four-line clamp can be
+            // measured and only the ones actually cut get a "See more".
+            PodLensDashboard.revealClampedQuotes();
+          });
+          list.appendChild(more);
+        }
         row.appendChild(list);
       }
 
       segmentNodes.set(segment.id, row);
-      spine.appendChild(row);
-    });
-    return spine;
+      return row;
   }
 
-  // --- Filtering ----------------------------------------------------------
+  /**
+   * "With comments" / "Full transcript".
+   *
+   * Both views are the same data: switching only toggles `hidden` on rows that
+   * are already in the document, so neither choice costs a request.
+   */
+  function buildViewToggle() {
+    const seg = node("div", "mx-seg");
+    const make = (label, wantsAll) => {
+      const btn = node("button", null, label);
+      btn.type = "button";
+      btn.setAttribute("aria-pressed", showAll === wantsAll ? "true" : "false");
+      btn.addEventListener("click", () => {
+        if (showAll === wantsAll) return;
+        showAll = wantsAll;
+        seg.querySelectorAll("button").forEach((other) => {
+          other.setAttribute("aria-pressed", other === btn ? "true" : "false");
+        });
+        applyFilter();
+      });
+      return btn;
+    };
+    seg.appendChild(make("With comments", false));
+    seg.appendChild(make("Full transcript", true));
+    return seg;
+  }
+
+  // --- Filtering and paging ------------------------------------------------
 
   /**
-   * Show only the selected bucket's segments by toggling `hidden` on rows that
-   * are already in the DOM. No rebuild: a 206-segment spine is built once.
+   * The moments this view is currently about, in transcript order.
+   *
+   * Two decisions, both made from data already loaded: "With comments" (the
+   * default) leaves out a stretch nobody replied to, and a selected chart
+   * bucket leaves out everything outside it. Nothing here asks the server.
    */
-  function applyFilter() {
+  function eligibleMoments() {
+    const segments = (transcript && transcript.segments) || [];
     const ids = appliedFilter ? new Set(appliedFilter.segmentIds.map(Number)) : null;
-    segmentNodes.forEach((row, segmentId) => {
-      row.hidden = ids ? !ids.has(Number(segmentId)) : false;
+    const out = [];
+    segments.forEach((segment, index) => {
+      if (ids && !ids.has(Number(segment.id))) return;
+      const quiet = !showAll && !(bySegment.get(segment.id) || []).length;
+      if (quiet) return;
+      out.push({ segment: segment, index: index, count: segments.length });
     });
+    return out;
+  }
+
+  /**
+   * Draw the first page of moments, or redraw from the first page after the
+   * view changed. A moment that is not on a shown page has no elements at all
+   * until "See more moments" (or a jump from the chart) reaches it.
+   */
+  function renderMoments() {
+    const spine = document.getElementById("mx-spine");
+    if (!spine) return;
+    clear(spine);
+    segmentNodes.clear();
+    queue = eligibleMoments();
+    built = 0;
+    showNextMoments(false);
+  }
+
+  /**
+   * Build the next page.
+   *
+   * `fromClick` is what separates the first page from the ones a reader asked
+   * for: those fade in and hand keyboard focus to the first new moment, with
+   * the scroll position left exactly where it was.
+   */
+  function showNextMoments(fromClick) {
+    const spine = document.getElementById("mx-spine");
+    if (!spine) return;
+    const page = queue.slice(built, built + MOMENTS_PAGE);
+    let first = null;
+    page.forEach((item) => {
+      const row = buildMoment(item.segment, item.index, item.count);
+      if (fromClick) row.classList.add("mx-moment-new");
+      if (!first) first = row;
+      spine.appendChild(row);
+    });
+    built += page.length;
+    updateMomentsFooter();
+    // The cards are in the document now, so their four-line clamp can be
+    // measured and only the ones actually cut get a "See more".
+    PodLensDashboard.revealClampedQuotes();
+    if (fromClick && first) {
+      first.tabIndex = -1;
+      first.focus({ preventScroll: true });
+    }
+  }
+
+  /** One pill and one line, and neither when every moment is already there. */
+  function updateMomentsFooter() {
+    const footer = document.getElementById("mx-more-moments");
+    if (!footer) return;
+    clear(footer);
+    if (built >= queue.length) {
+      footer.hidden = true;
+      return;
+    }
+    footer.hidden = false;
+    const button = node("button", "mx-more mx-more-moments-btn", "See more moments");
+    button.type = "button";
+    button.addEventListener("click", () => showNextMoments(true));
+    footer.appendChild(button);
+    footer.appendChild(
+      node(
+        "p",
+        "mx-more-count",
+        `Showing ${built} of ${queue.length} moment${queue.length === 1 ? "" : "s"}`
+      )
+    );
+  }
+
+  /**
+   * Keep paging until the moment a chart bar points at is on the page, so a
+   * jump never lands on a moment that has not been built yet.
+   *
+   * The bar hands over the units it is drawn in: seconds for a timestamped
+   * transcript, a 0-1 fraction of the transcript otherwise -- the same two
+   * values the moments carry as attributes.
+   */
+  function revealMomentInRange(start, end) {
+    const timestamped = isTimestamped();
+    const at = (item) =>
+      timestamped
+        ? Number(item.segment.start_seconds) || 0
+        : item.count
+        ? item.index / item.count
+        : 0;
+    const target = queue.findIndex((item) => at(item) >= start && at(item) < end);
+    if (target < 0) return;
+    let guard = 0;
+    while (built <= target && built < queue.length && guard < 500) {
+      guard += 1;
+      showNextMoments(false);
+    }
+  }
+
+  function applyFilter() {
+    renderMoments();
     const bar = document.getElementById("mx-filter-bar");
     if (!bar) return;
     clear(bar);
@@ -379,12 +590,12 @@ const PodLensMatches = (() => {
       return;
     }
     bar.hidden = false;
-    const shown = appliedFilter.segmentIds.filter((id) => segmentNodes.has(Number(id))).length;
+    const total = ((transcript && transcript.segments) || []).length;
     bar.appendChild(
       node(
         "span",
         "mx-filter-text",
-        `Filtered to ${appliedFilter.rangeLabel} — ${shown} of ${segmentNodes.size} segments`
+        `Filtered to ${appliedFilter.rangeLabel} — ${queue.length} of ${total} segments`
       )
     );
     const clearBtn = node("button", "cyber-btn-secondary mx-filter-clear", "Clear filter");
@@ -433,7 +644,13 @@ const PodLensMatches = (() => {
 
     const panel = node("div", "mx-panel");
     const head = node("div", "mx-head");
-    head.appendChild(node("span", "mx-title", "Transcript and matched comments"));
+    const heading = node("div", "mx-heading");
+    heading.appendChild(node("h2", "mx-title", "What was said, and what listeners replied"));
+    heading.appendChild(
+      node("p", "mx-sub", "Blue is the podcast. Below it are the comments about that moment.")
+    );
+    head.appendChild(heading);
+    head.appendChild(buildViewToggle());
     panel.appendChild(head);
 
     // The transcript's id and version say nothing about what the comments
@@ -460,11 +677,14 @@ const PodLensMatches = (() => {
       return;
     }
 
-    if (tally) {
-      panel.appendChild(
+    // The same count the "Where the other comments went" bar below draws, said
+    // in a sentence: it belongs with the machinery, not between the heading and
+    // the first moment.
+    if (tally && technical) {
+      technical.appendChild(
         node(
           "p",
-          "mx-tally",
+          "technical-line",
           `${tally.matched} of ${tally.total} comments are placed on the transcript below. ` +
             `Not shown: ${tally.unmatched} unmatched (no segment passed the similarity ` +
             `threshold), ${tally.excluded} excluded (spam, off-topic or no analysable text)` +
@@ -480,13 +700,19 @@ const PodLensMatches = (() => {
     bar.hidden = true;
     panel.appendChild(bar);
 
-    panel.appendChild(buildSpine());
-    box.appendChild(panel);
-    applyFilter();
+    const spine = node("div", "mx-spine");
+    spine.id = "mx-spine";
+    panel.appendChild(spine);
 
-    // The cards are in the document now, so their four-line clamp can be
-    // measured and only the cards that were actually cut get a "See more".
-    PodLensDashboard.revealClampedQuotes();
+    const footer = node("div", "mx-more-moments");
+    footer.id = "mx-more-moments";
+    footer.hidden = true;
+    panel.appendChild(footer);
+
+    box.appendChild(panel);
+    // Fills the spine with the first page and sets the filter bar; both read
+    // only data that is already here.
+    applyFilter();
   }
 
   // --- Loading ------------------------------------------------------------
@@ -823,6 +1049,9 @@ const PodLensMatches = (() => {
     loading = false;
     loadedRunId = null;
     appliedFilter = null;
+    showAll = false;
+    queue = [];
+    built = 0;
     segmentNodes.clear();
     const box = container();
     if (box) clear(box);
@@ -835,6 +1064,7 @@ const PodLensMatches = (() => {
     showLoading,
     reset,
     onTimelineSelectionChanged,
+    revealMomentInRange,
     // Pure helpers, exported for the node-based checks.
     groupByRank1Segment,
     rank1Match,
