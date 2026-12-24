@@ -8,7 +8,7 @@
      browser which ignores these tags and asks for /favicon.ico anyway gets a
      file instead of a 404. Both are served by the StaticFiles mount, so no
      route and no backend change is involved. -->
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=20" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=21" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <!-- Manrope, loaded exactly as login.html loads it, with a system stack fallback. -->
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,10 +17,10 @@
   href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=20" />
+<link rel="stylesheet" href="css/styles.css?v=21" />
 <!-- In <head> on purpose: applies a stored light/dark choice before the first
      paint, so the OS theme never flashes before the chosen one. -->
-<script src="js/theme.js?v=20"></script>
+<script src="js/theme.js?v=21"></script>
 <!-- html2pdf is NOT loaded here. It is ~0.3 MB and only the report export uses
      it, so js/report.js fetches it from the CDN on the first export instead. -->
 </head>
@@ -613,17 +613,17 @@
 
 <!-- Frontend Scripts (Cache-busted) -->
 <!-- auth.js first: app.js waits on PodLensAuth.init() before loading any data. -->
-<script defer src="js/auth.js?v=20"></script>
+<script defer src="js/auth.js?v=21"></script>
 <!-- Presentation only. Loaded before app.js, which calls into it from navigateTo. -->
-<script defer src="js/motion.js?v=20"></script>
-<script defer src="js/api.js?v=20"></script>
-<script defer src="js/dashboard.js?v=20"></script>
-<script defer src="js/comments.js?v=20"></script>
-<script defer src="js/report.js?v=20"></script>
-<script defer src="js/currentness.js?v=20"></script>
-<script defer src="js/timeline.js?v=20"></script>
-<script defer src="js/matches.js?v=20"></script>
-<script defer src="js/alignment.js?v=20"></script>
-<script defer src="js/app.js?v=20"></script>
+<script defer src="js/motion.js?v=21"></script>
+<script defer src="js/api.js?v=21"></script>
+<script defer src="js/dashboard.js?v=21"></script>
+<script defer src="js/comments.js?v=21"></script>
+<script defer src="js/report.js?v=21"></script>
+<script defer src="js/currentness.js?v=21"></script>
+<script defer src="js/timeline.js?v=21"></script>
+<script defer src="js/matches.js?v=21"></script>
+<script defer src="js/alignment.js?v=21"></script>
+<script defer src="js/app.js?v=21"></script>
 </body>
 </html>

@@ -545,18 +545,27 @@ const PodLensMatches = (() => {
     const collected = (first.items || []).slice();
     if (collected.length >= total) return { items: collected, runId, transcriptId };
 
+    const nextPage = (offset) =>
+      // Pin every later page to the run page 1 answered for, so a run that
+      // completes mid-walk cannot splice two runs' decisions together.
+      PodLensApi.getCommentAlignmentMatches(forVideoId, {
+        ...pageOpts(offset),
+        runId: pinnedRunId == null ? runId : pinnedRunId,
+      });
+
+    // Step by the number of rows the server ACTUALLY returned, not by the limit
+    // that was asked for. A server-side cap below PAGE_LIMIT (the matches
+    // repository capped at 100 while the route accepted 500) would otherwise make
+    // this walk jump straight past the rows it never received, dropping them
+    // silently -- the run reported 197 decisions and 100 arrived.
+    const step = collected.length;
+    if (step <= 0) return { items: collected, runId, transcriptId };
+
     const offsets = [];
-    for (let off = PAGE_LIMIT; off < total; off += PAGE_LIMIT) offsets.push(off);
+    for (let off = step; off < total; off += step) offsets.push(off);
 
     const pages = await runBounded(
-      offsets.map((off) => () =>
-        // Pin every later page to the run page 1 answered for, so a run that
-        // completes mid-walk cannot splice two runs' decisions together.
-        PodLensApi.getCommentAlignmentMatches(forVideoId, {
-          ...pageOpts(off),
-          runId: pinnedRunId == null ? runId : pinnedRunId,
-        })
-      ),
+      offsets.map((off) => () => nextPage(off)),
       MAX_PARALLEL_PAGES
     );
     if (forVideoId !== videoId) return null;
@@ -564,6 +573,20 @@ const PodLensMatches = (() => {
     pages.forEach((page) => {
       (page.items || []).forEach((item) => collected.push(item));
     });
+
+    // Top-up: if any page came back short of `step`, the offsets above left a
+    // gap. Walk the remainder from the row count actually held, and stop as soon
+    // as a request makes no progress, so a disagreeing server cannot loop here.
+    let guard = 0;
+    while (collected.length < total && guard < 50) {
+      guard += 1;
+      const page = await nextPage(collected.length);
+      if (forVideoId !== videoId) return null;
+      const items = page.items || [];
+      if (!items.length) break;
+      items.forEach((item) => collected.push(item));
+    }
+
     return { items: collected, runId, transcriptId };
   }
 
@@ -591,7 +614,12 @@ const PodLensMatches = (() => {
     const total = Number(first.total || 0);
     (first.items || []).forEach((item) => map.set(item.id, item.sentiment_label));
 
-    const lastPage = Math.min(50, Math.ceil(total / PAGE_LIMIT));
+    // Paged by the rows actually received, for the same reason as the decisions
+    // walk above: a server page_size cap below PAGE_LIMIT must not silently
+    // shorten the sentiment map.
+    const received = (first.items || []).length;
+    const pageSize = received > 0 ? received : PAGE_LIMIT;
+    const lastPage = Math.min(50, Math.ceil(total / pageSize));
     const pageNums = [];
     for (let p = 2; p <= lastPage; p += 1) pageNums.push(p);
     if (!pageNums.length) return map;
@@ -599,7 +627,7 @@ const PodLensMatches = (() => {
     const responses = await runBounded(
       pageNums.map((p) => () => PodLensApi.getComments(analysisId, {
         page: p,
-        pageSize: PAGE_LIMIT,
+        pageSize: pageSize,
       })),
       MAX_PARALLEL_PAGES
     );

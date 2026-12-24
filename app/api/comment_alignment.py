@@ -55,6 +55,7 @@ from app.core.exceptions import (
 from app.database import repository
 from app.database.alignment_repository import (
     _SUPPORTED_CLEAN_RUN_STATUSES,
+    MAX_DECISIONS_PAGE_SIZE,
     RequestRowCache,
     get_alignment_decision_for_comment,
     get_alignment_decisions_page,
@@ -1410,7 +1411,7 @@ def list_comment_alignment_matches(
     video_id: str,
     transcript_id: Optional[int] = Query(default=None, ge=1),
     run_id: Optional[int] = Query(default=None, ge=1),
-    limit: int = Query(default=50, ge=1, le=500),
+    limit: int = Query(default=50, ge=1, le=MAX_DECISIONS_PAGE_SIZE),
     offset: int = Query(default=0, ge=0),
     decision_status: Optional[str] = Query(default=None),
     alignment_source: Optional[str] = Query(default=None),

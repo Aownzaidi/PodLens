@@ -329,3 +329,57 @@ def test_other_users_video_is_404_across_phase2_paths(api_env, suffix):
     r = client.get(f"/api/videos/{_VID}{suffix}")
     assert r.status_code == 404, f"{suffix} leaked another user's video: {r.status_code}"
     client.cookies.clear()
+
+
+# ---------------------------------------------------------------------------
+# A run larger than the old 100-row cap arrives whole
+# ---------------------------------------------------------------------------
+
+
+def test_a_run_over_one_hundred_decisions_is_returned_whole(api_env):
+    """Regression: get_alignment_decisions_page capped at 100 while the route
+    accepted 500, so a 197-decision run reported "56 of 100 comments"."""
+    client, SessionFactory, _, _ = api_env
+    _seed_video(SessionFactory, num_comments=140)
+    overview = _run_alignment(client)
+
+    body = client.get(
+        f"/api/videos/{_VID}/comment-alignment/matches",
+        params={"limit": 500, "offset": 0, "include_currentness": "false"},
+    ).json()
+
+    assert body["total"] > 100, f"seed produced only {body['total']} decisions"
+    assert len(body["items"]) == body["total"], (
+        f"a 500-row page returned {len(body['items'])} of {body['total']} decisions"
+    )
+
+    # ...and the rows add up to exactly what the status strip above them reports.
+    # decision_status carries the match KIND, so every matched_* value counts as
+    # matched, exactly as the strip's own tally does.
+    counted = {"matched": 0, "unmatched": 0, "excluded": 0, "failed": 0, "other": 0}
+    for item in body["items"]:
+        status = item["decision_status"]
+        if status.startswith("matched_"):
+            counted["matched"] += 1
+        elif status in counted:
+            counted[status] += 1
+        else:
+            counted["other"] += 1
+    assert counted["matched"] == overview["matched_comments"]
+    assert counted["unmatched"] == overview["unmatched_comments"]
+    assert counted["excluded"] == overview["excluded_comments"]
+    assert counted["failed"] == overview["failed_comments"]
+    assert body["total"] == sum(counted.values())
+
+
+def test_the_repository_page_cap_matches_the_endpoint_ceiling(api_env):
+    """The two used to drift: the route said 500, the SQL said 100."""
+    from app.database.alignment_repository import MAX_DECISIONS_PAGE_SIZE
+
+    client, _, _, _ = api_env
+    schema = client.get("/openapi.json").json()
+    params = schema["paths"]["/api/videos/{video_id}/comment-alignment/matches"]["get"][
+        "parameters"
+    ]
+    limit = next(p for p in params if p["name"] == "limit")
+    assert limit["schema"]["maximum"] == MAX_DECISIONS_PAGE_SIZE

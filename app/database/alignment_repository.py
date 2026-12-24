@@ -2931,6 +2931,13 @@ def list_alignment_runs_paginated(
     return rows, total
 
 
+#: Server-side ceiling for one page of decisions. The matches endpoint's own
+#: ``le=`` is derived from this (app/api/comment_alignment.py), so the two cannot
+#: drift apart again: this function used to cap at 100 while the route accepted
+#: 500, which silently truncated a 197-decision run to 100 rows.
+MAX_DECISIONS_PAGE_SIZE = 500
+
+
 def get_alignment_decisions_page(
     db: Session,
     *,
@@ -2947,7 +2954,7 @@ def get_alignment_decisions_page(
 
     Only loads ``segment_matches`` for the decisions on the requested page (never full-run).
     """
-    safe_limit = max(1, min(100, int(limit)))
+    safe_limit = max(1, min(MAX_DECISIONS_PAGE_SIZE, int(limit)))
     safe_offset = max(0, int(offset))
 
     filters = [CommentAlignmentDecision.alignment_run_id == int(alignment_run_id)]
