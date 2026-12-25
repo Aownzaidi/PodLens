@@ -872,7 +872,9 @@ const PodLensApp = (() => {
       // Only the duration measured for *this* analysis is ever shown. An episode
       // opened from My videos is called without one, so nothing is passed.
       PodLensDashboard.render(dashboardData, procTime || null);
-      PodLensComments.init(analysisId);
+      // The summary goes with it so the filter pills can show counts the
+      // browser already holds, without a request of their own.
+      PodLensComments.init(analysisId, dashboardData);
 
       navigateTo("view-dashboard");
 

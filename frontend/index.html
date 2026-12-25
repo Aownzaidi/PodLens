@@ -8,7 +8,7 @@
      browser which ignores these tags and asks for /favicon.ico anyway gets a
      file instead of a 404. Both are served by the StaticFiles mount, so no
      route and no backend change is involved. -->
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=36" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=39" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <!-- Bricolage Grotesque for headings, Figtree for body text. Neither is
      vendored in this repo (there is no frontend/fonts directory), so both come
@@ -20,11 +20,11 @@
   href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=36" />
+<link rel="stylesheet" href="css/styles.css?v=39" />
 <!-- In <head> on purpose: applies a stored light/dark choice before the first
      paint. Light is the default for a new visitor, so there is nothing to apply
      unless dark was explicitly chosen. -->
-<script src="js/theme.js?v=36"></script>
+<script src="js/theme.js?v=39"></script>
 <!-- html2pdf is NOT loaded here. It is ~0.3 MB and only the report export uses
      it, so js/report.js fetches it from the CDN on the first export instead. -->
 </head>
@@ -48,7 +48,7 @@
          wordmark next to it, so it carries an empty alt rather than repeating
          the name. -->
     <button type="button" class="brand-wrapper" id="brand-home-link" title="Back to My videos">
-      <img src="logo.webp?v=36" alt="" class="brand-logo" width="28" height="28" />
+      <img src="logo.webp?v=39" alt="" class="brand-logo" width="28" height="28" />
       <span class="brand-meta">
         <span class="brand-name">PodLens</span>
       </span>
@@ -587,32 +587,30 @@
     </div>
 
     <div id="comments-content-wrap" class="comments-panel">
-      <div class="section-head">
-        <h2>Comments</h2>
-        <p>Every comment the run read, with what the models made of it.</p>
+      <header class="page-top">
+        <h1 class="page-headline">Read what people <span class="home-mark">wrote</span></h1>
+        <p class="page-sub">Every comment we read, and how we sorted it.</p>
+      </header>
+
+      <!-- One wide search field, then the filters under it, as on the
+           approved design. -->
+      <div class="comments-find">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-4-4"></path>
+        </svg>
+        <input
+          type="search"
+          id="comment-search"
+          class="cyber-search-input"
+          placeholder="Search comments..."
+          aria-label="Search comments"
+        />
       </div>
 
-      <!-- Search, filters and sort in one row that wraps rather than stacks
-           into three separate bands on a narrow screen. -->
-      <div class="comments-toolbar-row">
-        <div class="filter-pills-group" id="filter-pills-container">
-          <button type="button" class="filter-pill active" data-filter="all">All</button>
-          <button type="button" class="filter-pill" data-filter="positive">Positive</button>
-          <button type="button" class="filter-pill" data-filter="negative">Negative</button>
-          <button type="button" class="filter-pill" data-filter="spam">Spam only</button>
-          <button type="button" class="filter-pill" data-filter="clean">Clean only</button>
-        </div>
-
-        <div class="search-input-wrap">
-          <input
-            type="search"
-            id="comment-search"
-            class="cyber-search-input"
-            placeholder="Search comments..."
-            aria-label="Search comments"
-          />
-        </div>
-      </div>
+      <!-- The pills' labels and counts are written by js/comments.js, so a
+           count is only ever shown for a number the browser already holds. -->
+      <div class="filter-pills-group" id="filter-pills-container" role="group" aria-label="Filter comments"></div>
 
       <!-- The same card the Overview and the Timeline use, built by the same
            function in js/dashboard.js. The table this replaced put a 900-word
@@ -621,12 +619,14 @@
         <p class="comments-state comments-state-loading" aria-busy="true">Loading comments…</p>
       </div>
 
-      <!-- Pagination -->
-      <div class="table-pagination-row">
-        <button id="prev-page-btn" class="cyber-btn-secondary">Previous</button>
-        <span id="page-indicator">Page 1</span>
-        <button id="next-page-btn" class="cyber-btn-secondary">Next</button>
-      </div>
+      <!-- Pagination. The numbered buttons between Previous and Next are
+           written by js/comments.js. -->
+      <nav class="table-pagination-row" aria-label="Comment pages">
+        <button type="button" id="prev-page-btn" class="page-btn">Previous</button>
+        <span class="page-numbers" id="page-numbers"></span>
+        <button type="button" id="next-page-btn" class="page-btn">Next</button>
+      </nav>
+      <p id="page-indicator" class="page-indicator"></p>
     </div>
   </section>
 
@@ -820,7 +820,10 @@
 
     <div id="report-content-wrap" class="report-card">
       <div class="report-header-row">
-        <div class="section-tag" style="margin: 0;">Executive report</div>
+        <div class="page-top report-page-top">
+          <h1 class="page-headline">Your report, ready to <span class="home-mark">share</span></h1>
+          <p class="page-sub">One page with everything your listeners said.</p>
+        </div>
         <div class="report-actions-group">
           <button id="download-pdf-btn" class="cyber-btn-download" type="button" title="Download PDF file directly to your computer">
             <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -865,22 +868,22 @@
 
 <!-- Frontend Scripts (Cache-busted) -->
 <!-- auth.js first: app.js waits on PodLensAuth.init() before loading any data. -->
-<script defer src="js/auth.js?v=36"></script>
+<script defer src="js/auth.js?v=39"></script>
 <!-- Presentation only. Loaded before app.js, which calls into it from navigateTo. -->
-<script defer src="js/motion.js?v=36"></script>
+<script defer src="js/motion.js?v=39"></script>
 <!-- The hero's wave and its off-screen pause, shared with Discover. Before
      app.js, which asks it to build this page's wave. -->
-<script defer src="js/hero.js?v=36"></script>
-<script defer src="js/api.js?v=36"></script>
+<script defer src="js/hero.js?v=39"></script>
+<script defer src="js/api.js?v=39"></script>
 <!-- wave.js before dashboard.js, which asks it to load the episode's wave. -->
-<script defer src="js/wave.js?v=36"></script>
-<script defer src="js/dashboard.js?v=36"></script>
-<script defer src="js/comments.js?v=36"></script>
-<script defer src="js/report.js?v=36"></script>
-<script defer src="js/currentness.js?v=36"></script>
-<script defer src="js/timeline.js?v=36"></script>
-<script defer src="js/matches.js?v=36"></script>
-<script defer src="js/alignment.js?v=36"></script>
-<script defer src="js/app.js?v=36"></script>
+<script defer src="js/wave.js?v=39"></script>
+<script defer src="js/dashboard.js?v=39"></script>
+<script defer src="js/comments.js?v=39"></script>
+<script defer src="js/report.js?v=39"></script>
+<script defer src="js/currentness.js?v=39"></script>
+<script defer src="js/timeline.js?v=39"></script>
+<script defer src="js/matches.js?v=39"></script>
+<script defer src="js/alignment.js?v=39"></script>
+<script defer src="js/app.js?v=39"></script>
 </body>
 </html>

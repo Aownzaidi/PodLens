@@ -77,11 +77,18 @@ const PodLensHero = (() => {
       },
       true
     );
+    // The mark is dropped only when focus really moves to something else.
+    // Switching to another window also blurs the button, and clearing the mark
+    // there brought the ring back on a tab the user had clicked, the moment
+    // they came back. `relatedTarget` names the element focus went to;
+    // document.hasFocus() tells a click on empty page apart from the window
+    // itself going away, where both are absent.
     document.addEventListener(
-      "blur",
+      "focusout",
       (event) => {
         const el = event.target;
-        if (el && el.dataset && el.dataset.pointerFocus) delete el.dataset.pointerFocus;
+        if (!el || !el.dataset || !el.dataset.pointerFocus) return;
+        if (event.relatedTarget || document.hasFocus()) delete el.dataset.pointerFocus;
       },
       true
     );

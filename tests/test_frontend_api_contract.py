@@ -2044,3 +2044,51 @@ def test_overview_rules_under_node(tmp_path):
     )
     assert result.returncode == 0, f"overview checks failed:\n{result.stdout}\n{result.stderr}"
     assert "all overview checks passed" in result.stdout
+
+
+def test_pdf_export_paginates_itself_instead_of_slicing_one_picture():
+    """The Download PDF must build real A4 pages, not slice one tall canvas.
+
+    The old export handed the whole report to html2pdf, which rasterises it
+    into a single very tall image and cuts that image at fixed intervals. The
+    cuts fell through a row of theme pills, through a comment and a pixel into
+    the top of a card, and left a gap and a blank final page behind. Measuring
+    each block and placing it on a page that still has room is what fixes
+    that, so the slicing options must not come back.
+    """
+    source = (FRONTEND / "js" / "report.js").read_text(encoding="utf-8")
+
+    # The whole document is never handed to the library's own pager. Only the
+    # option keys are checked, so the comment that explains the old bug can
+    # keep naming it.
+    assert "pagebreak:" not in source, "the html2pdf page-break slicer is back"
+    assert '"avoid-all"' not in source, "the html2pdf page-break slicer is back"
+    assert ".from(clone)" not in source, "the whole report is being rendered in one piece again"
+    assert ".from(reportDoc)" not in source
+
+    # Pages are built, measured and rendered one at a time.
+    assert "function buildPages(" in source
+    assert 'page.className = "pdf-page report-doc pdf-export-mode"' in source, (
+        "each page must carry the paper's classes; the library renders a page "
+        "by cloning it away from its ancestors"
+    )
+    assert "function overflows(" in source, "blocks must be measured, not estimated"
+    assert "pdf.addPage()" in source and "pdf.addImage(" in source
+    assert "pdf.deletePage(1)" in source, "the starter sheet must be dropped, or the PDF opens blank"
+
+    # Only a single over-long comment may ever be cut, and only between words.
+    assert "function splitComment(" in source
+    assert "quote.textContent.split(/\\s+/)" in source
+
+    # Nothing is measured before the display faces are in use.
+    assert "document.fonts.ready" in source
+
+
+def test_report_date_is_written_in_words():
+    """The same "24 December 2026" on screen, in the PDF and in print."""
+    source = (FRONTEND / "js" / "report.js").read_text(encoding="utf-8")
+    assert 'day: "numeric", month: "long", year: "numeric"' in source
+    assert 'toLocaleDateString("en-GB", DATE_FORMAT)' in source
+    # The view count still uses toLocaleString; only the date must not.
+    assert "new Date().toLocaleString()" not in source, "the short numeric date is back"
+    assert "new Date(data.generated_at).toLocaleString()" not in source
