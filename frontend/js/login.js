@@ -323,6 +323,12 @@ const PodLensLogin = (() => {
       alertAction: el("auth-alert-action"),
     };
 
+    // Decoration only: the same bar wave as the home page, drawn by the shared
+    // hero module from a fixed formula. Nothing on this page depends on it.
+    if (typeof PodLensHero !== "undefined") {
+      PodLensHero.buildWave(document.getElementById("auth-wave"));
+    }
+
     initPasswordToggles();
 
     elements.signinTab.addEventListener("click", () => showPanel("signin"));

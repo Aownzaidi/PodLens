@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Sign in - PodLens</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=39" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=40" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <!-- Bricolage Grotesque (headings) and Figtree (body) are not vendored in this
      repo (there is no frontend/fonts directory), so both are loaded from Google
@@ -15,242 +15,234 @@
   href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/login.css?v=39" />
+<link rel="stylesheet" href="css/login.css?v=40" />
+<!-- In <head> on purpose: applies the stored light/dark choice before the first
+     paint, exactly as the rest of the site does. -->
+<script src="js/theme.js?v=40"></script>
 </head>
 <body>
 
-<main class="auth-layout">
+<main class="auth-page">
 
-  <!-- Left brand panel: rich dark-to-indigo gradient with PodLens logo & waveform -->
-  <section class="auth-brand" aria-labelledby="auth-brand-title">
-    <div class="auth-brand-glow" aria-hidden="true"></div>
-    <div class="auth-brand-inner">
-      <div class="auth-brand-header">
-        <!-- The shared brand mark, same file as the workspace header and
-             Discover: the master artwork cut to the mark and resized to 128px,
-             17 KB instead of 668 KB. -->
-        <img
-          src="logo.webp?v=39"
-          alt="PodLens logo"
-          class="auth-brand-logo"
-          width="40"
-          height="40"
-        />
-        <span class="auth-brand-mark">PodLens</span>
-      </div>
-      <h1 class="auth-brand-headline" id="auth-brand-title">
-        Hear what your audience really thinks.
-      </h1>
-      <p class="auth-brand-description">
-        Collect the comments on a podcast episode, align them to the moment they
-        are talking about, and read the sentiment behind them.
-      </p>
-    </div>
-    <!-- Decorative only: conveys no information, so it is hidden from assistive tech. -->
-    <div class="auth-waveform" aria-hidden="true">
-      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
-      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
-      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
-      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
-      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
-      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
-      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
-      <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
-    </div>
+  <!-- The shared brand mark, same file as the workspace header and Discover. -->
+  <div class="auth-logo">
+    <img src="logo.webp?v=40" alt="" width="38" height="38" />
+    PodLens
+  </div>
+
+  <!-- Left: what the product promises, and what comes out of it -->
+  <section class="auth-say" aria-labelledby="auth-brand-title">
+    <h1 class="auth-say-headline" id="auth-brand-title">
+      Hear what your audience <span class="auth-mark">really thinks</span>
+    </h1>
+    <p class="auth-say-description">
+      PodLens reads the comments on a podcast episode and shows you what
+      listeners felt, and when.
+    </p>
+    <ul class="auth-pts">
+      <li>Mood of the comments</li>
+      <li>Spam removed</li>
+      <li>Moments that mattered</li>
+      <li>Ideas for the next episode</li>
+    </ul>
   </section>
 
-  <!-- Right: centered form card fitting cleanly inside 100vh on desktop -->
-  <section class="auth-panel">
-    <div class="auth-card">
+  <!-- Right: the form card -->
+  <section class="auth-card">
 
-      <div class="auth-switch" role="tablist" aria-label="Sign in or sign up">
-        <button
-          type="button"
-          class="auth-switch-btn is-active"
-          id="auth-tab-signin"
-          role="tab"
-          aria-selected="true"
-          aria-controls="auth-signin-form"
-        >Sign in</button>
-        <button
-          type="button"
-          class="auth-switch-btn"
-          id="auth-tab-signup"
-          role="tab"
-          aria-selected="false"
-          aria-controls="auth-signup-form"
-        >Sign up</button>
+    <div class="auth-switch" role="tablist" aria-label="Sign in or sign up">
+      <button
+        type="button"
+        class="auth-switch-btn is-active"
+        id="auth-tab-signin"
+        role="tab"
+        aria-selected="true"
+        aria-controls="auth-signin-form"
+      >Sign in</button>
+      <button
+        type="button"
+        class="auth-switch-btn"
+        id="auth-tab-signup"
+        role="tab"
+        aria-selected="false"
+        aria-controls="auth-signup-form"
+      >Sign up</button>
+    </div>
+
+    <!-- One alert region shared by both forms. role="alert" so a screen reader
+         announces a failed sign-in without the user hunting for it. -->
+    <div class="auth-alert" id="auth-alert" role="alert" hidden>
+      <p class="auth-alert-text" id="auth-alert-text"></p>
+      <button type="button" class="auth-alert-action" id="auth-alert-action" hidden></button>
+    </div>
+
+    <!-- ---------------------------- Sign in ---------------------------- -->
+    <form class="auth-form" id="auth-signin-form" role="tabpanel" aria-labelledby="auth-tab-signin" novalidate>
+      <h2 class="auth-title">Welcome back</h2>
+
+      <button type="button" class="auth-google-btn" id="auth-google-signin">
+        <svg class="auth-google-icon" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+          <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/>
+          <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.02-3.7H.94v2.33A9 9 0 0 0 9 18z"/>
+          <path fill="#FBBC05" d="M3.98 10.72a5.4 5.4 0 0 1 0-3.44V4.95H.94a9 9 0 0 0 0 8.1l3.04-2.33z"/>
+          <path fill="#EA4335" d="M9 3.58c1.32 0 2.5.46 3.44 1.35l2.58-2.58C13.46.89 11.42 0 9 0A9 9 0 0 0 .94 4.95l3.04 2.33C4.68 5.16 6.66 3.58 9 3.58z"/>
+        </svg>
+        Continue with Google
+      </button>
+
+      <div class="auth-divider"><span>or use your email</span></div>
+
+      <div class="auth-field">
+        <label for="auth-signin-email">Email</label>
+        <input
+          type="email"
+          id="auth-signin-email"
+          name="email"
+          autocomplete="email"
+          autocapitalize="none"
+          spellcheck="false"
+          placeholder="you@example.com"
+          required
+        />
       </div>
 
-      <!-- One alert region shared by both forms. role="alert" so a screen reader
-           announces a failed sign-in without the user hunting for it. -->
-      <div class="auth-alert" id="auth-alert" role="alert" hidden>
-        <p class="auth-alert-text" id="auth-alert-text"></p>
-        <button type="button" class="auth-alert-action" id="auth-alert-action" hidden></button>
-      </div>
-
-      <!-- ---------------------------- Sign in ---------------------------- -->
-      <form class="auth-form" id="auth-signin-form" role="tabpanel" aria-labelledby="auth-tab-signin" novalidate>
-        <h2 class="auth-title">Sign in</h2>
-
-        <button type="button" class="auth-google-btn" id="auth-google-signin">
-          <svg class="auth-google-icon" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
-            <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/>
-            <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.02-3.7H.94v2.33A9 9 0 0 0 9 18z"/>
-            <path fill="#FBBC05" d="M3.98 10.72a5.4 5.4 0 0 1 0-3.44V4.95H.94a9 9 0 0 0 0 8.1l3.04-2.33z"/>
-            <path fill="#EA4335" d="M9 3.58c1.32 0 2.5.46 3.44 1.35l2.58-2.58C13.46.89 11.42 0 9 0A9 9 0 0 0 .94 4.95l3.04 2.33C4.68 5.16 6.66 3.58 9 3.58z"/>
-          </svg>
-          Continue with Google
-        </button>
-
-        <div class="auth-divider"><span>or use your email</span></div>
-
-        <div class="auth-field">
-          <label for="auth-signin-email">Email</label>
+      <div class="auth-field">
+        <div class="auth-field-head">
+          <label for="auth-signin-password">Password</label>
+          <button type="button" class="auth-link-btn" id="auth-forgot-btn">Forgot password?</button>
+        </div>
+        <div class="auth-password-wrap">
           <input
-            type="email"
-            id="auth-signin-email"
-            name="email"
-            autocomplete="email"
-            autocapitalize="none"
-            spellcheck="false"
-            placeholder="you@example.com"
+            type="password"
+            id="auth-signin-password"
+            name="password"
+            autocomplete="current-password"
+            placeholder="Enter your password"
             required
           />
+          <button
+            type="button"
+            class="auth-eye-btn"
+            data-toggle-password="auth-signin-password"
+            aria-label="Show password"
+            aria-pressed="false"
+          >
+            <svg class="auth-eye-icon auth-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+            <svg class="auth-eye-icon auth-eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+              <line x1="1" y1="1" x2="23" y2="23"/>
+            </svg>
+          </button>
         </div>
-
-        <div class="auth-field">
-          <label for="auth-signin-password">Password</label>
-          <div class="auth-password-wrap">
-            <input
-              type="password"
-              id="auth-signin-password"
-              name="password"
-              autocomplete="current-password"
-              placeholder="Enter your password"
-              required
-            />
-            <button
-              type="button"
-              class="auth-eye-btn"
-              data-toggle-password="auth-signin-password"
-              aria-label="Show password"
-              aria-pressed="false"
-            >
-              <svg class="auth-eye-icon auth-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                <circle cx="12" cy="12" r="3"/>
-              </svg>
-              <svg class="auth-eye-icon auth-eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
-                <line x1="1" y1="1" x2="23" y2="23"/>
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        <button type="button" class="auth-link-btn" id="auth-forgot-btn">Forgot password?</button>
         <p class="auth-help" id="auth-forgot-help" hidden>
           Password resets are handled by hand: contact the project team and they
           will set a new password for your account.
         </p>
+      </div>
 
-        <button type="submit" class="auth-submit-btn" id="auth-signin-submit">Sign in</button>
+      <button type="submit" class="auth-submit-btn" id="auth-signin-submit">Sign in</button>
 
-        <p class="auth-note auth-discovery-note">
-          Want to browse &amp; summarize podcasts without an account?
-          <a href="/discovery.html" class="auth-discovery-link">Open Pod Discovery</a>
-        </p>
-      </form>
+      <p class="auth-note auth-discovery-note">
+        Just looking?
+        <a href="/discovery.html" class="auth-discovery-link">Discover podcasts without an account</a>
+      </p>
+    </form>
 
-      <!-- ---------------------------- Sign up ---------------------------- -->
-      <form class="auth-form" id="auth-signup-form" role="tabpanel" aria-labelledby="auth-tab-signup" novalidate hidden>
-        <h2 class="auth-title">Create your account</h2>
+    <!-- ---------------------------- Sign up ---------------------------- -->
+    <form class="auth-form" id="auth-signup-form" role="tabpanel" aria-labelledby="auth-tab-signup" novalidate hidden>
+      <h2 class="auth-title">Create your account</h2>
 
-        <button type="button" class="auth-google-btn" id="auth-google-signup">
-          <svg class="auth-google-icon" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
-            <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/>
-            <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.02-3.7H.94v2.33A9 9 0 0 0 9 18z"/>
-            <path fill="#FBBC05" d="M3.98 10.72a5.4 5.4 0 0 1 0-3.44V4.95H.94a9 9 0 0 0 0 8.1l3.04-2.33z"/>
-            <path fill="#EA4335" d="M9 3.58c1.32 0 2.5.46 3.44 1.35l2.58-2.58C13.46.89 11.42 0 9 0A9 9 0 0 0 .94 4.95l3.04 2.33C4.68 5.16 6.66 3.58 9 3.58z"/>
-          </svg>
-          Sign up with Google
-        </button>
+      <button type="button" class="auth-google-btn" id="auth-google-signup">
+        <svg class="auth-google-icon" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+          <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/>
+          <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.02-3.7H.94v2.33A9 9 0 0 0 9 18z"/>
+          <path fill="#FBBC05" d="M3.98 10.72a5.4 5.4 0 0 1 0-3.44V4.95H.94a9 9 0 0 0 0 8.1l3.04-2.33z"/>
+          <path fill="#EA4335" d="M9 3.58c1.32 0 2.5.46 3.44 1.35l2.58-2.58C13.46.89 11.42 0 9 0A9 9 0 0 0 .94 4.95l3.04 2.33C4.68 5.16 6.66 3.58 9 3.58z"/>
+        </svg>
+        Sign up with Google
+      </button>
 
-        <div class="auth-divider"><span>or use your email</span></div>
+      <div class="auth-divider"><span>or use your email</span></div>
 
-        <div class="auth-field">
-          <label for="auth-signup-name">Full name</label>
+      <div class="auth-field">
+        <label for="auth-signup-name">Full name</label>
+        <input
+          type="text"
+          id="auth-signup-name"
+          name="name"
+          autocomplete="name"
+          placeholder="Your full name"
+          required
+        />
+      </div>
+
+      <div class="auth-field">
+        <label for="auth-signup-email">Email</label>
+        <input
+          type="email"
+          id="auth-signup-email"
+          name="email"
+          autocomplete="email"
+          autocapitalize="none"
+          spellcheck="false"
+          placeholder="you@example.com"
+          required
+        />
+        <p class="auth-field-error" id="auth-signup-email-error" role="status" hidden></p>
+      </div>
+
+      <div class="auth-field">
+        <label for="auth-signup-password">Password</label>
+        <div class="auth-password-wrap">
           <input
-            type="text"
-            id="auth-signup-name"
-            name="name"
-            autocomplete="name"
-            placeholder="Your full name"
+            type="password"
+            id="auth-signup-password"
+            name="password"
+            autocomplete="new-password"
+            placeholder="Create a strong password"
             required
           />
+          <button
+            type="button"
+            class="auth-eye-btn"
+            data-toggle-password="auth-signup-password"
+            aria-label="Show password"
+            aria-pressed="false"
+          >
+            <svg class="auth-eye-icon auth-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+            <svg class="auth-eye-icon auth-eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+              <line x1="1" y1="1" x2="23" y2="23"/>
+            </svg>
+          </button>
         </div>
-
-        <div class="auth-field">
-          <label for="auth-signup-email">Email</label>
-          <input
-            type="email"
-            id="auth-signup-email"
-            name="email"
-            autocomplete="email"
-            autocapitalize="none"
-            spellcheck="false"
-            placeholder="you@example.com"
-            required
-          />
-          <p class="auth-field-error" id="auth-signup-email-error" role="status" hidden></p>
-        </div>
-
-        <div class="auth-field">
-          <label for="auth-signup-password">Password</label>
-          <div class="auth-password-wrap">
-            <input
-              type="password"
-              id="auth-signup-password"
-              name="password"
-              autocomplete="new-password"
-              placeholder="Create a strong password"
-              required
-            />
-            <button
-              type="button"
-              class="auth-eye-btn"
-              data-toggle-password="auth-signup-password"
-              aria-label="Show password"
-              aria-pressed="false"
-            >
-              <svg class="auth-eye-icon auth-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                <circle cx="12" cy="12" r="3"/>
-              </svg>
-              <svg class="auth-eye-icon auth-eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
-                <line x1="1" y1="1" x2="23" y2="23"/>
-              </svg>
-            </button>
-          </div>
-          <p class="auth-field-hint" id="auth-signup-password-hint">
-            Password must be at least 8 characters with at least one uppercase letter and one special character.
-          </p>
-        </div>
-
-        <button type="submit" class="auth-submit-btn" id="auth-signup-submit">Create account</button>
-
-        <p class="auth-note">
-          New accounts are approved by the project team before the first analysis.
+        <p class="auth-field-hint" id="auth-signup-password-hint">
+          Password must be at least 8 characters with at least one uppercase letter and one special character.
         </p>
-      </form>
+      </div>
 
-    </div>
+      <button type="submit" class="auth-submit-btn" id="auth-signup-submit">Create account</button>
+
+      <p class="auth-note">
+        New accounts are approved by the project team before the first analysis.
+      </p>
+    </form>
+
   </section>
 
 </main>
 
-<script defer src="js/login.js?v=39"></script>
+<!-- Decorative only: the same podcast motif as the home page, drawn from a
+     fixed formula, so it is hidden from assistive technology. -->
+<div class="auth-wave" id="auth-wave" aria-hidden="true"></div>
+
+<script defer src="js/hero.js?v=40"></script>
+<script defer src="js/login.js?v=40"></script>
 </body>
 </html>
