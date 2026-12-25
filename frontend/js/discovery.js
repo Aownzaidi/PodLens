@@ -193,6 +193,7 @@ const PodLensDiscovery = (() => {
       signOutBtn.className = "account-menu-item";
       signOutBtn.textContent = "Sign out";
       signOutBtn.addEventListener("click", async () => {
+        if (typeof PodLensSessionHint !== "undefined") PodLensSessionHint.clear();
         try {
           await fetch("/auth/logout", { method: "POST", credentials: "same-origin" });
         } catch (_) {
@@ -204,8 +205,11 @@ const PodLensDiscovery = (() => {
 
       if (analyzerLink) analyzerLink.hidden = !userState.is_approved;
       if (bookmarksBtn) bookmarksBtn.hidden = false;
-      if (storageHint) {
-        storageHint.textContent = "Signed in — your topics and saved episodes are kept on your account.";
+      if (storageHint) storageHint.dataset.state = "in";
+      // One letter, for this tab, so the next page in it draws the header
+      // whole at the first paint. Never consulted instead of this answer.
+      if (typeof PodLensSessionHint !== "undefined") {
+        PodLensSessionHint.remember(who.trim().charAt(0).toUpperCase() || "?");
       }
     } else {
       const name = document.createElement("span");
@@ -224,10 +228,15 @@ const PodLensDiscovery = (() => {
 
       if (analyzerLink) analyzerLink.hidden = true;
       if (bookmarksBtn) bookmarksBtn.hidden = true;
-      if (storageHint) {
-        storageHint.textContent = "Guest — topics are kept for this browser session. Sign in to save them.";
-      }
+      if (storageHint) storageHint.dataset.state = "out";
+      // The server says this browser is not signed in, so a hint left over
+      // from an earlier session in this tab is wrong and goes.
+      if (typeof PodLensSessionHint !== "undefined") PodLensSessionHint.clear();
     }
+
+    // The answer is in: the reserved slots stop being reserved and the page
+    // shows what is actually true, Analyze button and all.
+    if (typeof PodLensSessionHint !== "undefined") PodLensSessionHint.markKnown();
   }
 
   // One dot colour per topic, cycled by position. Decoration: the label beside
@@ -248,6 +257,12 @@ const PodLensDiscovery = (() => {
     const container = document.getElementById("discovery-interest-chips");
     const resetBtn = document.getElementById("discovery-reset-interests");
     if (!container) return;
+
+    // The stand-in pills have done their job the moment there are real ones
+    // to put in their place; with none (the request failed) they stay, rather
+    // than collapsing the row they were holding open.
+    const ghosts = document.getElementById("discovery-topics-skeleton");
+    if (ghosts && topics.length > 0) ghosts.remove();
 
     while (container.firstChild) container.removeChild(container.firstChild);
     const selectedSet = new Set(activeInterests);
@@ -527,6 +542,11 @@ const PodLensDiscovery = (() => {
     if (metaEl) metaEl.textContent = currentFeedMeta;
     if (!grid) return;
 
+    // The first real answer replaces the stand-in cards; from here the grid
+    // is the only thing in that space.
+    const ghosts = document.getElementById("discovery-grid-skeleton");
+    if (ghosts) ghosts.remove();
+
     while (grid.firstChild) grid.removeChild(grid.firstChild);
     if (!videos || videos.length === 0) {
       if (empty) empty.hidden = false;
@@ -568,7 +588,11 @@ const PodLensDiscovery = (() => {
   async function loadFeed() {
     showError("");
     const loading = document.getElementById("discovery-loading-grid");
-    if (loading) loading.hidden = false;
+    // On the very first load the stand-in cards are the waiting state, and
+    // they are already the right height; adding the spinner block above them
+    // would push the page down, which is the jump this is here to prevent.
+    const firstLoad = !!document.getElementById("discovery-grid-skeleton");
+    if (loading && !firstLoad) loading.hidden = false;
 
     try {
       const params = new URLSearchParams();

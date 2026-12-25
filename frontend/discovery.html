@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>PodLens — Podcast Discovery &amp; AI Video Summary</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=40" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=43" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,9 +12,13 @@
   href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=40" />
-<link rel="stylesheet" href="css/discovery.css?v=40" />
-<script src="js/theme.js?v=40"></script>
+<link rel="stylesheet" href="css/styles.css?v=43" />
+<link rel="stylesheet" href="css/discovery.css?v=43" />
+<script src="js/theme.js?v=43"></script>
+<!-- Also in <head>, and for the same reason: it decides, before the first
+     paint, whether the header is drawn with an account and an action in it.
+     A display hint for this tab only; the server still says who you are. -->
+<script src="js/session-hint.js?v=43"></script>
 </head>
 <body class="discovery-body">
 
@@ -26,7 +30,7 @@
 <header class="site-header">
   <div class="container header-inner">
     <a href="/" class="brand-wrapper" id="discovery-brand-link" title="Back to My videos">
-      <img src="logo.webp?v=40" alt="" class="brand-logo" width="28" height="28" />
+      <img src="logo.webp?v=43" alt="" class="brand-logo" width="28" height="28" />
       <span class="brand-meta">
         <span class="brand-name">PodLens</span>
       </span>
@@ -119,14 +123,36 @@
       <!-- The chips keep their own container, their role and their
            aria-pressed state; Reset simply sits at the end of the same row. -->
       <div class="disc-topics">
+        <!-- Quiet stand-ins for the real pills, carrying the catalogue's own
+             labels so they wrap onto exactly the rows the real ones will: the
+             topics arrive with /discovery/topics, and without this the hint
+             below, the wave and the whole sheet jumped up the page when they
+             did. js/discovery.js drops this the moment it renders the real
+             chips; a test keeps the labels in step with the catalogue. -->
+        <div class="disc-topics-chips" id="discovery-topics-skeleton" aria-hidden="true">
+          <span class="disc-topic disc-topic-ghost">AI &amp; Tech</span>
+          <span class="disc-topic disc-topic-ghost">Business &amp; Startups</span>
+          <span class="disc-topic disc-topic-ghost">Health &amp; Neuroscience</span>
+          <span class="disc-topic disc-topic-ghost">Science &amp; Philosophy</span>
+          <span class="disc-topic disc-topic-ghost">History &amp; Society</span>
+          <span class="disc-topic disc-topic-ghost">Psychology &amp; Mindset</span>
+          <span class="disc-topic disc-topic-ghost">Cybersecurity &amp; Systems</span>
+          <span class="disc-topic disc-topic-ghost">Economics &amp; Markets</span>
+        </div>
         <div class="disc-topics-chips" id="discovery-interest-chips" role="group" aria-label="Interest topics"></div>
         <button type="button" id="discovery-reset-interests" class="disc-reset" hidden>
           Reset
         </button>
       </div>
 
+      <!-- Both wordings live here at once, stacked in one grid cell, and the
+           data-state attribute says which of them is visible. The line is
+           therefore already as tall as the longest of the two at this width,
+           so saying "Guest" or "Signed in" moves nothing below it -- and
+           neither is shown at all until the server has answered. -->
       <p class="disc-hint" id="discovery-storage-hint">
-        Guest — topics are kept for this browser session.
+        <span class="disc-hint-line" data-hint="out">Guest — topics are kept for this browser session. Sign in to save them.</span>
+        <span class="disc-hint-line" data-hint="in">Signed in — your topics and saved episodes are kept on your account.</span>
       </p>
     </div>
 
@@ -198,6 +224,54 @@
           <div class="cyber-spinner" aria-hidden="true"></div>
           <p class="discovery-state-title">Finding episodes…</p>
           <p class="discovery-state-copy">Reading YouTube for podcasts in your topics.</p>
+        </div>
+
+        <!-- Cards of the real size while the feed is in flight, so the sheet
+             has its height from the first paint instead of growing from
+             nothing when the episodes arrive. The first one is the wide
+             feature, exactly as in the real grid. js/discovery.js removes the
+             whole block when it renders the feed. -->
+        <div id="discovery-grid-skeleton" class="disc-eps" aria-hidden="true">
+          <div class="disc-ep disc-ep-ghost">
+            <div class="disc-pic"></div>
+            <div class="disc-txt">
+              <span class="disc-ghost-line is-title"></span>
+              <span class="disc-ghost-line is-meta"></span>
+              <span class="disc-ghost-line is-btn"></span>
+            </div>
+          </div>
+          <div class="disc-ep disc-ep-ghost">
+            <div class="disc-pic"></div>
+            <div class="disc-txt">
+              <span class="disc-ghost-line is-title"></span>
+              <span class="disc-ghost-line is-meta"></span>
+              <span class="disc-ghost-line is-btn"></span>
+            </div>
+          </div>
+          <div class="disc-ep disc-ep-ghost">
+            <div class="disc-pic"></div>
+            <div class="disc-txt">
+              <span class="disc-ghost-line is-title"></span>
+              <span class="disc-ghost-line is-meta"></span>
+              <span class="disc-ghost-line is-btn"></span>
+            </div>
+          </div>
+          <div class="disc-ep disc-ep-ghost">
+            <div class="disc-pic"></div>
+            <div class="disc-txt">
+              <span class="disc-ghost-line is-title"></span>
+              <span class="disc-ghost-line is-meta"></span>
+              <span class="disc-ghost-line is-btn"></span>
+            </div>
+          </div>
+          <div class="disc-ep disc-ep-ghost">
+            <div class="disc-pic"></div>
+            <div class="disc-txt">
+              <span class="disc-ghost-line is-title"></span>
+              <span class="disc-ghost-line is-meta"></span>
+              <span class="disc-ghost-line is-btn"></span>
+            </div>
+          </div>
         </div>
 
         <div id="discovery-video-grid" class="disc-eps"></div>
@@ -341,7 +415,7 @@
 </main>
 
 <!-- The hero's wave and its off-screen pause, shared with My videos. -->
-<script defer src="js/hero.js?v=40"></script>
-<script defer src="js/discovery.js?v=40"></script>
+<script defer src="js/hero.js?v=43"></script>
+<script defer src="js/discovery.js?v=43"></script>
 </body>
 </html>

@@ -2092,3 +2092,82 @@ def test_report_date_is_written_in_words():
     # The view count still uses toLocaleString; only the date must not.
     assert "new Date().toLocaleString()" not in source, "the short numeric date is back"
     assert "new Date(data.generated_at).toLocaleString()" not in source
+
+
+# ---------------------------------------------------------------------------
+# 11. First paint of the home layout, and a Google sign-in that fails silently
+# ---------------------------------------------------------------------------
+
+
+def test_home_layout_class_is_in_the_markup_not_added_after_a_request():
+    """index.html opens on My videos, so .is-home must be there before any JS.
+
+    It used to be put on <body> only by navigateTo(), which runs after the
+    /auth/me await, so the hero was first painted inside the ordinary capped
+    main column -- a narrow band with a gutter each side -- for as long as that
+    request took.
+    """
+    html = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    assert re.search(r'<body[^>]*class="[^"]*\bis-home\b', html), (
+        "index.html must carry class=\"is-home\" on <body>"
+    )
+    # Leaving home still takes it off: the class is a toggle, not a constant.
+    assert 'classList.toggle("is-home", atHome)' in APP_JS.read_text(encoding="utf-8")
+
+
+def test_a_lost_google_session_reaches_the_login_page_with_a_message():
+    """Signed out on the page the Google callback sent us to is not silence."""
+    auth_js = (FRONTEND / "js" / "auth.js").read_text(encoding="utf-8")
+    login_js = (FRONTEND / "js" / "login.js").read_text(encoding="utf-8")
+
+    assert 'get("signin") === "google"' in auth_js
+    assert 'redirectToLogin("google_session_lost")' in auth_js
+    assert "google_session_lost:" in login_js, (
+        "login.js must have wording for the code auth.js sends it"
+    )
+
+
+def test_the_two_nav_pills_sit_in_a_fixed_centre_column():
+    """Their place must not depend on what the right-hand side weighs.
+
+    The bar was a flex row with the nav flexing between brand and actions, so
+    the pills sat somewhere else on each page and slid sideways the moment the
+    Analyze button appeared. A 1fr auto 1fr grid gives the pills a column of
+    their own, centred whatever is beside them.
+    """
+    css = (FRONTEND / "css" / "styles.css").read_text(encoding="utf-8")
+    header_rule = css.split(".site-header .header-inner {", 1)[1].split("}", 1)[0]
+    assert "display: grid" in header_rule
+    assert "grid-template-columns: 1fr auto 1fr" in header_rule
+    # The narrow layout is still the flex row with the Menu button in it.
+    assert ".site-header[data-nav-open=\"true\"] .workspace-nav-bar" in css
+
+
+def test_the_session_hint_is_a_display_hint_and_nothing_more():
+    """One letter, for one tab. No identity, and it opens no door."""
+    source = (FRONTEND / "js" / "session-hint.js").read_text(encoding="utf-8")
+
+    # Comments say what it is not; the code is what is checked here.
+    code = "\n".join(
+        line for line in source.splitlines() if not line.strip().startswith("//")
+    )
+
+    assert "window.sessionStorage" in code
+    assert "localStorage" not in code, "the hint must die with the tab"
+    for forbidden in ("email", "role", "token", "is_admin", "is_approved", "user_id"):
+        assert forbidden not in code, f"the hint must never carry {forbidden}"
+    # What is written is one letter, nothing else.
+    assert 'setItem(KEY, JSON.stringify({ i: letter }))' in code
+    assert 'String(initial || "").slice(0, 2)' in code
+    # It draws; it never navigates.
+    assert "location" not in source
+    assert "fetch(" not in source
+
+    # Cleared on sign-out and on every 401, both of which go through
+    # redirectToLogin, and never consulted in place of /auth/me.
+    auth_js = (FRONTEND / "js" / "auth.js").read_text(encoding="utf-8")
+    redirect_fn = auth_js.split("function redirectToLogin(", 1)[1].split("\n  }", 1)[0]
+    assert "PodLensSessionHint.clear()" in redirect_fn
+    assert "PodLensSessionHint" not in auth_js.split("async function init(", 1)[1].split(
+        "currentUser = user", 1
+    )[0], "init() must decide from /auth/me alone"

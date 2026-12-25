@@ -1314,6 +1314,11 @@ const PodLensApp = (() => {
   }
 
   document.addEventListener("DOMContentLoaded", async () => {
+    // Before the /auth/me await: the hero is on screen from the first paint
+    // (body carries .is-home in the markup), so waiting for the network here
+    // would let its wave appear a second or two after everything around it.
+    buildHomeWave();
+
     // Resolve who is signed in before any /api/* call. init() returns false when
     // it has already redirected to the sign-in page or shown the waiting-for-
     // approval screen, in which case loading workspace data would only produce
@@ -1327,8 +1332,6 @@ const PodLensApp = (() => {
     if (typeof PodLensAlignment !== "undefined") PodLensAlignment.init();
     setStatusPanel(false);
     setFormError(null);
-    // Before navigateTo, so the hero is complete the first time it is shown.
-    buildHomeWave();
     navigateTo("view-target");
     watchHomeHero();
 

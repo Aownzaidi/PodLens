@@ -688,7 +688,9 @@ def test_google_callback_creates_and_signs_in_a_new_account(google_client, db):
         response = test_client.get("/auth/google/callback?code=x&state=y", follow_redirects=False)
 
         assert response.status_code == 303
-        assert response.headers["location"] == "/"
+        # ?signin=google is what lets index.html tell a failed hand-back apart
+        # from an ordinary signed-out visit; the path is still the app home.
+        assert response.headers["location"] == "/?signin=google"
         # The redirect landed the browser in a signed-in, auto-approved session.
         me = test_client.get("/auth/me")
         assert me.status_code == 200
@@ -790,6 +792,41 @@ def test_google_callback_redirects_to_login_when_the_exchange_fails(google_clien
     build, _ = google_client(raises=RuntimeError("bad state"))
     with build as test_client:
         response = test_client.get("/auth/google/callback?code=x", follow_redirects=False)
+
+        assert response.status_code == 303
+        assert response.headers["location"] == "/login.html?error=google_failed"
+        assert test_client.get("/auth/me").status_code == 401
+
+
+def test_google_callback_signs_in_despite_a_stale_session_cookie(google_client, db):
+    """The first Google sign-in after a server restart.
+
+    The browser still holds the cookie it had before the restart, which may be
+    unreadable (a different signing key) or hold a session from the previous
+    process. Either way the callback must issue a fresh signed-in session, not
+    hand the browser back to the login page.
+    """
+    build, _ = google_client(token=google_token())
+    with build as test_client:
+        test_client.cookies.set("podlens_session", "not-a-valid-signed-cookie")
+        response = test_client.get(
+            "/auth/google/callback?code=x&state=y", follow_redirects=False
+        )
+
+        assert response.status_code == 303
+        assert response.headers["location"] == "/?signin=google"
+        assert test_client.get("/auth/me").status_code == 200
+
+
+def test_google_callback_rejects_a_state_that_does_not_match(google_client):
+    """The state check stays: a mismatch ends at the login page, never signed in."""
+    from authlib.integrations.base_client.errors import MismatchingStateError
+
+    build, _ = google_client(raises=MismatchingStateError())
+    with build as test_client:
+        response = test_client.get(
+            "/auth/google/callback?code=x&state=forged", follow_redirects=False
+        )
 
         assert response.status_code == 303
         assert response.headers["location"] == "/login.html?error=google_failed"

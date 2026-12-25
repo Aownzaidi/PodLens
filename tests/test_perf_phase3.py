@@ -325,17 +325,19 @@ def test_page_scripts_are_deferred_and_html2pdf_is_not_in_the_head():
     for page in ("index.html", "discovery.html", "login.html"):
         html = (FRONTEND / page).read_text(encoding="utf-8")
         for tag in re.findall(r'<script[^>]*src="js/[^"]+"[^>]*>', html):
-            if "theme.js" in tag:
-                # Deliberately render-blocking: it applies the stored theme
-                # before the first paint.
-                assert "defer" not in tag, f"theme.js must stay blocking in {page}"
+            if "theme.js" in tag or "session-hint.js" in tag:
+                # Deliberately render-blocking: one applies the stored theme
+                # before the first paint, the other decides whether the header
+                # is drawn with an account in it. Both exist to make the first
+                # paint final, which a deferred script cannot do.
+                assert "defer" not in tag, f"{tag} must stay blocking in {page}"
             else:
                 assert "defer" in tag, f"not deferred in {page}: {tag}"
         head = html.split("</head>")[0]
         assert not re.search(r'<script[^>]*html2pdf', head), (
             f"{page} still loads html2pdf in the head"
         )
-        assert "?v=40" in html and "?v=39" not in html, f"{page} has a stale ?v= value"
+        assert "?v=43" in html and "?v=42" not in html, f"{page} has a stale ?v= value"
 
 
 def test_html_pages_are_served_no_cache():

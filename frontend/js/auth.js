@@ -20,10 +20,44 @@ const PodLensAuth = (() => {
   // in-flight API calls failing at once cannot each start their own navigation.
   let redirecting = false;
 
-  function redirectToLogin() {
+  /**
+   * True when the Google callback is what sent the browser to this page.
+   *
+   * The callback redirects to "/?signin=google". Arriving here signed out with
+   * that marker means Google accepted the sign-in but the session did not
+   * survive the hop back, which must not look like an ordinary signed-out
+   * visit: the login page is told to say what happened.
+   */
+  function cameFromGoogle() {
+    try {
+      return new URLSearchParams(window.location.search).get("signin") === "google";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function redirectToLogin(errorCode) {
     if (redirecting) return;
     redirecting = true;
-    window.location.href = LOGIN_PAGE;
+    // Every route to this function is a 401 or a sign-out, so the tab's
+    // display hint is stale: drop it, or the sign-in page's own next load
+    // would draw a signed-in header.
+    if (typeof PodLensSessionHint !== "undefined") PodLensSessionHint.clear();
+    window.location.href = errorCode
+      ? `${LOGIN_PAGE}?error=${encodeURIComponent(errorCode)}`
+      : LOGIN_PAGE;
+  }
+
+  /** Drop ?signin=google once the workspace is up, without reloading. */
+  function clearGoogleMarker() {
+    if (!cameFromGoogle()) return;
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("signin");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    } catch (_) {
+      // Cosmetic only: a browser that refuses this just keeps the parameter.
+    }
   }
 
   function getUser() {
@@ -77,6 +111,14 @@ const PodLensAuth = (() => {
     const avatar = document.getElementById("account-avatar");
     if (avatar) {
       avatar.textContent = initialFor(user);
+    }
+
+    // One letter, for this tab only, so the next page it opens draws the
+    // account and the Analyze button at the first paint instead of a second
+    // later. It is a hint about what to draw, never about what is allowed.
+    if (typeof PodLensSessionHint !== "undefined") {
+      PodLensSessionHint.remember(initialFor(user));
+      PodLensSessionHint.markKnown();
     }
 
     const trigger = document.getElementById("account-menu-btn");
@@ -202,15 +244,21 @@ const PodLensAuth = (() => {
       user = await fetchMe();
     } catch (_) {
       // The server is unreachable or erroring. Not an authentication answer, so
-      // do not bounce the user to a sign-in page that will not load either.
+      // do not bounce the user to a sign-in page that will not load either --
+      // unless Google just sent us here, where silence would leave a blank page
+      // at the end of a sign-in attempt.
+      if (cameFromGoogle()) redirectToLogin("google_session_lost");
       return false;
     }
 
     if (!user) {
-      redirectToLogin();
+      // Unchanged for an ordinary signed-out visit; only the Google round trip
+      // adds a reason, so the login page can explain rather than just reappear.
+      redirectToLogin(cameFromGoogle() ? "google_session_lost" : undefined);
       return false;
     }
 
+    clearGoogleMarker();
     currentUser = user;
     renderHeader(user);
 

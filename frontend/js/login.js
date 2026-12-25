@@ -23,6 +23,9 @@ const PodLensLogin = (() => {
     google_not_configured:
       "Google sign-in is not set up on this server. Use your email and password.",
     google_failed: "Google sign-in did not complete. Try again.",
+    google_session_lost:
+      "Google signed you in, but the session did not reach this browser. " +
+      "Try again, and allow cookies for this site if the problem repeats.",
     email_not_verified:
       "That Google account has no verified email address. Verify it with Google first.",
     pending_approval: "Your account is waiting for approval by the project team.",

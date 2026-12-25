@@ -8,7 +8,7 @@
      browser which ignores these tags and asks for /favicon.ico anyway gets a
      file instead of a 404. Both are served by the StaticFiles mount, so no
      route and no backend change is involved. -->
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=40" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=43" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <!-- Bricolage Grotesque for headings, Figtree for body text. Neither is
      vendored in this repo (there is no frontend/fonts directory), so both come
@@ -20,15 +20,25 @@
   href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=40" />
+<link rel="stylesheet" href="css/styles.css?v=43" />
 <!-- In <head> on purpose: applies a stored light/dark choice before the first
      paint. Light is the default for a new visitor, so there is nothing to apply
      unless dark was explicitly chosen. -->
-<script src="js/theme.js?v=40"></script>
+<script src="js/theme.js?v=43"></script>
+<!-- Also in <head>, and for the same reason: it decides, before the first
+     paint, whether the header is drawn with an account in it. A display hint
+     for this tab only; /auth/me is still what says who you are. -->
+<script src="js/session-hint.js?v=43"></script>
 <!-- html2pdf is NOT loaded here. It is ~0.3 MB and only the report export uses
      it, so js/report.js fetches it from the CDN on the first export instead. -->
 </head>
-<body>
+<!-- class="is-home" is in the markup, not added by script: My videos is the view
+     this page opens on, and the home layout has to be in effect at the first
+     paint. Adding it from js/app.js meant the hero was first painted with the
+     ordinary capped main column -- a narrow band with a gutter on each side --
+     until /auth/me answered. js/app.js takes the class off as soon as any other
+     view opens, and puts it back on the way home. -->
+<body class="is-home">
 
 <a class="skip-link" href="#main-content">Skip to content</a>
 
@@ -48,7 +58,7 @@
          wordmark next to it, so it carries an empty alt rather than repeating
          the name. -->
     <button type="button" class="brand-wrapper" id="brand-home-link" title="Back to My videos">
-      <img src="logo.webp?v=40" alt="" class="brand-logo" width="28" height="28" />
+      <img src="logo.webp?v=43" alt="" class="brand-logo" width="28" height="28" />
       <span class="brand-meta">
         <span class="brand-name">PodLens</span>
       </span>
@@ -868,22 +878,22 @@
 
 <!-- Frontend Scripts (Cache-busted) -->
 <!-- auth.js first: app.js waits on PodLensAuth.init() before loading any data. -->
-<script defer src="js/auth.js?v=40"></script>
+<script defer src="js/auth.js?v=43"></script>
 <!-- Presentation only. Loaded before app.js, which calls into it from navigateTo. -->
-<script defer src="js/motion.js?v=40"></script>
+<script defer src="js/motion.js?v=43"></script>
 <!-- The hero's wave and its off-screen pause, shared with Discover. Before
      app.js, which asks it to build this page's wave. -->
-<script defer src="js/hero.js?v=40"></script>
-<script defer src="js/api.js?v=40"></script>
+<script defer src="js/hero.js?v=43"></script>
+<script defer src="js/api.js?v=43"></script>
 <!-- wave.js before dashboard.js, which asks it to load the episode's wave. -->
-<script defer src="js/wave.js?v=40"></script>
-<script defer src="js/dashboard.js?v=40"></script>
-<script defer src="js/comments.js?v=40"></script>
-<script defer src="js/report.js?v=40"></script>
-<script defer src="js/currentness.js?v=40"></script>
-<script defer src="js/timeline.js?v=40"></script>
-<script defer src="js/matches.js?v=40"></script>
-<script defer src="js/alignment.js?v=40"></script>
-<script defer src="js/app.js?v=40"></script>
+<script defer src="js/wave.js?v=43"></script>
+<script defer src="js/dashboard.js?v=43"></script>
+<script defer src="js/comments.js?v=43"></script>
+<script defer src="js/report.js?v=43"></script>
+<script defer src="js/currentness.js?v=43"></script>
+<script defer src="js/timeline.js?v=43"></script>
+<script defer src="js/matches.js?v=43"></script>
+<script defer src="js/alignment.js?v=43"></script>
+<script defer src="js/app.js?v=43"></script>
 </body>
 </html>

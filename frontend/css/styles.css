@@ -649,10 +649,16 @@ textarea:disabled {
 /* .header-inner also carries .container on every page, whose 1120px cap and
    2rem gutter would pull the logo into the middle of a wide screen. The bar is
    full width with a fixed inset instead, so the logo sits near the edge. */
+/* A 1fr auto 1fr grid, not a flex row: the two pills are the middle column, so
+   they sit at the centre of the bar whatever the brand on the left and the
+   action and account on the right happen to weigh. They were centred inside a
+   flexible nav before, which put them in a different place on each page and
+   moved them sideways the moment the Analyze button appeared. */
 .site-header .header-inner {
   max-width: none;
   margin: 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: var(--space-4);
   min-height: var(--bar-h);
@@ -873,6 +879,41 @@ textarea:disabled {
   gap: var(--space-2);
   flex: 0 0 auto;
   margin-left: auto;
+}
+
+/* --- The header before the server has answered ---
+
+   Three states, and in none of them may the bar change size:
+
+     data-auth-hint="in"  this tab was signed in a moment ago (js/session-hint.js)
+                          -> draw the account and the action straight away;
+     neither              nobody knows yet -> keep both slots, invisible;
+     data-auth-known      the server has answered -> the page's own rules apply,
+                          so a real guest gets no Analyze button, exactly as before.
+
+   visibility, never display: an invisible slot still occupies its width, and
+   it is out of the tab order and takes no clicks while it is invisible. */
+:root:not([data-auth-known]):not([data-auth-hint="in"]) .account {
+  visibility: hidden;
+}
+
+/* The hinted initial. :empty is the hand-over: the moment js/auth.js or
+   js/discovery.js writes the real letter, this stops drawing anything. */
+:root[data-auth-hint="in"] #account-avatar:empty::after {
+  content: var(--avatar-initial, "");
+}
+
+/* Discover hides its Analyze button until it knows the account is approved.
+   Until then the slot is held open, so the pills and the account do not slide
+   when the answer lands. !important only because [hidden] near the top of
+   this file is itself !important; specificity decides between the two. */
+:root:not([data-auth-known]) #discovery-analyzer-link[hidden] {
+  display: inline-flex !important;
+  visibility: hidden;
+}
+
+:root[data-auth-hint="in"]:not([data-auth-known]) #discovery-analyzer-link[hidden] {
+  visibility: visible;
 }
 
 /* The yellow primary action. The one button on the page that is yellow, so it
@@ -7344,8 +7385,12 @@ button.tl-fact:focus-visible {
     display: block;
   }
 
+  /* Back to a flex row here: the nav is a dropped card (out of flow) and the
+     Menu button takes its place in the bar, so the three-column grid has
+     nothing to centre. */
   .site-header .header-inner {
     position: relative;
+    display: flex;
     flex-wrap: nowrap;
   }
 

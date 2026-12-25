@@ -1241,3 +1241,80 @@ body.discovery-body .site-header {
     align-items: stretch;
   }
 }
+
+/* --- Reserved space before the first answer -------------------------------
+
+   Discover asks /discovery/topics for its topics and who is signed in, and
+   /discovery/feed for its episodes. Until those answer there is nothing to
+   draw, and what used to happen is that the page drew itself short and then
+   grew: the pills arrived, the hint changed, the cards appeared, and the wave
+   and the sheet slid down the screen a second after the first paint.
+
+   Everything below holds that space open with quiet stand-ins. None of it
+   animates, so prefers-reduced-motion has nothing to switch off. */
+
+.disc-topic-ghost {
+  /* The label is there -- it is what makes the pill the right width and puts
+     the row break in the right place -- but it is not read out or shown. */
+  color: transparent;
+  background: var(--surface-2);
+  box-shadow: none;
+  cursor: default;
+  user-select: none;
+}
+
+.disc-topic-ghost::before {
+  background: var(--border);
+}
+
+/* The line that says which storage the topics are in. Both wordings sit in
+   the same grid cell, so the paragraph is already as tall as the taller of
+   them; data-state picks the one to show, and until the server answers there
+   is no state and neither is visible. */
+.disc-hint {
+  display: grid;
+}
+
+.disc-hint-line {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+
+.disc-hint[data-state="in"] > [data-hint="in"],
+.disc-hint[data-state="out"] > [data-hint="out"] {
+  visibility: visible;
+}
+
+/* Episode cards of the real size: same grid, same border, same 16:9 picture,
+   same three rows of text, so the sheet does not change height when the real
+   ones replace them. */
+.disc-ep-ghost {
+  pointer-events: none;
+}
+
+.disc-ep-ghost .disc-pic {
+  background: var(--surface-2);
+  cursor: default;
+}
+
+.disc-ghost-line {
+  display: block;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.disc-ghost-line.is-title {
+  height: 44px;
+}
+
+.disc-ghost-line.is-meta {
+  height: 20px;
+  margin-bottom: 6px;
+  width: 70%;
+}
+
+.disc-ghost-line.is-btn {
+  margin-top: auto;
+  height: 43px;
+  border-radius: 99px;
+}

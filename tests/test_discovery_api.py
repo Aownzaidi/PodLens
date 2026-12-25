@@ -361,3 +361,45 @@ def test_discovery_frontend_routes_and_responsive_security_contract(discovery_cl
             check=False,
         )
         assert proc.returncode == 0, f"JS syntax error: {proc.stderr}"
+
+
+def test_discover_reserves_its_space_before_the_first_answer():
+    """Nothing on Discover may move once /discovery/topics answers.
+
+    The page used to draw itself as a guest -- no Analyze button, empty
+    avatar, "Guest" hint, no pills, no cards -- and then rearrange a second
+    later. Each stand-in below is what holds one of those spaces open.
+    """
+    from app.services.discovery_service import DISCOVERY_TOPICS
+
+    html = (FRONTEND / "discovery.html").read_text(encoding="utf-8")
+    css = (FRONTEND / "css" / "discovery.css").read_text(encoding="utf-8")
+    js = (FRONTEND / "js" / "discovery.js").read_text(encoding="utf-8")
+
+    # The pills are stood in for by the catalogue's own labels, which is what
+    # makes the row break in the same place and the block the same height.
+    assert 'id="discovery-topics-skeleton"' in html
+    for topic in DISCOVERY_TOPICS:
+        assert topic.label.replace("&", "&amp;") in html, (
+            f"no placeholder pill for the topic {topic.label!r}; "
+            "the reserved height will not match the real one"
+        )
+    assert "discovery-topics-skeleton" in js, "nothing ever removes the stand-in pills"
+
+    # Both wordings of the storage line exist at once and neither is shown
+    # until js/discovery.js sets the state, so its height is final from the
+    # first paint and it never says "Guest" to a signed-in reader.
+    assert 'data-hint="out"' in html and 'data-hint="in"' in html
+    assert ".disc-hint-line" in css and "visibility: hidden" in css
+    assert 'storageHint.dataset.state = "in"' in js
+    assert 'storageHint.dataset.state = "out"' in js
+
+    # Cards of the real size while the feed is in flight.
+    assert 'id="discovery-grid-skeleton"' in html
+    assert "discovery-grid-skeleton" in js
+
+    # The display hint is a hint: it is read for drawing, and the server's
+    # answer is still what decides. It never stands in for a permission.
+    assert "PodLensSessionHint.markKnown()" in js
+    assert "PodLensSessionHint.clear()" in js
+    assert "session-hint.js" in html

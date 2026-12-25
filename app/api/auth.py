@@ -40,7 +40,12 @@ SESSION_REFRESHED_AT_KEY = "refreshed_at"
 # Where the Google callback sends the browser. The callback is the one route here
 # that a *browser* lands on directly, so it redirects instead of returning JSON;
 # an error arrives at the login page as ?error=<code> and login.js renders it.
-APP_HOME_PATH = "/"
+# The ?signin=google marker is read by js/auth.js: if /auth/me still answers 401
+# on the page the callback just sent the browser to, the sign-in silently failed
+# to stick, and the login page has to say so instead of looking like a plain
+# signed-out visit. Nothing else keys off it, and it is stripped from the URL as
+# soon as the workspace loads.
+APP_HOME_PATH = "/?signin=google"
 LOGIN_PAGE_PATH = "/login.html"
 
 
@@ -108,10 +113,21 @@ def get_current_user(
     """
     user_id = request.session.get(SESSION_USER_ID_KEY)
     if not user_id:
+        # Diagnostic, no values: tells apart "the browser sent no usable session
+        # cookie at all" from "it sent one we cannot resolve to an account".
+        logger.info(
+            "401 on %s: no user id in session (session cookie present: %s).",
+            request.url.path,
+            "podlens_session" in request.cookies,
+        )
         raise _error(401, "not_signed_in", "Sign in to continue.")
 
     user = auth_service.get_user_by_id(db, int(user_id))
     if user is None:
+        logger.info(
+            "401 on %s: session carried a user id with no matching row; clearing it.",
+            request.url.path,
+        )
         request.session.clear()
         raise _error(401, "not_signed_in", "Sign in to continue.")
     maybe_refresh_session(request, settings)
@@ -331,7 +347,17 @@ async def google_login(request: Request, settings: Settings = Depends(get_settin
     client = get_google_client(settings)
     if client is None:
         raise _google_unconfigured()
-    return await client.authorize_redirect(request, settings.oauth_redirect_url)
+    started = time.monotonic()
+    response = await client.authorize_redirect(request, settings.oauth_redirect_url)
+    # Diagnostic, no values: the first call in a fresh process also downloads
+    # Google's OpenID metadata, so a slow or failing first sign-in shows up here
+    # as a long elapsed time rather than as an unexplained return to /login.html.
+    logger.info(
+        "Google authorize redirect issued in %.2fs (state stored in session: %s).",
+        time.monotonic() - started,
+        any(key.startswith("_state_google_") for key in request.session),
+    )
+    return response
 
 
 @router.get("/google/callback")
@@ -353,7 +379,19 @@ async def google_callback(
     try:
         token = await client.authorize_access_token(request)
     except Exception as exc:  # authlib raises a family of OAuth/JWT errors
-        logger.warning("Google OAuth callback failed: %s", exc)
+        # Diagnostic, no values: the exception class separates a missing/stale
+        # state cookie (MismatchingStateError) from a failed call out to Google
+        # (metadata, token endpoint or JWKS), which is what differs between the
+        # first sign-in after a restart and the ones after it.
+        logger.warning(
+            "Google OAuth callback failed: %s: %s "
+            "(session cookie present: %s, state in session: %s, state in query: %s).",
+            type(exc).__name__,
+            exc,
+            "podlens_session" in request.cookies,
+            any(key.startswith("_state_google_") for key in request.session),
+            "state" in request.query_params,
+        )
         return _login_redirect("google_failed")
 
     claims = _extract_google_claims(token)
