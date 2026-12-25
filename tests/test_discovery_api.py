@@ -75,14 +75,14 @@ def _sign_in_user(client: TestClient, SessionLocal, *, email: str = "pod@example
             email=email,
             name="Podcast Fan",
             settings=settings,
-            password="correct horse battery",
+            password="Correct-Horse-Battery9",
         )
         user.is_approved = True
         db.commit()
         db.refresh(user)
     resp = client.post(
         "/auth/login",
-        json={"email": email, "password": "correct horse battery"},
+        json={"email": email, "password": "Correct-Horse-Battery9"},
     )
     assert resp.status_code == 200
     return user

@@ -53,7 +53,8 @@ def _find_check_constraint_sql(table_name: str, constraint_name: str, dialect) -
 
 @pytest.mark.parametrize("dialect", [sqlite.dialect(), postgresql.dialect()], ids=["sqlite", "postgresql"])
 def test_all_tables_and_indexes_compile_for_sqlite_and_postgresql(dialect):
-    assert len(Base.metadata.tables) == 21
+    # 22 since the per-user ownership table "user_videos" was added.
+    assert len(Base.metadata.tables) == 22
     for table in Base.metadata.tables.values():
         ddl = str(CreateTable(table).compile(dialect=dialect))
         assert f"CREATE TABLE {table.name}" in ddl
@@ -304,9 +305,12 @@ def test_database_settings_defaults_and_validation(monkeypatch):
     cfg = Settings(_env_file=None)
     assert cfg.database_url == "sqlite:///./podlens.db"
     assert cfg.db_pool_pre_ping is True
-    assert cfg.db_pool_size == 5
-    assert cfg.db_max_overflow == 10
-    assert cfg.db_pool_recycle == 300
+    # 6 + 9 (was 5 + 10): the Timeline & alignment page starts six reads at once,
+    # and the ceiling of 15 connections per process is unchanged.
+    assert cfg.db_pool_size == 6
+    assert cfg.db_max_overflow == 9
+    assert cfg.db_pool_size + cfg.db_max_overflow == 15
+    assert cfg.db_pool_recycle == 1800
     assert cfg.db_connection_mode == "auto"
 
     # Environment variable overrides & postgres:// scheme normalization

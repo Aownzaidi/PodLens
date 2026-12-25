@@ -59,15 +59,36 @@ def comment_to_view(comment: Comment) -> CommentView:
     )
 
 
-def load_analysis_view(db: Session, analysis_id: int) -> AnalysisView:
-    analysis = repository.get_analysis_result(db, analysis_id)
+def load_analysis_view(
+    db: Session, analysis_id: int, *, analysis: AnalysisResult | None = None
+) -> AnalysisView:
+    """Load an analysis with just the comments the dashboard and report render.
+
+    ``analysis`` lets a caller that has already loaded and access-checked the row
+    pass it in, so one request does not SELECT ``analysis_results`` twice.
+
+    Only the important comments are fetched, by id. The dashboard and report show
+    nothing else, and the comments table pages straight from SQL via
+    ``repository.get_comments_page``, so pulling every comment for the video here
+    was transferring the whole comment set to serve a handful of rows.
+
+    ``AnalysisView.comments`` therefore holds only those important comments. It is
+    no longer a full set to filter in memory -- ``filter_comments`` stays available
+    for callers that load their own list.
+    """
+    if analysis is None:
+        analysis = repository.get_analysis_result(db, analysis_id)
     if analysis is None:
         raise AnalysisNotFoundError(f"Analysis '{analysis_id}' was not found.")
 
     video = analysis.video
-    comments = repository.get_comments_for_video(db, video.id)
 
     important_ids = set(json.loads(analysis.important_comment_ids) if analysis.important_comment_ids else [])
+    comments = (
+        repository.get_comments_by_ids_for_analysis(db, sorted(important_ids))
+        if important_ids
+        else []
+    )
     important_comments = [
         comment_to_view(c) for c in comments if c.id in important_ids
     ]

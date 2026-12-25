@@ -55,6 +55,8 @@ from app.core.exceptions import (
 from app.database import repository
 from app.database.alignment_repository import (
     _SUPPORTED_CLEAN_RUN_STATUSES,
+    MAX_DECISIONS_PAGE_SIZE,
+    RequestRowCache,
     get_alignment_decision_for_comment,
     get_alignment_decisions_page,
     get_comment_alignment_decisions_with_matches,
@@ -75,6 +77,7 @@ from app.models.database_models import (
     Transcript,
     TranscriptSelectionMode,
     TranscriptStatus,
+    Video,
 )
 from app.services.alignment_compatibility import (
     compute_alignment_compatibility_fingerprint,
@@ -661,9 +664,15 @@ def _resolve_video_and_transcript_ro(
     video_id: str,
     *,
     transcript_id: int | None = None,
+    video: Video | None = None,
 ) -> tuple[int, Transcript, str]:
-    """Validate video_id, transcript ownership, and Option C resolution read-only."""
-    video = repository.get_video_by_video_id(db, video_id)
+    """Validate video_id, transcript ownership, and Option C resolution read-only.
+
+    ``video`` lets the caller supply an already-loaded row so a single request does
+    not re-SELECT it; when omitted the row is loaded here exactly as before.
+    """
+    if video is None:
+        video = repository.get_video_by_video_id(db, video_id)
     if video is None:
         raise HTTPException(
             status_code=404,
@@ -703,13 +712,38 @@ def _resolve_video_and_transcript_ro(
             )
         return int(video.id), tx, TranscriptSelectionMode.MANUAL.value
 
-    tx = repository.resolve_selected_transcript(db, video.id)
+    # `pref` was already read just above; pass it through so Option C resolution
+    # does not re-SELECT video_transcript_preferences for the same video.
+    tx = repository.resolve_selected_transcript(db, video.id, pref=pref)
     if tx is None:
         raise HTTPException(
             status_code=404,
             detail=f"No available transcript found for video '{video_id}'.",
         )
     return int(video.id), tx, TranscriptSelectionMode.AUTOMATIC.value
+
+
+def _resolve_access_and_transcript_ro(
+    db: Session,
+    user,
+    video_id: str,
+    *,
+    transcript_id: int | None = None,
+) -> tuple[int, Transcript, str]:
+    """Ownership check + Option C transcript resolution with one video SELECT.
+
+    The access decision is unchanged: the same ``check_video_ownership_for_user``
+    verdict produces the same 404, and the same transcript resolution rules apply.
+    The only difference is that the ``videos`` row is read once per request and
+    reused for both steps instead of being read once for each.
+    """
+    video = repository.get_video_by_video_id(db, video_id)
+    if not repository.check_video_ownership_for_user(db, user, video_id, video=video):
+        db.rollback()
+        raise HTTPException(status_code=404, detail=f"Video '{video_id}' not found.")
+    return _resolve_video_and_transcript_ro(
+        db, video_id, transcript_id=transcript_id, video=video
+    )
 
 
 def currentness_prelude_ro(
@@ -776,8 +810,15 @@ def _compute_currentness_ro(
     latest_attempt: CommentAlignmentRun | None,
     lock_key: tuple[str, int],
     settings: Settings,
+    rows: RequestRowCache | None = None,
 ) -> tuple[str, list[str]]:
-    """Determine read-only currentness status without loading ML model weights."""
+    """Determine read-only currentness status without loading ML model weights.
+
+    ``rows`` is the request's shared row cache. The comments and segments read
+    here are the same ones run validation needs, so whichever runs first loads
+    them and the other reuses them inside the same transaction. The fingerprints
+    and the resulting status are computed from identical data either way.
+    """
     early = currentness_prelude_ro(
         clean_run=clean_run,
         latest_attempt=latest_attempt,
@@ -803,8 +844,12 @@ def _compute_currentness_ro(
         reasons.append("embedding_revision_unverified_without_model_load")
         return "compatibility_unverified", reasons
 
-    comments = load_video_comments_for_alignment(db, video_pk)
-    raw_segments = repository.get_transcript_segments(db, transcript.id)
+    if rows is not None:
+        comments = rows.comments_for_video(video_pk)
+        raw_segments = rows.segments_for_transcript(transcript.id)
+    else:
+        comments = load_video_comments_for_alignment(db, video_pk)
+        raw_segments = repository.get_transcript_segments(db, transcript.id)
     ts_available = bool(transcript.timestamp_available)
     seg_fp, cov_start, cov_end = compute_transcript_segment_fingerprint(
         transcript_id=transcript.id,
@@ -1208,25 +1253,51 @@ def get_comment_alignment_status(
         latest_run = get_latest_alignment_run(db, tx_id)
         pending_run = get_latest_pending_alignment_run(db, tx_id)
         term = _ALIGNMENT_JOB_MANAGER.get_latest_terminal_job(lock_key)
+
+        # Snapshot every field needed below BEFORE the rollback. The rollback
+        # expires both ORM instances, so touching an attribute afterwards issues
+        # a fresh SELECT -- and a run row the worker has meanwhile replaced is
+        # gone by then, which raised ObjectDeletedError and answered 500 to a
+        # poller that happened to ask at that moment.
+        pending = None
+        if pending_run is not None:
+            pending = {
+                "id": int(pending_run.id),
+                "status": pending_run.status.value,
+            }
+        latest = None
+        if latest_run is not None:
+            latest = {
+                "id": int(latest_run.id),
+                "status": latest_run.status,
+                "transcript_version_snapshot": int(latest_run.transcript_version_snapshot),
+                "selection_mode": str(latest_run.selection_mode),
+                "reused_comment_count": int(latest_run.reused_comment_count),
+                "newly_processed_comment_count": int(latest_run.newly_processed_comment_count),
+                "retry_recommended": bool(latest_run.retry_recommended),
+                "error_message": latest_run.error_message,
+                "started_at": latest_run.started_at,
+                "completed_at": latest_run.completed_at,
+            }
         db.rollback()
 
         # Check active/stale persisted PENDING or newer DB run before returning cached terminal job
-        if pending_run is not None and not _IN_PROCESS_ALIGNMENT_GUARD.is_active(lock_key):
+        if pending is not None and not _IN_PROCESS_ALIGNMENT_GUARD.is_active(lock_key):
             return CommentAlignmentStatusResponse(
                 video_id=video_id,
                 transcript_id=tx_id,
                 transcript_version=tx_ver,
                 selection_mode=selection_mode,
                 lifecycle_status="interrupted_pending",
-                persisted_status=pending_run.status.value,
-                pending_run_id=int(pending_run.id),
+                persisted_status=pending["status"],
+                pending_run_id=pending["id"],
                 retry_recommended=True,
                 stale_pending_detected=True,
                 error_message="Persisted pending attempt has no active in-process worker.",
             )
 
         if term is not None and (
-            latest_run is None or int(latest_run.id) <= int(term.result_run_id or 0)
+            latest is None or latest["id"] <= int(term.result_run_id or 0)
         ):
             return CommentAlignmentStatusResponse(
                 job_id=term.job_id,
@@ -1248,7 +1319,7 @@ def get_comment_alignment_status(
                 completed_at=term.completed_at,
             )
 
-        if latest_run is None:
+        if latest is None:
             return CommentAlignmentStatusResponse(
                 video_id=video_id,
                 transcript_id=tx_id,
@@ -1260,22 +1331,22 @@ def get_comment_alignment_status(
         return CommentAlignmentStatusResponse(
             video_id=video_id,
             transcript_id=tx_id,
-            transcript_version=int(latest_run.transcript_version_snapshot),
-            selection_mode=str(latest_run.selection_mode),
-            lifecycle_status=latest_run.status.value,
-            persisted_status=latest_run.status.value,
+            transcript_version=latest["transcript_version_snapshot"],
+            selection_mode=latest["selection_mode"],
+            lifecycle_status=latest["status"].value,
+            persisted_status=latest["status"].value,
             result_run_id=(
-                int(latest_run.id)
-                if latest_run.status in _SUPPORTED_CLEAN_RUN_STATUSES
-                and latest_run.status not in (CommentAlignmentRunStatus.PENDING, CommentAlignmentRunStatus.FAILED)
+                latest["id"]
+                if latest["status"] in _SUPPORTED_CLEAN_RUN_STATUSES
+                and latest["status"] not in (CommentAlignmentRunStatus.PENDING, CommentAlignmentRunStatus.FAILED)
                 else None
             ),
-            reused_comment_count=int(latest_run.reused_comment_count),
-            newly_processed_comment_count=int(latest_run.newly_processed_comment_count),
-            retry_recommended=bool(latest_run.retry_recommended),
-            error_message=latest_run.error_message,
-            accepted_at=latest_run.started_at,
-            completed_at=latest_run.completed_at,
+            reused_comment_count=latest["reused_comment_count"],
+            newly_processed_comment_count=latest["newly_processed_comment_count"],
+            retry_recommended=latest["retry_recommended"],
+            error_message=latest["error_message"],
+            accepted_at=latest["started_at"],
+            completed_at=latest["completed_at"],
         )
 
 
@@ -1294,18 +1365,19 @@ def get_comment_alignment_overview(
         settings = _get_effective_settings()
         session_factory = _session_factory_for_db(db)
         _begin_consistent_deferred_read_tx(db)
-        if not repository.check_video_ownership_for_user(db, user, video_id):
-            db.rollback()
-            raise HTTPException(status_code=404, detail=f"Video '{video_id}' not found.")
-        video_pk, tx, selection_mode = _resolve_video_and_transcript_ro(
-            db, video_id, transcript_id=transcript_id
+        video_pk, tx, selection_mode = _resolve_access_and_transcript_ro(
+            db, user, video_id, transcript_id=transcript_id
         )
         tx_id = int(tx.id)
         tx_ver = int(tx.version_number)
         engine_key = _engine_lock_key_from_session_factory(session_factory)
         lock_key = (engine_key, tx_id)
 
-        clean_run = get_latest_clean_completed_alignment_run(db, tx_id)
+        rows = RequestRowCache(
+            db, transcript_id=tx_id, video_pk=video_pk, transcript=tx,
+            eager_membership=True,  # the currentness check below needs these rows
+        )
+        clean_run = get_latest_clean_completed_alignment_run(db, tx_id, rows=rows)
         latest_attempt = get_latest_alignment_run(db, tx_id)
         currentness, reasons = _compute_currentness_ro(
             db,
@@ -1315,6 +1387,7 @@ def get_comment_alignment_overview(
             latest_attempt=latest_attempt,
             lock_key=lock_key,
             settings=settings,
+            rows=rows,
         )
         out = _run_to_overview_out(
             video_id=video_id,
@@ -1338,13 +1411,23 @@ def list_comment_alignment_matches(
     video_id: str,
     transcript_id: Optional[int] = Query(default=None, ge=1),
     run_id: Optional[int] = Query(default=None, ge=1),
-    limit: int = Query(default=50, ge=1, le=100),
+    limit: int = Query(default=50, ge=1, le=MAX_DECISIONS_PAGE_SIZE),
     offset: int = Query(default=0, ge=0),
     decision_status: Optional[str] = Query(default=None),
     alignment_source: Optional[str] = Query(default=None),
     spam_status: Optional[str] = Query(default=None),
     sort_by: str = Query(default="decision_id"),
     sort_order: str = Query(default="asc"),
+    include_currentness: bool = Query(
+        default=True,
+        description=(
+            "When false, skip the currentness check and return "
+            "currentness_status=null. The Timeline page uses this because the "
+            "overview endpoint already reports the status for the same run, and "
+            "repeating the check costs a full comment+segment reload. Ownership "
+            "and transcript resolution are unaffected."
+        ),
+    ),
     db: Session = Depends(get_db),
     user=Depends(require_approved_user),
 ):
@@ -1364,11 +1447,8 @@ def list_comment_alignment_matches(
         settings = _get_effective_settings()
         session_factory = _session_factory_for_db(db)
         _begin_consistent_deferred_read_tx(db)
-        if not repository.check_video_ownership_for_user(db, user, video_id):
-            db.rollback()
-            raise HTTPException(status_code=404, detail=f"Video '{video_id}' not found.")
-        video_pk, tx, _selection_mode = _resolve_video_and_transcript_ro(
-            db, video_id, transcript_id=transcript_id
+        video_pk, tx, _selection_mode = _resolve_access_and_transcript_ro(
+            db, user, video_id, transcript_id=transcript_id
         )
         tx_id = int(tx.id)
         engine_key = _engine_lock_key_from_session_factory(session_factory)
@@ -1388,25 +1468,37 @@ def list_comment_alignment_matches(
                     status_code=409,
                     detail=f"Alignment run '{run_id}' is not a complete result snapshot (status='{target_run.status.value}').",
                 )
-            currentness = "historical"
+            currentness = "historical" if include_currentness else None
         else:
-            target_run = get_latest_clean_completed_alignment_run(db, tx_id)
+            rows = RequestRowCache(
+                db, transcript_id=tx_id, video_pk=video_pk, transcript=tx,
+                eager_membership=include_currentness,
+            )
+            target_run = get_latest_clean_completed_alignment_run(db, tx_id, rows=rows)
             if target_run is None:
                 db.rollback()
                 raise HTTPException(
                     status_code=404,
                     detail=f"No completed comment alignment run found for transcript '{tx_id}'.",
                 )
-            latest_attempt = get_latest_alignment_run(db, tx_id)
-            currentness, _reasons = _compute_currentness_ro(
-                db,
-                video_pk=video_pk,
-                transcript=tx,
-                clean_run=target_run,
-                latest_attempt=latest_attempt,
-                lock_key=lock_key,
-                settings=settings,
-            )
+            if not include_currentness:
+                # The caller already has the status for this run from the overview
+                # endpoint. Report "not asked for" as null rather than guessing --
+                # in particular never "current_verified", which would assert a
+                # check that did not run.
+                currentness = None
+            else:
+                latest_attempt = get_latest_alignment_run(db, tx_id)
+                currentness, _reasons = _compute_currentness_ro(
+                    db,
+                    video_pk=video_pk,
+                    transcript=tx,
+                    clean_run=target_run,
+                    latest_attempt=latest_attempt,
+                    lock_key=lock_key,
+                    settings=settings,
+                    rows=rows,
+                )
 
         page_rows, total = get_alignment_decisions_page(
             db,
@@ -1489,7 +1581,11 @@ def get_single_comment_alignment_match(
                 )
             currentness = "historical"
         else:
-            target_run = get_latest_clean_completed_alignment_run(db, tx_id)
+            rows = RequestRowCache(
+                db, transcript_id=tx_id, video_pk=video_pk, transcript=tx,
+                eager_membership=True,
+            )
+            target_run = get_latest_clean_completed_alignment_run(db, tx_id, rows=rows)
             if target_run is None:
                 db.rollback()
                 raise HTTPException(
@@ -1505,6 +1601,7 @@ def get_single_comment_alignment_match(
                 latest_attempt=latest_attempt,
                 lock_key=lock_key,
                 settings=settings,
+                rows=rows,
             )
 
         pair = get_alignment_decision_for_comment(

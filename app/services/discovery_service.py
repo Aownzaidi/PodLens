@@ -15,6 +15,7 @@ import json
 import logging
 import re
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterable, Sequence
@@ -60,6 +61,16 @@ _ATOM_NS = {
 }
 
 _MAX_INTERESTS_PER_USER = 10
+
+# Feed cold path: the per-channel RSS reads run concurrently, so the feed waits
+# roughly one channel's latency instead of the sum of all of them. The timeout is
+# deliberately shorter than _fetch_channel_rss_entries' 5 s default -- with the
+# reads overlapped, the slowest channel sets the floor for the whole feed, and a
+# channel that does not answer in time falls through to the existing playlistItems
+# fallback rather than holding the page.
+_FEED_RSS_TIMEOUT_SECONDS = 3.0
+_FEED_RSS_MAX_WORKERS = 8
+
 _MIN_STRICT_PODCAST_SECONDS = 900  # 15 minutes absolute minimum (with strong podcast signals)
 _MIN_GENERAL_PODCAST_SECONDS = 1200  # 20 minutes minimum for unbranded search hits
 _TAG_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
@@ -915,7 +926,9 @@ def get_discovery_feed(
     channels, channel_interest_map = _channels_for_interests(norm_interests)
     yt = youtube_service or _build_youtube_service(cfg)
     fetch_rss = rss_fetcher or (
-        lambda cid, cname: _fetch_channel_rss_entries(cid, cname, max_items=4)
+        lambda cid, cname: _fetch_channel_rss_entries(
+            cid, cname, max_items=4, timeout_seconds=_FEED_RSS_TIMEOUT_SECONDS
+        )
     )
 
     rss_by_id: dict[str, VideoMetadata] = {}
@@ -923,13 +936,30 @@ def get_discovery_feed(
     quota_fallback_used = False
     notice: str | None = None
 
-    for cid, cname in channels:
-        entries: list[VideoMetadata] = []
-        if cfg.discovery_use_rss_feeds or rss_fetcher is not None:
+    # The channel RSS reads are independent 0-quota HTTP GETs that touch no DB
+    # session, so they run concurrently instead of one-after-another. Results are
+    # collected by channel index, so the feed's channel order is unchanged, and a
+    # channel that raises contributes an empty list exactly as the sequential
+    # version did -- one bad channel still cannot fail the feed.
+    rss_results: list[list[VideoMetadata]] = [[] for _ in channels]
+    if channels and (cfg.discovery_use_rss_feeds or rss_fetcher is not None):
+        def _safe_fetch(idx_channel: tuple[int, tuple[str, str]]) -> tuple[int, list[VideoMetadata]]:
+            idx, (cid, cname) = idx_channel
             try:
-                entries = fetch_rss(cid, cname)
-            except Exception as exc:
+                return idx, list(fetch_rss(cid, cname) or [])
+            except Exception as exc:  # noqa: BLE001 - one channel must not fail the feed
                 logger.debug("RSS fetch failed for channel %s (%s): %s", cid, cname, exc)
+                return idx, []
+
+        with ThreadPoolExecutor(
+            max_workers=min(_FEED_RSS_MAX_WORKERS, len(channels)),
+            thread_name_prefix="discovery-rss",
+        ) as pool:
+            for idx, entries in pool.map(_safe_fetch, list(enumerate(channels))):
+                rss_results[idx] = entries
+
+    for channel_index, (cid, cname) in enumerate(channels):
+        entries: list[VideoMetadata] = rss_results[channel_index]
 
         if not entries and yt is not None:
             try:

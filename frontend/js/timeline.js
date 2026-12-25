@@ -716,8 +716,34 @@ const PodLensTimeline = (() => {
       if (knownMode === MODE_TIMESTAMP) request.bucketSeconds = controls.bucketSeconds;
       else if (knownMode === MODE_ESTIMATED) request.bucketCount = controls.bucketCount;
 
-      const data = await PodLensApi.getSentimentTimeline(videoId, request);
+      const reuse = takePrefetched(videoId, request);
+      let data;
+      if (reuse) {
+        const settled = await reuse;
+        if (settled.error) throw settled.error;
+        data = settled.value;
+      } else {
+        data = await PodLensApi.getSentimentTimeline(videoId, request);
+      }
       if (nextVideoId !== videoId) return;
+
+      // A speculative prefetch is answered for whatever the latest clean run was
+      // at that moment. If an alignment finished in between, the timeline would
+      // describe a different run than the status strip above it, so refetch once
+      // -- the same guard the matched comments apply. Only a prefetch can
+      // disagree; a direct read is already pinned to the current run.
+      if (reuse && overview && overview.run_id != null) {
+        const servedRunId = data && data.run ? data.run.run_id : null;
+        if (servedRunId != null && Number(servedRunId) !== Number(overview.run_id)) {
+          // refresh: the prefetched (wrong-run) answer is already in the read
+          // cache under this exact path, so the retry must bypass and replace it.
+          data = await PodLensApi.getSentimentTimeline(videoId, {
+            ...request,
+            refresh: true,
+          });
+          if (nextVideoId !== videoId) return;
+        }
+      }
       data._currentnessNote = currentnessNote(data, overview);
       timeline = data;
     } catch (err) {
@@ -735,6 +761,68 @@ const PodLensTimeline = (() => {
     }
     loading = false;
     draw();
+  }
+
+  // Speculative first fetch, started before the overview resolves so the
+  // timeline request does not queue behind it. Only valid for a first load of a
+  // video, where the request parameters are exactly the defaults below.
+  let prefetched = null; // { videoId, promise }
+
+  function prefetch(nextVideoId) {
+    if (!nextVideoId) return;
+    if (prefetched && prefetched.videoId === nextVideoId) return;
+    if (nextVideoId === videoId && timeline) return; // already loaded; nothing to gain
+    const prefetchRequest = {
+      verifyCurrentness: true,
+      includeSegments: false,
+      minSample: controls.minSample,
+    };
+    prefetched = {
+      videoId: nextVideoId,
+      // Wrapped so an early rejection can never surface unhandled; load() below
+      // re-throws it so the existing error rendering still runs.
+      promise: PodLensApi.getSentimentTimeline(nextVideoId, prefetchRequest).then(
+        (value) => ({ value }),
+        (error) => ({ error })
+      ),
+    };
+  }
+
+  /**
+   * Forget a speculative read that has not been consumed yet. Registered with
+   * PodLensApi.clearCache(): a prefetch started before the cache was dropped is
+   * just as stale as the entries that were dropped with it. The promise is
+   * already settled into { value } / { error }, so abandoning it is safe.
+   */
+  function dropPrefetch() {
+    prefetched = null;
+  }
+
+  if (typeof PodLensApi !== "undefined" && PodLensApi.onCacheCleared) {
+    PodLensApi.onCacheCleared(dropPrefetch);
+  }
+
+  /** Show the placeholder immediately, before the overview resolves. */
+  function showLoading(forVideoId) {
+    if (forVideoId && videoId && forVideoId !== videoId) return;
+    if (timeline) return; // already rendered
+    loading = true;
+    draw();
+  }
+
+  function takePrefetched(forVideoId, request) {
+    if (!prefetched || prefetched.videoId !== forVideoId) return null;
+    // Only reuse when the request we would have sent matches the speculative one.
+    if (
+      request.bucketSeconds !== undefined ||
+      request.bucketCount !== undefined ||
+      request.minSample !== controls.minSample
+    ) {
+      return null;
+    }
+    const p = prefetched.promise;
+    prefetched = null;
+    return p;
   }
 
   /** One short note, only when the two currentness statuses disagree. */
@@ -777,6 +865,9 @@ const PodLensTimeline = (() => {
 
   return {
     refresh,
+    prefetch,
+    dropPrefetch,
+    showLoading,
     reset,
     getSelection,
     clearSelection,

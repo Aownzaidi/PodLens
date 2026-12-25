@@ -116,8 +116,90 @@ const PodLensApi = (() => {
     return qs ? `${path}?${qs}` : path;
   }
 
-  async function getJson(path) {
-    return handleResponse(await fetch(path));
+  // --- In-memory read cache -------------------------------------------------
+  //
+  // Keeps already-loaded page data for the session so switching back to a tab
+  // does not refetch it. Memory only -- deliberately NOT localStorage: this
+  // holds another user's data if two accounts share a browser, and it must not
+  // outlive the tab or survive a sign-out.
+  //
+  // Only endpoints whose answer is fixed for a given analysis/run are cached.
+  // The alignment status and overview endpoints are excluded on purpose: the
+  // poller calls them to watch a run progress and must always see fresh data.
+  const CACHEABLE = [
+    /\/analysis\/\d+\/dashboard/,
+    /\/analysis\/\d+\/report/,
+    /\/analysis\/\d+\/comments/,
+    /\/sentiment-timeline/,
+    /\/comment-alignment\/matches/,
+    /\/videos\/[^/]+\/transcript(\?|$)/,
+  ];
+
+  const readCache = new Map();
+  // Requests for a cacheable path that have not resolved yet. Two callers asking
+  // for the same path at the same moment share one request -- the Timeline view
+  // starts six reads at once and both the view and the matches module need the
+  // transcript, which must go over the wire only once.
+  const inflight = new Map();
+  // Incremented by clearCache(). A read that started before the clear must not
+  // write its now-stale value into the cache afterwards.
+  let generation = 0;
+  // Modules holding speculative reads (prefetches) register here so clearCache()
+  // can drop them; a prefetched promise is not in readCache and would otherwise
+  // survive the clear and be rendered as if it were fresh.
+  const cacheClearedListeners = [];
+
+  function isCacheable(path) {
+    return CACHEABLE.some((re) => re.test(path));
+  }
+
+  /** Register a callback run on every clearCache(), to drop prefetched reads. */
+  function onCacheCleared(fn) {
+    if (typeof fn === "function") cacheClearedListeners.push(fn);
+  }
+
+  /** Drop everything. Called on any event that can change stored results. */
+  function clearCache() {
+    generation += 1;
+    readCache.clear();
+    // An in-flight read started before the clear may already be stale, so it
+    // must not be handed to a caller that asks after the clear either.
+    inflight.clear();
+    cacheClearedListeners.forEach((fn) => {
+      try {
+        fn();
+      } catch (_) {
+        // a listener must not stop the rest of the cache being cleared
+      }
+    });
+  }
+
+  async function getJson(path, options = {}) {
+    const useCache = options.cache !== false && isCacheable(path);
+    // options.refresh: go to the server even though a value is stored, and
+    // replace the stored one. Used when the caller has found the cached answer to
+    // describe the wrong run.
+    if (useCache && options.refresh !== true) {
+      if (readCache.has(path)) return readCache.get(path);
+      if (inflight.has(path)) return inflight.get(path);
+    }
+
+    if (!useCache) return handleResponse(await fetch(path));
+
+    const startedAt = generation;
+    // Store the resolved value, not the promise: a failed request must not be
+    // remembered as the answer for the rest of the session.
+    const promise = (async () => {
+      const value = await handleResponse(await fetch(path));
+      if (startedAt === generation) readCache.set(path, value);
+      return value;
+    })();
+    inflight.set(path, promise);
+    try {
+      return await promise;
+    } finally {
+      if (inflight.get(path) === promise) inflight.delete(path);
+    }
   }
 
   // --- Transcript (needed to render segment text next to matched comments) ---
@@ -235,6 +317,10 @@ const PodLensApi = (() => {
         spam_status: options.spamStatus,
         sort_by: options.sortBy,
         sort_order: options.sortOrder,
+        // Omitted (server default true) unless the caller opts out because it
+        // already has the status for this run from the overview endpoint.
+        include_currentness:
+          options.includeCurrentness === false ? "false" : undefined,
       })
     );
   }
@@ -297,7 +383,8 @@ const PodLensApi = (() => {
         position_basis: options.positionBasis,
         verify_currentness: options.verifyCurrentness,
         include_segments: options.includeSegments,
-      })
+      }),
+      { refresh: options.refresh === true }
     );
   }
 
@@ -320,6 +407,8 @@ const PodLensApi = (() => {
     startCommentAlignment,
     getCommentAlignmentStatus,
     getCommentAlignmentOverview,
+    clearCache,
+    onCacheCleared,
     getCommentAlignmentMatches,
     getCommentAlignmentMatch,
     getCommentAlignmentRuns,

@@ -97,12 +97,17 @@ const PodLensComments = (() => {
         : "user";
 
       tr.innerHTML = `
-        <td class="col-author">@${esc(rawAuthor)}</td>
+        <td class="col-author"><span class="author-name">@${esc(rawAuthor)}</span></td>
         <td class="col-comment">${esc(comment.original_text)}</td>
         <td class="col-sentiment">${sentimentBadge(comment.sentiment_label)}</td>
         <td class="col-spam">${spamBadge(comment.is_spam)}</td>
         <td class="col-scores">${formatScores(comment)}</td>
       `;
+      // The full name goes on as a property, not into the template: escapeHtml
+      // does not escape double quotes, so an author name is not safe to
+      // interpolate into an HTML attribute.
+      const authorCell = tr.querySelector(".col-author");
+      if (authorCell) authorCell.title = `@${rawAuthor}`;
       tbody.appendChild(tr);
     });
   }

@@ -249,9 +249,17 @@ def _timeline_to_response(
     )
 
 
-def _segment_inputs(db: Session, transcript: Transcript) -> list[SegmentInput]:
-    """Project the current transcript segments onto the service's pure input type."""
-    rows = repository.get_transcript_segments(db, transcript.id)
+def _segment_inputs(db: Session, transcript: Transcript, *, rows=None) -> list[SegmentInput]:
+    """Project the current transcript segments onto the service's pure input type.
+
+    Reuses the request's already-loaded segments when it has them, so a timeline
+    read does not select the same segment set twice.
+    """
+    rows = (
+        rows.segments_for_transcript(transcript.id)
+        if rows is not None
+        else repository.get_transcript_segments(db, transcript.id)
+    )
     return [
         SegmentInput(
             id=int(seg.id),
@@ -274,6 +282,7 @@ def _resolve_currentness(
     lock_key: tuple[str, int],
     settings: Settings,
     verify: bool,
+    rows=None,
 ) -> tuple[str, list[str], bool, bool]:
     """Return ``(base_status, reasons, status_is_evidence_based, full_check_ran)``.
 
@@ -309,6 +318,7 @@ def _resolve_currentness(
         latest_attempt=latest_attempt,
         lock_key=lock_key,
         settings=settings,
+        rows=rows,
     )
     return status, list(reasons), True, True
 
@@ -368,14 +378,14 @@ def get_sentiment_timeline(
       because stale source data cannot be detected without the check. Neither
       setting loads embedding-model weights.
     """
-    from app.database import repository as _repo
     from app.api.comment_alignment import (
         _ca_error_guard,
         _get_effective_settings,
-        _resolve_video_and_transcript_ro,
+        _resolve_access_and_transcript_ro,
         _session_factory_for_db,
         _validate_video_id,
     )
+    from app.database.alignment_repository import RequestRowCache
 
     video_id = _validate_video_id(video_id)
     if position_basis not in (
@@ -395,17 +405,20 @@ def get_sentiment_timeline(
         settings = _get_effective_settings()
         session_factory = _session_factory_for_db(db)
         _begin_consistent_deferred_read_tx(db)
-        if not _repo.check_video_ownership_for_user(db, user, video_id):
-            db.rollback()
-            raise HTTPException(status_code=404, detail=f"Video '{video_id}' not found.")
-        video_pk, tx, selection_mode = _resolve_video_and_transcript_ro(
-            db, video_id, transcript_id=transcript_id
+        video_pk, tx, selection_mode = _resolve_access_and_transcript_ro(
+            db, user, video_id, transcript_id=transcript_id
         )
         tx_id = int(tx.id)
         tx_ver = int(tx.version_number)
         lock_key = (_engine_lock_key_from_session_factory(session_factory), tx_id)
 
-        clean_run = get_latest_clean_completed_alignment_run(db, tx_id)
+        # Segments are needed by _segment_inputs on every timeline read, so loading
+        # them for validation too costs nothing extra and saves a second read.
+        row_cache = RequestRowCache(
+            db, transcript_id=tx_id, video_pk=video_pk, transcript=tx,
+            eager_membership=True,
+        )
+        clean_run = get_latest_clean_completed_alignment_run(db, tx_id, rows=row_cache)
         latest_attempt = get_latest_alignment_run(db, tx_id)
 
         verify = (
@@ -422,6 +435,7 @@ def get_sentiment_timeline(
             lock_key=lock_key,
             settings=settings,
             verify=verify,
+            rows=row_cache,
         )
 
         rows = (
@@ -429,7 +443,7 @@ def get_sentiment_timeline(
             if clean_run is not None
             else []
         )
-        segments = _segment_inputs(db, tx)
+        segments = _segment_inputs(db, tx, rows=row_cache)
         run_meta = _run_meta_from_run(clean_run)
 
         timeline = timeline_service.build_timeline(

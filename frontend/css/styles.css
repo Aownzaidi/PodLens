@@ -53,6 +53,10 @@
      it is the brand, not a themed surface. */
   --brand-panel: #2F3DB0;
 
+  /* Native UI (scrollbars, form controls) follows the light palette unless a
+     dark block below overrides it. */
+  color-scheme: light;
+
   /* Sentiment. Used by the dashboard bars, the comment badges and the timeline
      chart, so all three always agree. */
   --pos: #2E7D57;
@@ -125,6 +129,9 @@
    chosen light with the sidebar toggle. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    /* Makes native UI the browser draws itself -- scrollbars above all -- follow
+       the theme. Without it the navigation's scrollbar stays white on dark. */
+    color-scheme: dark;
     --bg: #121315;
     --surface: #1B1D20;
     --surface-2: #212429;
@@ -163,6 +170,7 @@
 
 /* The same dark values, applied when the user has chosen dark explicitly. */
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #121315;
   --surface: #1B1D20;
   --surface-2: #212429;
@@ -413,6 +421,37 @@ a {
      value makes the other compute to auto, so the horizontal axis is pinned to
      hidden deliberately rather than left to clip the buttons unpredictably. */
   overflow: hidden auto;
+  /* A themed, thin scrollbar instead of the browser's default white one. `auto`
+     above means it is only drawn when the tabs do not fit; when they do, there
+     is nothing to paint. Both the standard properties and the WebKit
+     pseudo-elements are given, since no single syntax covers every browser. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.workspace-nav-bar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.workspace-nav-bar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.workspace-nav-bar::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.workspace-nav-bar::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+
+/* No scrollbar at all when the tabs fit: both engines hide the bar for an
+   un-overflowed `auto` box, and the corner is removed so no white square is
+   left where the two axes would meet. */
+.workspace-nav-bar::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 .nav-tabs {
@@ -1710,6 +1749,17 @@ main.container {
 .col-author {
   width: 15%;
   min-width: 120px;
+  max-width: 180px;
+}
+
+/* A long channel name used to widen the column and push the comment text out of
+   view. It is clipped with an ellipsis instead; the cell's title attribute shows
+   the full name on hover. */
+.col-author .author-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .col-comment {
@@ -2005,6 +2055,13 @@ main.container {
 }
 
 .accounting-head {
+  /* The title and the run code are two adjacent inline elements with no
+     whitespace between them in the DOM, which read as "Comment accountingrun 50".
+     Flex with a gap separates them without putting text in the markup. */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
   font-size: 0.86rem;
   font-weight: 600;
   margin-bottom: 8px;
@@ -2616,6 +2673,17 @@ main.container {
   border-bottom: 1px solid var(--border);
 }
 
+/* Only visible when the on-demand PDF library could not be fetched. */
+.report-export-error {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
 .report-actions-group {
   display: flex;
   gap: 10px;
@@ -3074,6 +3142,23 @@ main.container {
   white-space: nowrap;
 }
 
+/* The role badge had no styling at all, so it sat flush against the rail edge
+   while the name above it was inset by 10px. Same inset, same type scale, so the
+   two read as one block. */
+.auth-header-role {
+  align-self: flex-start;
+  padding: 0 10px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.auth-header-role.auth-role-admin {
+  color: var(--accent);
+}
+
 .auth-header-signout {
   width: 100%;
   min-height: 34px;
@@ -3220,6 +3305,15 @@ main.container {
     flex-direction: row;
     align-items: center;
     gap: 8px;
+  }
+
+  /* The badge's align-self: flex-start is for the stacked sidebar, where it sits
+     on the line under the name. In this row it would ride above the name's
+     baseline, so it centres with the name instead -- and drops the 10px inset,
+     like the name beside it. */
+  .auth-header-role {
+    align-self: center;
+    padding: 0;
   }
 
   .auth-header-signout,

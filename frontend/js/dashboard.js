@@ -106,8 +106,21 @@ const PodLensDashboard = (() => {
     const cleanNum = document.getElementById("clean-stat-num");
     if (cleanNum) cleanNum.textContent = cleanCount;
 
+    // Total Comments = spam + clean = everything collected, so the three numbers
+    // above it add up. The sentiment-analysed count is the clean comments only
+    // and gets its own row rather than being labelled as the total.
+    const totalNum = document.getElementById("total-stat-num");
+    if (totalNum) totalNum.textContent = totalCollected;
+
+    const analyzed = data.total_comments_analyzed || 0;
+    const analyzedPct = totalCollected > 0 ? (analyzed / totalCollected) * 100 : 0;
+    const analyzedFill = document.getElementById("analyzed-fill-bar");
+    if (analyzedFill) {
+      analyzedFill.style.width = `${Math.min(100, Math.max(0, analyzedPct)).toFixed(1)}%`;
+    }
+
     const analyzedNum = document.getElementById("analyzed-stat-num");
-    if (analyzedNum) analyzedNum.textContent = data.total_comments_analyzed || totalCollected;
+    if (analyzedNum) analyzedNum.textContent = analyzed;
   }
 
   function renderInsights(insights) {

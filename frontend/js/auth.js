@@ -44,6 +44,9 @@ const PodLensAuth = (() => {
   }
 
   async function signOut() {
+    // Drop every cached read before leaving: the next account to use this
+    // browser must never see the previous one's data.
+    if (typeof PodLensApi !== "undefined") PodLensApi.clearCache();
     try {
       await fetch("/auth/logout", { method: "POST", credentials: "same-origin" });
     } catch (_) {

@@ -230,6 +230,61 @@ const PodLensReport = (() => {
     }
   }
 
+  // --- html2pdf, loaded on demand ------------------------------------------
+
+  const HTML2PDF_SOURCES = [
+    "https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js",
+  ];
+
+  let html2pdfLoad = null;
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const tag = document.createElement("script");
+      tag.src = src;
+      tag.onload = resolve;
+      tag.onerror = () => reject(new Error(`could not be fetched from ${src}`));
+      document.head.appendChild(tag);
+    });
+  }
+
+  /**
+   * Fetch the PDF library once, on the first export. Mirrors are tried in order.
+   * The promise is memoised only on success, so a failed attempt (offline, CDN
+   * blocked) can be retried by pressing the button again.
+   */
+  function loadHtml2Pdf() {
+    if (typeof html2pdf !== "undefined") return Promise.resolve();
+    if (html2pdfLoad) return html2pdfLoad;
+    html2pdfLoad = (async () => {
+      let lastError = null;
+      for (const src of HTML2PDF_SOURCES) {
+        try {
+          await loadScript(src);
+          if (typeof html2pdf !== "undefined") return;
+          lastError = new Error(`loaded ${src} but it defined no html2pdf`);
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw new Error(
+        "The PDF export library could not be loaded, so the report cannot be " +
+          "saved as a PDF. This usually means no internet connection or a blocked " +
+          "CDN. Your browser's own Print to PDF is opening instead. " +
+          `(${lastError ? lastError.message : "unknown error"})`
+      );
+    })();
+    try {
+      return html2pdfLoad;
+    } finally {
+      // Not memoised across failures: the next click should try again.
+      html2pdfLoad.catch(() => {
+        html2pdfLoad = null;
+      });
+    }
+  }
+
   async function downloadPdf() {
     const reportDoc = document.querySelector(".report-doc");
     if (!reportDoc) return;
@@ -246,22 +301,10 @@ const PodLensReport = (() => {
     const prevScrollY = window.scrollY;
 
     try {
-      // Dynamic load fallback if html2pdf is not ready
-      if (typeof html2pdf === "undefined") {
-        await new Promise((resolve, reject) => {
-          const s = document.createElement("script");
-          s.src = "https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js";
-          s.onload = resolve;
-          s.onerror = () => {
-            const s2 = document.createElement("script");
-            s2.src = "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";
-            s2.onload = resolve;
-            s2.onerror = reject;
-            document.head.appendChild(s2);
-          };
-          document.head.appendChild(s);
-        });
-      }
+      // The 0.3 MB html2pdf bundle is fetched on the first export, not in the
+      // page head: every page load used to pay for it, and most sessions never
+      // export a report at all.
+      await loadHtml2Pdf();
 
       const titleEl = document.querySelector(".report-video-title");
       const rawTitle = titleEl ? titleEl.textContent.trim() : "Briefing";
@@ -324,6 +367,12 @@ const PodLensReport = (() => {
       await html2pdf().set(opt).from(clone).save();
     } catch (err) {
       console.warn("Direct PDF generation error, falling back to window.print():", err);
+      // Say what went wrong rather than silently opening the print dialog.
+      const note = document.getElementById("report-export-error");
+      if (note) {
+        note.textContent = err && err.message ? err.message : String(err);
+        note.hidden = false;
+      }
       window.print();
     } finally {
       if (wrapper && wrapper.parentNode) {

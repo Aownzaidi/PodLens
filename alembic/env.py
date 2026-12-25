@@ -30,7 +30,13 @@ def _configure_postgres_timezone(dbapi_connection, _connection_record) -> None:
         cursor.close()
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # disable_existing_loggers=False: the default (True) switches off every logger
+    # that already exists when alembic.ini's logging config is applied. In the
+    # application that is harmless (migrations run before the app logs anything),
+    # but in-process callers -- the migration tests -- leave the app's own loggers
+    # disabled for everything that runs afterwards, which silently swallowed the
+    # alignment job manager's shutdown warning in a later test.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 

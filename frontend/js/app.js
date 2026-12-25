@@ -164,12 +164,18 @@ const PodLensApp = (() => {
           return;
         }
 
-        if (analysisStartTime) {
-          lastProcessingTime = ((Date.now() - analysisStartTime) / 1000).toFixed(1);
-        } else {
-          lastProcessingTime = "4.2";
-        }
+        // Measured, never invented. The client-side stopwatch is used when this
+        // tab started the run; otherwise the server's own created_at/completed_at
+        // span is used, and if neither is usable the dashboard shows a dash.
+        lastProcessingTime = analysisStartTime
+          ? ((Date.now() - analysisStartTime) / 1000).toFixed(1)
+          : serverProcessingSeconds(status);
 
+        // The analysis job has just finished, so anything read while it was
+        // running (including a dashboard fetched for a partially written
+        // analysis) describes the old state. Cleared here, before loadResults
+        // fetches the dashboard, so the new data cannot come from the cache.
+        PodLensApi.clearCache();
         await loadResults(analysisId, lastProcessingTime);
       }
     } catch (err) {
@@ -180,6 +186,24 @@ const PodLensApp = (() => {
       const btn = document.getElementById("analyze-btn");
       if (btn) btn.disabled = false;
     }
+  }
+
+  /**
+   * Processing time from the server's own timestamps, or null.
+   *
+   * Returns null rather than a guess whenever the span cannot be trusted:
+   * a missing completed_at (the run never finished), an unparseable date, a
+   * negative span (clock skew) or one longer than a day (a resumed or stale
+   * record). The caller shows a dash for null.
+   */
+  function serverProcessingSeconds(status) {
+    if (!status || !status.created_at || !status.completed_at) return null;
+    const started = Date.parse(status.created_at);
+    const finished = Date.parse(status.completed_at);
+    if (!Number.isFinite(started) || !Number.isFinite(finished)) return null;
+    const seconds = (finished - started) / 1000;
+    if (!(seconds >= 0) || seconds > 86400) return null;
+    return seconds.toFixed(1);
   }
 
   async function loadResults(analysisId, procTime) {
@@ -202,7 +226,9 @@ const PodLensApp = (() => {
       }
 
       // Render Dashboard & Init Comments
-      PodLensDashboard.render(dashboardData, procTime || lastProcessingTime || "3.8");
+      // No made-up number: a dashboard opened from history has no measured
+      // duration, and PodLensDashboard renders "-" for a null.
+      PodLensDashboard.render(dashboardData, procTime || lastProcessingTime || null);
       PodLensComments.init(analysisId);
 
       // Navigate smoothly to Dashboard
@@ -244,6 +270,7 @@ const PodLensApp = (() => {
     analysisStartTime = Date.now();
 
     try {
+      PodLensApi.clearCache(); // a new analysis supersedes every cached read
       const result = await PodLensApi.startAnalysis(url);
       currentAnalysisId = result.analysis_id;
       pollTimer = setInterval(() => pollStatus(currentAnalysisId), POLL_INTERVAL_MS);
@@ -341,7 +368,12 @@ const PodLensApp = (() => {
           try {
             delBtn.disabled = true;
             delBtn.textContent = "...";
+            // Cleared on both sides of the delete: before, so a read started
+            // after this point cannot be answered from pre-delete data, and
+            // after, so anything that landed while it ran is dropped too.
+            PodLensApi.clearCache();
             await PodLensApi.deleteHistory(item.video_id);
+            PodLensApi.clearCache(); // the deleted video's cached reads are stale
             if (activeVideoId && activeVideoId === item.video_id) {
               // The active selection no longer exists; Module A views must not
               // keep polling or querying a deleted video.
@@ -433,7 +465,12 @@ const PodLensApp = (() => {
 
           try {
             delBtn.disabled = true;
+            // Cleared on both sides of the delete: before, so a read started
+            // after this point cannot be answered from pre-delete data, and
+            // after, so anything that landed while it ran is dropped too.
+            PodLensApi.clearCache();
             await PodLensApi.deleteHistory(item.video_id);
+            PodLensApi.clearCache(); // the deleted video's cached reads are stale
             if (activeVideoId && activeVideoId === item.video_id) {
               // The active selection no longer exists; Module A views must not
               // keep polling or querying a deleted video.

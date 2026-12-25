@@ -186,9 +186,17 @@ class Settings(BaseSettings):
     # in deployment environments (supplied via environment variables or .env).
     database_url: str = "sqlite:///./podlens.db"
     db_pool_pre_ping: bool = True
-    db_pool_size: int = 5
-    db_max_overflow: int = 10
-    db_pool_recycle: int = 300
+    # The Timeline & alignment page starts six reads at the same moment
+    # (transcript, alignment status, overview, sentiment timeline, matches and
+    # comments), so a pool of 5 forced the sixth to queue. 6 + 9 keeps the same
+    # ceiling of 15 connections per process as the previous 5 + 10.
+    db_pool_size: int = 6
+    db_max_overflow: int = 9
+    # 1800s, raised from 300s. At 300s an idle pooled connection was discarded
+    # every 5 minutes, and re-establishing one to eu-west-1 costs ~3.4s on the
+    # next request that needs it. pool_pre_ping stays on, so a connection the
+    # server closed is still detected and replaced rather than handed out dead.
+    db_pool_recycle: int = 1800
     db_connection_mode: str = "auto"
 
     # Model artifacts

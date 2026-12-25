@@ -233,13 +233,23 @@ const PodLensAlignment = (() => {
     return ` ${fresh} comment decisions computed, ${reused} reused from cache.`;
   }
 
-  function applyStatus(status) {
+  function applyStatus(status, startedOverview) {
     const lifecycle = status.lifecycle_status;
+    const wasBusy = busy;
     activeJobId = status.job_id || activeJobId;
 
     if (!IN_FLIGHT_STATUSES.has(lifecycle)) {
       stopPolling();
       busy = false;
+      if (wasBusy) {
+        // A job this view was following has just finished, so everything stored
+        // for this analysis describes the previous run. Clearing here -- before
+        // refreshOverview() starts the new reads -- is what makes the reload
+        // below fetch the new run rather than re-serve the old one. It also
+        // drops any prefetch that was started while the run was still going.
+        PodLensApi.clearCache();
+        startedOverview = null;
+      }
       setProgress(false);
       setMessage(
         (LIFECYCLE_MESSAGES[lifecycle] || `Alignment status: ${lifecycle}`) +
@@ -249,7 +259,7 @@ const PodLensAlignment = (() => {
       setButtons({ canRun: true, canCancel: false });
       // Phase 4 counters and the Phase 5 timeline come from the overview and
       // timeline endpoints, which F3 and F4 render into the containers below.
-      refreshOverview(viewVideoId);
+      refreshOverview(viewVideoId, startedOverview);
       return;
     }
 
@@ -257,7 +267,7 @@ const PodLensAlignment = (() => {
     // "Running" rather than the previous run's status -- but not on every tick:
     // the overview runs full currentness verification (~20 ms) on each call, and
     // its answer cannot change while the run is in progress.
-    if (!busy) refreshOverview(viewVideoId);
+    if (!busy) refreshOverview(viewVideoId, startedOverview);
 
     busy = true;
     setError("");
@@ -272,9 +282,46 @@ const PodLensAlignment = (() => {
 
   // ---- Loading -----------------------------------------------------------
 
-  async function refreshOverview(videoId) {
+  // Keeps a rejection handled even where a guard returns early, so a read this
+  // view abandons can never surface as an unhandled promise rejection. unwrap()
+  // re-throws it at the await, so the existing error handling is unchanged.
+  const FAILED = Symbol("failed");
+  const hold = (p) => p.catch((err) => ({ [FAILED]: err }));
+  const unwrap = (v) => {
+    if (v && typeof v === "object" && FAILED in v) throw v[FAILED];
+    return v;
+  };
+
+  /**
+   * Kick off the timeline, matches and comments reads and put each section's
+   * loading placeholder up. Safe to call more than once: every prefetch is a
+   * no-op once that data is loaded or already in flight for this video.
+   */
+  function startSectionReads(videoId) {
+    if (typeof PodLensTimeline !== "undefined") {
+      PodLensTimeline.prefetch(videoId);
+      PodLensTimeline.showLoading(videoId);
+    }
+    if (typeof PodLensMatches !== "undefined") {
+      PodLensMatches.prefetch(videoId);
+      PodLensMatches.showLoading(videoId);
+    }
+  }
+
+  async function refreshOverview(videoId, startedOverview) {
+    // Start the reads that do not depend on the overview *before* awaiting it:
+    // the timeline, the transcript, the matches and the comments. Each section
+    // renders as soon as its own data arrives; the matches are validated against
+    // the overview's run once it lands (and refetched once if they disagree).
+    // Each prefetch is a no-op when that data is already loaded for this video.
+    startSectionReads(videoId);
     try {
-      const overview = await PodLensApi.getCommentAlignmentOverview(videoId);
+      // load() starts the overview at the same moment as everything else, and
+      // hands the in-flight promise down here rather than having it issued a
+      // second time once the status read has answered.
+      const overview = startedOverview
+        ? unwrap(await startedOverview)
+        : await PodLensApi.getCommentAlignmentOverview(videoId);
       if (videoId !== viewVideoId) return;
       transcriptId = overview.transcript_id;
       renderCurrentness(overview);
@@ -390,9 +437,24 @@ const PodLensAlignment = (() => {
     setText("alignment-video-title", PodLensApp.getActiveVideoTitle() || "Selected podcast");
     setText("alignment-video-id", videoId);
 
+    // All six reads this view needs start here, at the same moment: the
+    // transcript, the alignment status, the overview, and -- via
+    // startSectionReads -- the sentiment timeline, the matches and the comments.
+    // None of them waits for another. The transcript was previously awaited
+    // before the status, and the status before everything else, which left the
+    // page loading in three serial stages.
+    //
+    // The transcript is requested exactly once even though this view and the
+    // matches module both need it: PodLensApi.getJson shares one in-flight
+    // request per cacheable path.
+    const startedTranscript = hold(PodLensApi.getTranscript(videoId));
+    const startedStatus = hold(PodLensApi.getCommentAlignmentStatus(videoId));
+    const startedOverview = hold(PodLensApi.getCommentAlignmentOverview(videoId));
+    startSectionReads(videoId);
+
     // Is there a transcript to align against at all?
     try {
-      const detail = await PodLensApi.getTranscript(videoId);
+      const detail = unwrap(await startedTranscript);
       if (videoId !== viewVideoId) return;
       const transcript = detail.transcript || {};
       transcriptId = transcript.id;
@@ -417,17 +479,31 @@ const PodLensAlignment = (() => {
       refreshIngestCapabilities(videoId);
       // A missing transcript is an expected state, not an error banner.
       if (err.status !== 404) setError(err.message);
+      // Without a transcript there is nothing for the other five reads to
+      // describe, so their results are ignored. They are `hold`-wrapped (and the
+      // section prefetches settle themselves), so dropping them is safe.
+      PodLensTimeline.reset();
+      PodLensMatches.reset();
       return;
     }
 
     // Pick up a run that is already in flight (e.g. started in another tab), and
     // otherwise report the state of the latest persisted run.
     try {
-      const status = await PodLensApi.getCommentAlignmentStatus(videoId);
+      const status = unwrap(await startedStatus);
       if (videoId !== viewVideoId) return;
       activeJobId = status.job_id || null;
-      applyStatus(status); // stops here and refreshes the overview if not in flight
-      if (IN_FLIGHT_STATUSES.has(status.lifecycle_status)) startPolling(videoId);
+      if (IN_FLIGHT_STATUSES.has(status.lifecycle_status)) {
+        // A run is going: keep the existing polling behaviour. applyStatus()
+        // clears the cache and reloads every section when the poller sees it
+        // finish; the overview started above is used for the one strip refresh
+        // it does on entering the in-flight state.
+        applyStatus(status, startedOverview);
+        startPolling(videoId);
+        return;
+      }
+      // Nothing running: render the status and use the overview already in flight.
+      applyStatus(status, startedOverview);
       return;
     } catch (err) {
       if (videoId !== viewVideoId) return;
@@ -435,7 +511,7 @@ const PodLensAlignment = (() => {
       setMessage("");
     }
 
-    refreshOverview(videoId);
+    refreshOverview(videoId, startedOverview);
   }
 
   function teardown() {
@@ -458,6 +534,10 @@ const PodLensAlignment = (() => {
   async function trigger(forceReprocess) {
     const videoId = viewVideoId;
     if (!videoId || busy) return;
+
+    // Align / Force re-align produce a new run, so every cached read for this
+    // analysis is about to be out of date.
+    PodLensApi.clearCache();
 
     if (forceReprocess) {
       const ok = window.confirm(
@@ -563,11 +643,16 @@ const PodLensAlignment = (() => {
     setError("");
     setIngestStatus("Uploading and segmenting transcript…");
     try {
+      PodLensApi.clearCache(); // a new transcript invalidates matches/timeline
       const res = await PodLensApi.uploadTranscriptFile(videoId, file);
       if (videoId !== viewVideoId) return;
       input.value = "";
       const tr = res.transcript || {};
       setIngestStatus(`Saved transcript v${tr.version_number || 1}.`);
+      // Cleared again now the upload has finished: a read that started while it
+      // was in flight (a prefetch, or the poller) may have been answered from the
+      // pre-upload state, and load() below must not be served from it.
+      PodLensApi.clearCache();
       await load();
     } catch (err) {
       if (videoId === viewVideoId) setIngestStatus(`Upload failed: ${err.message}`);
@@ -592,11 +677,13 @@ const PodLensAlignment = (() => {
     setError("");
     setIngestStatus("Transcribing audio via Groq Whisper… this may take a moment.");
     try {
+      PodLensApi.clearCache(); // a new transcript invalidates matches/timeline
       const res = await PodLensApi.uploadTranscriptAudio(videoId, file);
       if (videoId !== viewVideoId) return;
       input.value = "";
       const tr = res.transcript || {};
       setIngestStatus(`Whisper transcript saved (v${tr.version_number || 1}).`);
+      PodLensApi.clearCache(); // see handleUploadTranscript: clear on finish too
       await load();
     } catch (err) {
       if (videoId === viewVideoId) setIngestStatus(`Audio transcription failed: ${err.message}`);
@@ -619,6 +706,7 @@ const PodLensAlignment = (() => {
       if (videoId !== viewVideoId) return;
       if (res.outcome_status === "available") {
         setIngestStatus(res.message || "YouTube captions acquired.");
+        PodLensApi.clearCache(); // see handleUploadTranscript: clear on finish too
         await load();
       } else {
         setIngestStatus(
@@ -650,7 +738,13 @@ const PodLensAlignment = (() => {
     if (run) run.addEventListener("click", () => trigger(false));
     if (force) force.addEventListener("click", () => trigger(true));
     if (cancelBtn) cancelBtn.addEventListener("click", () => cancel());
-    if (refresh) refresh.addEventListener("click", () => load());
+    // Refresh is an explicit "go and look again", so it must bypass the cache.
+    if (refresh) {
+      refresh.addEventListener("click", () => {
+        PodLensApi.clearCache();
+        load();
+      });
+    }
     if (manageBtn) {
       manageBtn.addEventListener("click", () => {
         const panel = el("alignment-transcript-panel");
@@ -665,7 +759,12 @@ const PodLensAlignment = (() => {
     }
     if (uploadTrBtn) uploadTrBtn.addEventListener("click", () => handleUploadTranscript());
     if (uploadAudioBtn) uploadAudioBtn.addEventListener("click", () => handleUploadAudio());
-    if (fetchCapBtn) fetchCapBtn.addEventListener("click", () => handleFetchCaptions());
+    if (fetchCapBtn) {
+      fetchCapBtn.addEventListener("click", () => {
+        PodLensApi.clearCache(); // captions add a transcript version
+        handleFetchCaptions();
+      });
+    }
   }
 
   return {

@@ -826,6 +826,9 @@ def test_create_all_preserves_existing_legacy_records(tmp_path):
             CREATE TABLE analysis_results (
                 id INTEGER NOT NULL PRIMARY KEY,
                 video_id INTEGER NOT NULL REFERENCES videos(id),
+                -- Part of the legacy shape since the per-user ownership
+                -- migration; nullable, as rows written before it have no owner.
+                user_id INTEGER REFERENCES users(id),
                 status VARCHAR(19) NOT NULL,
                 current_stage VARCHAR(64),
                 error_message TEXT,

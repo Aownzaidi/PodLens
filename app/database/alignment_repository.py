@@ -60,6 +60,7 @@ from app.services.comment_alignment_service import (
     _normalize_optional_duration,
     compute_comment_content_hash,
     load_transcript_topic_links,
+    load_video_comments_for_alignment,
 )
 from app.services.sentiment_timeline_service import TimelineDecisionRow
 from app.services.comment_matching import (
@@ -369,6 +370,101 @@ def _assert_safe_enclosing_physical_transaction(db: Session) -> None:
 # ---------------------------------------------------------------------------
 # Structured Data Classes
 # ---------------------------------------------------------------------------
+
+
+class RequestRowCache:
+    """Rows loaded once per request and shared by the readers that need them.
+
+    Run reconstruction/validation and the currentness check each used to load the
+    same transcript, comments and segments for themselves. They now take this
+    object and load each set at most once, inside the caller's existing
+    transaction.
+
+    Scope is deliberately one request: an instance is created by the endpoint and
+    discarded with it. It is **not** a cache between requests -- nothing here
+    outlives the transaction it was loaded in, so the data a reader sees is
+    exactly the data it would have selected itself.
+
+    Validation semantics are unchanged. The validator only needs to know whether
+    a referenced segment/comment id exists under the same transcript/video, and
+    the full sets loaded here are supersets filtered by those same predicates, so
+    membership tests give the same answers the per-chunk ``IN`` queries gave.
+    """
+
+    __slots__ = ("_db", "_transcript_id", "_video_pk", "_transcript", "_transcript_loaded",
+                 "_comments", "_segments", "_eager_membership")
+
+    def __init__(self, db: Session, *, transcript_id: int | None = None,
+                 video_pk: int | None = None, transcript=None,
+                 eager_membership: bool = False):
+        self._db = db
+        self._transcript_id = int(transcript_id) if transcript_id is not None else None
+        self._video_pk = int(video_pk) if video_pk is not None else None
+        self._transcript = transcript
+        self._transcript_loaded = transcript is not None
+        self._comments: list | None = None
+        self._segments: list | None = None
+        # Set by a caller that will run the currentness check after validation.
+        # Validation then loads the full comment/segment sets to answer its
+        # membership questions, and the currentness check reuses them, instead of
+        # validation issuing narrow id queries and currentness loading the sets
+        # again. Left False, validation keeps its own narrow queries -- which is
+        # what a read with include_currentness=false wants, since nothing later in
+        # that request needs the full sets.
+        self._eager_membership = bool(eager_membership)
+
+    def transcript(self, transcript_id: int):
+        """The transcript row, loaded once. Falls back to a direct read for a
+        transcript other than the one this cache was built for."""
+        if self._transcript_loaded and self._transcript_id == int(transcript_id):
+            return self._transcript
+        if self._transcript_id is None or self._transcript_id != int(transcript_id):
+            return repository.get_transcript_by_id(self._db, int(transcript_id))
+        self._transcript = repository.get_transcript_by_id(self._db, int(transcript_id))
+        self._transcript_loaded = True
+        return self._transcript
+
+    def comments_for_video(self, video_pk: int) -> list:
+        """Every comment for the video with its analysis, loaded once."""
+        if self._video_pk is not None and self._video_pk == int(video_pk) and self._comments is not None:
+            return self._comments
+        rows = list(load_video_comments_for_alignment(self._db, int(video_pk)))
+        if self._video_pk is None or self._video_pk == int(video_pk):
+            self._video_pk = int(video_pk)
+            self._comments = rows
+        return rows
+
+    def segments_for_transcript(self, transcript_id: int) -> list:
+        """Every segment for the transcript, loaded once."""
+        if self._transcript_id is not None and self._transcript_id == int(transcript_id) and self._segments is not None:
+            return self._segments
+        rows = list(repository.get_transcript_segments(self._db, int(transcript_id)))
+        if self._transcript_id is None or self._transcript_id == int(transcript_id):
+            self._transcript_id = int(transcript_id)
+            self._segments = rows
+        return rows
+
+    # -- membership helpers used by validation ------------------------------
+
+    def known_segment_ids(self, transcript_id: int) -> set[int] | None:
+        """Segment ids for the transcript, or None when not already loaded.
+
+        Returns None rather than loading, so a validation-only path never pulls a
+        full segment set it would otherwise have checked with narrow id queries.
+        """
+        if self._transcript_id == int(transcript_id) and self._segments is not None:
+            return {int(s.id) for s in self._segments}
+        if self._eager_membership and self._transcript_id == int(transcript_id):
+            return {int(s.id) for s in self.segments_for_transcript(transcript_id)}
+        return None
+
+    def known_comment_ids(self, video_pk: int) -> set[int] | None:
+        """Comment ids for the video, or None when not already loaded."""
+        if self._video_pk == int(video_pk) and self._comments is not None:
+            return {int(c.id) for c in self._comments}
+        if self._eager_membership and self._video_pk == int(video_pk):
+            return {int(c.id) for c in self.comments_for_video(video_pk)}
+        return None
 
 
 @dataclass(frozen=True)
@@ -735,6 +831,7 @@ def validate_run_historical_completeness(
     decisions: Sequence[CommentAlignmentDecision],
     *,
     raise_on_incomplete: bool = False,
+    rows: "RequestRowCache | None" = None,
 ) -> HistoricalCompletenessReport:
     """Verify full structural and child-evidence integrity of a stored alignment run."""
     reasons: list[str] = []
@@ -819,7 +916,11 @@ def validate_run_historical_completeness(
                 referenced_seg_ids.add(int(m.segment_id))
 
     if db is not None:
-        tx = repository.get_transcript_by_id(db, run.transcript_id)
+        tx = (
+            rows.transcript(run.transcript_id)
+            if rows is not None
+            else repository.get_transcript_by_id(db, run.transcript_id)
+        )
         if tx is None:
             reasons.append(f"missing_transcript:{run.transcript_id}")
         else:
@@ -842,14 +943,23 @@ def validate_run_historical_completeness(
 
             if referenced_seg_ids:
                 valid_segs: set[int] = set()
-                for chunk in _chunked(sorted(referenced_seg_ids)):
-                    rows = db.execute(
-                        select(TranscriptSegment.id).where(
-                            TranscriptSegment.id.in_(chunk),
-                            TranscriptSegment.transcript_id == run.transcript_id,
-                        )
-                    ).scalars().all()
-                    valid_segs.update(int(x) for x in rows)
+                # When the request already loaded this transcript's segments, the
+                # same predicate (id in chunk AND transcript_id == run's) is a
+                # membership test against that set -- same answer, no extra query.
+                preloaded_segs = (
+                    rows.known_segment_ids(run.transcript_id) if rows is not None else None
+                )
+                if preloaded_segs is not None:
+                    valid_segs = referenced_seg_ids & preloaded_segs
+                else:
+                    for chunk in _chunked(sorted(referenced_seg_ids)):
+                        seg_rows = db.execute(
+                            select(TranscriptSegment.id).where(
+                                TranscriptSegment.id.in_(chunk),
+                                TranscriptSegment.transcript_id == run.transcript_id,
+                            )
+                        ).scalars().all()
+                        valid_segs.update(int(x) for x in seg_rows)
                 missing_seg_ids = sorted(referenced_seg_ids - valid_segs)
                 if missing_seg_ids:
                     # Distinguish cross-transcript foreign segments (corruption) from deleted segments
@@ -872,14 +982,20 @@ def validate_run_historical_completeness(
 
             if referenced_comment_ids:
                 valid_cids: set[int] = set()
-                for chunk in _chunked(sorted(referenced_comment_ids)):
-                    rows = db.execute(
-                        select(Comment.id).where(
-                            Comment.id.in_(chunk),
-                            Comment.video_id == tx.video_id,
-                        )
-                    ).scalars().all()
-                    valid_cids.update(int(x) for x in rows)
+                preloaded_cids = (
+                    rows.known_comment_ids(tx.video_id) if rows is not None else None
+                )
+                if preloaded_cids is not None:
+                    valid_cids = referenced_comment_ids & preloaded_cids
+                else:
+                    for chunk in _chunked(sorted(referenced_comment_ids)):
+                        cid_rows = db.execute(
+                            select(Comment.id).where(
+                                Comment.id.in_(chunk),
+                                Comment.video_id == tx.video_id,
+                            )
+                        ).scalars().all()
+                        valid_cids.update(int(x) for x in cid_rows)
                 missing_cids = sorted(referenced_comment_ids - valid_cids)
                 if missing_cids:
                     reasons.append(f"missing_source_comments:{missing_cids}")
@@ -1113,13 +1229,16 @@ def reconstruct_alignment_result(
     decisions: Sequence[CommentAlignmentDecision],
     *,
     db: Session | None = None,
+    rows: "RequestRowCache | None" = None,
 ) -> CommentAlignmentResult:
     """Reconstruct an audited Stage 3 ``CommentAlignmentResult`` from persisted rows."""
     if run.result_metadata_schema_version != RESULT_METADATA_SCHEMA_VERSION:
         raise CorruptedAlignmentPersistenceError(
             f"Unsupported alignment result metadata schema version: {run.result_metadata_schema_version!r}."
         )
-    validate_run_historical_completeness(db, run, decisions, raise_on_incomplete=True)
+    validate_run_historical_completeness(
+        db, run, decisions, raise_on_incomplete=True, rows=rows
+    )
     return _reconstruct_result_from_validated(run, decisions)
 
 
@@ -1571,6 +1690,7 @@ def _get_latest_clean_run_matching(
     transcript_id: int,
     *,
     compat_fp: str | None = None,
+    rows: "RequestRowCache | None" = None,
 ) -> CommentAlignmentRun | None:
     stmt = select(CommentAlignmentRun).where(
         CommentAlignmentRun.transcript_id == transcript_id,
@@ -1587,7 +1707,7 @@ def _get_latest_clean_run_matching(
     for candidate in candidates:
         decisions = get_comment_alignment_decisions_with_matches(db, candidate.id)
         try:
-            reconstruct_alignment_result(candidate, decisions, db=db)
+            reconstruct_alignment_result(candidate, decisions, db=db, rows=rows)
             return candidate
         except AlignmentPersistenceError:
             continue
@@ -1691,9 +1811,15 @@ def get_verified_exact_repeat_run(
 def get_latest_clean_completed_alignment_run(
     db: Session,
     transcript_id: int,
+    *,
+    rows: "RequestRowCache | None" = None,
 ) -> CommentAlignmentRun | None:
-    """Return latest non-degraded, historically complete, uncorrupted alignment run."""
-    return _get_latest_clean_run_matching(db, transcript_id)
+    """Return latest non-degraded, historically complete, uncorrupted alignment run.
+
+    ``rows`` lets the caller share rows it has already loaded in this request with
+    the validation pass, instead of that pass re-reading them.
+    """
+    return _get_latest_clean_run_matching(db, transcript_id, rows=rows)
 
 
 def get_latest_compatible_alignment_run(
@@ -2805,6 +2931,13 @@ def list_alignment_runs_paginated(
     return rows, total
 
 
+#: Server-side ceiling for one page of decisions. The matches endpoint's own
+#: ``le=`` is derived from this (app/api/comment_alignment.py), so the two cannot
+#: drift apart again: this function used to cap at 100 while the route accepted
+#: 500, which silently truncated a 197-decision run to 100 rows.
+MAX_DECISIONS_PAGE_SIZE = 500
+
+
 def get_alignment_decisions_page(
     db: Session,
     *,
@@ -2821,7 +2954,7 @@ def get_alignment_decisions_page(
 
     Only loads ``segment_matches`` for the decisions on the requested page (never full-run).
     """
-    safe_limit = max(1, min(100, int(limit)))
+    safe_limit = max(1, min(MAX_DECISIONS_PAGE_SIZE, int(limit)))
     safe_offset = max(0, int(offset))
 
     filters = [CommentAlignmentDecision.alignment_run_id == int(alignment_run_id)]
