@@ -1,0 +1,255 @@
+{
+  "e5_db_summary": {
+    "persisted_transcripts": [
+      {
+        "source_type": "youtube_captions",
+        "status": "available",
+        "cnt": 15
+      }
+    ],
+    "persisted_alignment_runs": [
+      {
+        "status": "semantic_only_completed",
+        "count": 1,
+        "avg_duration_s": 101.49
+      },
+      {
+        "status": "failed",
+        "count": 1,
+        "avg_duration_s": 370.05
+      },
+      {
+        "status": "completed",
+        "count": 14,
+        "avg_duration_s": 32.31
+      }
+    ]
+  },
+  "e7_scaling": {
+    "100": {
+      "n_input": 100,
+      "n_valid_after_preprocess": 100,
+      "n_non_spam": 77,
+      "preprocess_s": {
+        "runs": [
+          0.004,
+          0.0029,
+          0.0023
+        ],
+        "mean": 0.0031,
+        "std": 0.0008
+      },
+      "spam_bert_tiny_s": {
+        "runs": [
+          0.1898,
+          0.1428,
+          0.1563
+        ],
+        "mean": 0.163,
+        "std": 0.0242
+      },
+      "sentiment_roberta_s": {
+        "runs": [
+          5.4694,
+          5.1674,
+          5.2503
+        ],
+        "mean": 5.2957,
+        "std": 0.156
+      },
+      "embedding_minilm_s": {
+        "runs": [
+          1.2196,
+          1.1763,
+          0.9976
+        ],
+        "mean": 1.1312,
+        "std": 0.1177
+      },
+      "total_ml_pipeline_s": {
+        "runs": [
+          6.8828,
+          6.4894,
+          6.4065
+        ],
+        "mean": 6.5929,
+        "std": 0.2545
+      },
+      "throughput_comments_per_sec": 15.17
+    },
+    "500": {
+      "n_input": 500,
+      "n_valid_after_preprocess": 500,
+      "n_non_spam": 429,
+      "preprocess_s": {
+        "runs": [
+          0.0104,
+          0.0096,
+          0.0103
+        ],
+        "mean": 0.0101,
+        "std": 0.0005
+      },
+      "spam_bert_tiny_s": {
+        "runs": [
+          0.4634,
+          0.4389,
+          0.4669
+        ],
+        "mean": 0.4564,
+        "std": 0.0152
+      },
+      "sentiment_roberta_s": {
+        "runs": [
+          16.3488,
+          16.8606,
+          17.8104
+        ],
+        "mean": 17.0066,
+        "std": 0.7417
+      },
+      "embedding_minilm_s": {
+        "runs": [
+          3.4168,
+          3.5196,
+          4.1851
+        ],
+        "mean": 3.7072,
+        "std": 0.4171
+      },
+      "total_ml_pipeline_s": {
+        "runs": [
+          20.2394,
+          20.8287,
+          22.4727
+        ],
+        "mean": 21.1803,
+        "std": 1.1574
+      },
+      "throughput_comments_per_sec": 23.61
+    },
+    "1000": {
+      "n_input": 1000,
+      "n_valid_after_preprocess": 1000,
+      "n_non_spam": 858,
+      "preprocess_s": {
+        "runs": [
+          0.0282,
+          0.0219,
+          0.0231
+        ],
+        "mean": 0.0244,
+        "std": 0.0034
+      },
+      "spam_bert_tiny_s": {
+        "runs": [
+          1.0003,
+          0.9257,
+          1.3227
+        ],
+        "mean": 1.0829,
+        "std": 0.211
+      },
+      "sentiment_roberta_s": {
+        "runs": [
+          42.2003,
+          40.7491,
+          56.3494
+        ],
+        "mean": 46.433,
+        "std": 8.6185
+      },
+      "embedding_minilm_s": {
+        "runs": [
+          8.8654,
+          13.3678,
+          13.7816
+        ],
+        "mean": 12.005,
+        "std": 2.7268
+      },
+      "total_ml_pipeline_s": {
+        "runs": [
+          52.0942,
+          55.0645,
+          71.4768
+        ],
+        "mean": 59.5452,
+        "std": 10.4393
+      },
+      "throughput_comments_per_sec": 16.79
+    },
+    "2000": {
+      "n_input": 2000,
+      "n_valid_after_preprocess": 2000,
+      "n_non_spam": 1732,
+      "preprocess_s": {
+        "runs": [
+          0.0527,
+          0.0448,
+          0.0476
+        ],
+        "mean": 0.0484,
+        "std": 0.004
+      },
+      "spam_bert_tiny_s": {
+        "runs": [
+          2.5856,
+          2.5786,
+          2.781
+        ],
+        "mean": 2.6484,
+        "std": 0.1149
+      },
+      "sentiment_roberta_s": {
+        "runs": [
+          111.5461,
+          103.273,
+          105.3884
+        ],
+        "mean": 106.7358,
+        "std": 4.298
+      },
+      "embedding_minilm_s": {
+        "runs": [
+          21.6275,
+          19.8505,
+          22.2259
+        ],
+        "mean": 21.2346,
+        "std": 1.2355
+      },
+      "total_ml_pipeline_s": {
+        "runs": [
+          135.8119,
+          125.7468,
+          130.4429
+        ],
+        "mean": 130.6672,
+        "std": 5.0363
+      },
+      "throughput_comments_per_sec": 15.31
+    }
+  },
+  "e8_discovery_cache": {
+    "cache_hit_s": {
+      "runs": [
+        0.1934,
+        0.1569,
+        0.1616
+      ],
+      "mean": 0.1706,
+      "std": 0.0199
+    },
+    "cache_miss_s": {
+      "runs": [
+        0.7928
+      ],
+      "mean": 0.7928,
+      "std": 0.0
+    },
+    "quota_units_per_miss": 100,
+    "quota_units_per_hit": 0,
+    "api_calls_made_now": 0
+  }
+}
