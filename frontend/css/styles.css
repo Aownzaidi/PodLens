@@ -897,6 +897,36 @@ textarea:disabled {
   visibility: hidden;
 }
 
+/* The account menu and the guest's "Sign in" occupy the same grid cell, so the
+   cell is laid out at the width of the wider of the two before either is
+   chosen. Swapping one for the other therefore moves nothing in the bar. */
+.header-identity {
+  display: grid;
+  align-items: center;
+  justify-items: end;
+  flex: 0 0 auto;
+}
+
+.header-identity > .account,
+.header-identity > .header-signin {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+/* Hidden until the server says this visitor is a guest; see data-auth-state,
+   written by js/discovery.js in the same breath as the rest of the header. */
+.header-signin {
+  visibility: hidden;
+}
+
+:root[data-auth-known][data-auth-state="out"] .header-signin {
+  visibility: visible;
+}
+
+:root[data-auth-known][data-auth-state="out"] .account {
+  visibility: hidden;
+}
+
 /* The hinted initial. :empty is the hand-over: the moment js/auth.js or
    js/discovery.js writes the real letter, this stops drawing anything. */
 :root[data-auth-hint="in"] #account-avatar:empty::after {

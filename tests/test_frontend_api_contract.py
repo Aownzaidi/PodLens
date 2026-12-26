@@ -1618,10 +1618,27 @@ def test_active_video_bridge_is_exposed():
 INDEX_HTML = FRONTEND / "index.html"
 
 
-def asset_versions() -> list[tuple[str, str]]:
-    """Every versioned asset reference in index.html as (href, version)."""
-    html = INDEX_HTML.read_text(encoding="utf-8")
+VERSIONED_PAGES = (INDEX_HTML, FRONTEND / "discovery.html", FRONTEND / "login.html")
+
+
+def asset_versions(page=INDEX_HTML) -> list[tuple[str, str]]:
+    """Every versioned asset reference in `page` as (href, version)."""
+    html = page.read_text(encoding="utf-8")
     return re.findall(r'(?:href|src)="([^"]*?)\?v=(\d+)"', html)
+
+
+def test_every_asset_version_across_the_pages_is_identical():
+    """All three pages share css/styles.css and js/theme.js, so they share one version.
+
+    Bumping index.html alone leaves a visitor who came through Discover or the
+    sign-in page on the old stylesheet while the workspace has the new one.
+    """
+    pairs = [(page.name, v) for page in VERSIONED_PAGES for _, v in asset_versions(page)]
+    distinct = sorted({v for _, v in pairs})
+    assert len(distinct) == 1, (
+        f"the frontend mixes asset versions {distinct}: "
+        + ", ".join(f"{name}?v={v}" for name, v in pairs)
+    )
 
 
 def test_every_asset_version_in_index_html_is_identical():

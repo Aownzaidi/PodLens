@@ -915,6 +915,61 @@ body.discovery-body .site-header {
   word-break: break-word;
 }
 
+/* --- "Want the short version?" ------------------------------------------
+   The card that offers the summary, and the only thing that starts one. It
+   sits directly under the episode title for every episode, signed in or
+   not, so the offer is in the same place every time. */
+
+.discovery-summary-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.discovery-summary-cta-copy {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.discovery-summary-cta .discovery-card-subtitle {
+  margin-top: 4px;
+}
+
+/* The one yellow button on this page, matching the header's Analyze: yellow
+   is reserved for "this is the action", so it is never ambiguous. */
+.discovery-btn-yellow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--yellow);
+  color: var(--yellow-ink);
+  font: inherit;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  flex: 0 0 auto;
+  transition: background var(--motion-fast) var(--ease-out);
+}
+
+.discovery-btn-yellow:hover,
+.discovery-btn-yellow:focus-visible {
+  background: var(--yellow-strong);
+}
+
+.discovery-btn-yellow[disabled] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 /* --- Whole-Video AI Summary Section ------------------------------------- */
 
 .discovery-summary-header {
@@ -1059,6 +1114,16 @@ body.discovery-body .site-header {
 
 .discovery-topic-summary {
   margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+/* The one line under the Topics heading while they are still being worked out,
+   or when they could not be. It reserves its own row, so the summary above it
+   never shifts when the topics arrive. */
+.discovery-topics-note {
+  margin: 0 0 0.35rem;
   font-size: 0.82rem;
   color: var(--muted);
   line-height: 1.45;

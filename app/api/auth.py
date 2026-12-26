@@ -15,6 +15,7 @@ an account takes effect immediately rather than when its cookie expires.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import Any, Optional
 from urllib.parse import urlencode
@@ -47,6 +48,29 @@ SESSION_REFRESHED_AT_KEY = "refreshed_at"
 # soon as the workspace loads.
 APP_HOME_PATH = "/?signin=google"
 LOGIN_PAGE_PATH = "/login.html"
+
+# Where a Google sign-in started from, when it started on a Discover episode.
+#
+# Only an 11-character YouTube video id is ever accepted, and it is carried in
+# the server-side session -- not appended to the redirect URL -- so the return
+# address can never be steered to another host or path by whoever crafted the
+# link. The OAuth `state` check is untouched by this: authlib keeps its own
+# `_state_google_*` key in the same session and still validates it.
+SESSION_POST_LOGIN_VIDEO_KEY = "post_login_video_id"
+_VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
+DISCOVERY_PAGE_PATH = "/discovery.html"
+
+
+def safe_discovery_video_id(raw: str | None) -> str | None:
+    """Return `raw` when it is a bare YouTube video id, else None.
+
+    A full URL, a path, a protocol-relative host or anything else that could act
+    as an open redirect fails this and is dropped rather than sanitized.
+    """
+    if not raw:
+        return None
+    candidate = str(raw).strip()
+    return candidate if _VIDEO_ID_RE.fullmatch(candidate) else None
 
 
 def _error(status_code: int, code: str, message: str) -> HTTPException:
@@ -342,11 +366,26 @@ def _google_unconfigured() -> HTTPException:
 
 
 @router.get("/google/login")
-async def google_login(request: Request, settings: Settings = Depends(get_settings)):
-    """Start the OpenID flow: 302 to Google's consent screen."""
+async def google_login(
+    request: Request,
+    video: Optional[str] = None,
+    settings: Settings = Depends(get_settings),
+):
+    """Start the OpenID flow: 302 to Google's consent screen.
+
+    `video` is the Discover episode the visitor was on. It is validated to a
+    bare video id and remembered in the session, never echoed into the redirect.
+    """
     client = get_google_client(settings)
     if client is None:
         raise _google_unconfigured()
+
+    safe_video = safe_discovery_video_id(video)
+    if safe_video:
+        request.session[SESSION_POST_LOGIN_VIDEO_KEY] = safe_video
+    else:
+        request.session.pop(SESSION_POST_LOGIN_VIDEO_KEY, None)
+
     started = time.monotonic()
     response = await client.authorize_redirect(request, settings.oauth_redirect_url)
     # Diagnostic, no values: the first call in a fresh process also downloads
@@ -409,6 +448,12 @@ async def google_callback(
         logger.warning("Refused Google sign-in for unverified address %s.", email)
         return _login_redirect("email_not_verified")
 
+    # Read before _sign_in: it clears the session, which is what rotates a
+    # fixated pre-login session, and would otherwise drop this with it.
+    return_video = safe_discovery_video_id(
+        request.session.get(SESSION_POST_LOGIN_VIDEO_KEY)
+    )
+
     user = auth_service.link_or_create_google_user(
         db,
         google_sub=google_sub,
@@ -421,6 +466,11 @@ async def google_callback(
     db.refresh(user)
     _sign_in(request, user)
     logger.info("Google sign-in for %s (approved=%s).", user.email, user.is_approved)
+    if return_video:
+        return RedirectResponse(
+            url=f"{DISCOVERY_PAGE_PATH}?{urlencode({'video': return_video, 'signin': 'google'})}",
+            status_code=303,
+        )
     return RedirectResponse(url=APP_HOME_PATH, status_code=303)
 
 

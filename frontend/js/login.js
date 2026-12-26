@@ -197,8 +197,24 @@ const PodLensLogin = (() => {
     });
   }
 
+  // Where to go once signed in. The only thing a caller may ask for is a
+  // Discover episode, and only as a bare 11-character YouTube video id: the
+  // page builds the address itself, so ?video= can never carry a host, a path
+  // or a protocol and turn this into an open redirect.
+  const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+  function returnVideoId() {
+    const raw = (new URLSearchParams(window.location.search).get("video") || "").trim();
+    return VIDEO_ID_RE.test(raw) ? raw : null;
+  }
+
   function goToApp() {
-    window.location.href = "/";
+    const video = returnVideoId();
+    // Back to the episode they were on. No summary is started by arriving --
+    // they press "Get summary" there themselves.
+    window.location.href = video
+      ? `/discovery.html?video=${encodeURIComponent(video)}`
+      : "/";
   }
 
   // --- Submit handlers -----------------------------------------------------
@@ -361,7 +377,12 @@ const PodLensLogin = (() => {
     });
 
     const startGoogle = () => {
-      window.location.href = `${AUTH}/google/login`;
+      // The episode id goes to the server, which keeps it in the session for
+      // the round trip; it is never part of the redirect Google sends back to.
+      const video = returnVideoId();
+      window.location.href = video
+        ? `${AUTH}/google/login?video=${encodeURIComponent(video)}`
+        : `${AUTH}/google/login`;
     };
     elements.googleSignin.addEventListener("click", startGoogle);
     elements.googleSignup.addEventListener("click", startGoogle);
@@ -370,7 +391,16 @@ const PodLensLogin = (() => {
     const error = params.get("error");
     if (error) {
       showAlert(describe(error, null));
-      window.history.replaceState({}, "", window.location.pathname);
+      // Drop the error from the address bar but keep the episode to return to,
+      // so a retry after a failed attempt still lands back on it.
+      const keep = returnVideoId();
+      window.history.replaceState(
+        {},
+        "",
+        keep
+          ? `${window.location.pathname}?video=${encodeURIComponent(keep)}`
+          : window.location.pathname
+      );
     }
 
     showPanel(params.get("mode") === "signup" ? "signup" : "signin");

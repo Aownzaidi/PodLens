@@ -18,8 +18,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api.auth import get_current_user, get_optional_user
+from app.api.auth import get_current_user, get_optional_user, require_approved_user
 from app.config import Settings
+from app.core.redaction import scrub_provider_names
 from app.core.exceptions import (
     PodLensError,
     VideoNotFoundError,
@@ -39,6 +40,7 @@ from app.services.discovery_service import (
     delete_user_bookmark,
     get_discovery_feed,
     get_discovery_video_detail,
+    get_existing_whole_video_summary,
     get_user_interests,
     list_user_bookmarks,
     normalize_interest_tags,
@@ -50,6 +52,7 @@ from app.services.discovery_summary_service import (
     DiscoveryBusyError,
     DiscoverySummaryJob,
     get_discovery_job_manager,
+    get_topics_status,
 )
 
 logger = logging.getLogger(__name__)
@@ -156,7 +159,13 @@ class DiscoveryWholeVideoSummaryOut(BaseModel):
     detailed_summary: str
     key_takeaways: list[str] = Field(default_factory=list)
     topics: list[DiscoveryTopicSummaryOut] = Field(default_factory=list)
-    model_used: Optional[str] = None
+    # "ready" once topics are stored, "pending" while the background step is
+    # still running, "failed" when it gave up, "none" when there is nothing to
+    # wait for. The page uses it to decide whether to keep looking.
+    topics_status: str = "ready"
+    # No `model_used`/provider field: which vendor or model produced the summary
+    # is a server-side detail (kept in the log and in the database) and the UI
+    # has no use for it, so it does not travel to the browser at all.
     generated_at: Optional[str] = None
     cached: bool = True
     summary_mode: str = "full_transcript"
@@ -188,6 +197,12 @@ class DiscoveryJobResponse(BaseModel):
     cached: bool = False
     error_message: Optional[str] = None
     summary: Optional[DiscoveryWholeVideoSummaryOut] = None
+
+
+class DiscoveryVideoTopicsResponse(BaseModel):
+    video_id: str
+    status: str
+    topics: list[DiscoveryTopicSummaryOut] = Field(default_factory=list)
 
 
 class DiscoveryInterestsRequest(BaseModel):
@@ -306,6 +321,15 @@ def _ts_out(t: DescriptionTimestamp) -> DescriptionTimestampOut:
     )
 
 
+def _topics_status_for(s: DiscoveryWholeVideoSummary) -> str:
+    """Whether this video's topics are in, still coming, or not coming at all."""
+    if s.topics:
+        return "ready"
+    if getattr(s, "summary_mode", "full_transcript") == "metadata_fallback":
+        return "none"
+    return get_topics_status(s.video_id) or "none"
+
+
 def _summary_out(s: DiscoveryWholeVideoSummary | None) -> DiscoveryWholeVideoSummaryOut | None:
     if s is None:
         return None
@@ -329,7 +353,7 @@ def _summary_out(s: DiscoveryWholeVideoSummary | None) -> DiscoveryWholeVideoSum
             )
             for t in s.topics
         ],
-        model_used=s.model_used,
+        topics_status=_topics_status_for(s),
         generated_at=s.generated_at,
         cached=s.cached,
         summary_mode=getattr(s, "summary_mode", "full_transcript"),
@@ -344,7 +368,7 @@ def _job_out(job: DiscoverySummaryJob) -> DiscoveryJobResponse:
         status=job.status,
         stage=job.stage,
         cached=job.cached,
-        error_message=job.error_message,
+        error_message=scrub_provider_names(job.error_message),
         summary=_summary_out(job.result),
     )
 
@@ -453,13 +477,18 @@ def discovery_video_detail(
         is_bookmarked = False
         if user is not None:
             is_bookmarked = any(b.video_id == vid for b in list_user_bookmarks(db, user.id))
+
+        # Browsing and playing stay open to guests; reading a generated summary
+        # does not. An unapproved or signed-out visitor is told the summary is
+        # locked rather than being handed its text.
+        may_read_summary = user is not None and bool(user.is_approved)
         return DiscoveryVideoDetailResponse(
             video=_card_out(detail.video),
             embed_url=detail.embed_url,
             timestamps=[_ts_out(t) for t in detail.timestamps],
-            summary_status=detail.summary_status,
-            summary=_summary_out(detail.summary),
-            active_job_id=detail.active_job_id,
+            summary_status=detail.summary_status if may_read_summary else "locked",
+            summary=_summary_out(detail.summary) if may_read_summary else None,
+            active_job_id=detail.active_job_id if may_read_summary else None,
             bookmarked=is_bookmarked,
             from_cache=detail.from_cache,
         )
@@ -470,6 +499,7 @@ async def start_discovery_summary(
     video_id: str,
     payload: DiscoverySummarizeRequest | None = None,
     db: Session = Depends(get_db),
+    user: User = Depends(require_approved_user),
 ):
     vid = _validate_video_id(video_id)
     req = payload or DiscoverySummarizeRequest()
@@ -487,8 +517,40 @@ async def start_discovery_summary(
         return JSONResponse(status_code=status_code, content=out.model_dump())
 
 
+@router.get("/videos/{video_id}/topics", response_model=DiscoveryVideoTopicsResponse)
+def get_discovery_video_topics(
+    video_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_approved_user),
+):
+    """The topics of one episode, for the page to fill in once they land.
+
+    Topics are shared per video, like the transcript and the summary, so this
+    carries nothing about who generated them and nobody's video list.
+    """
+    vid = _validate_video_id(video_id)
+    with _discovery_error_guard():
+        summary = get_existing_whole_video_summary(db, vid)
+        if summary is None:
+            return DiscoveryVideoTopicsResponse(
+                video_id=vid,
+                status=get_topics_status(vid) or "none",
+                topics=[],
+            )
+        out = _summary_out(summary)
+        assert out is not None
+        return DiscoveryVideoTopicsResponse(
+            video_id=vid,
+            status=out.topics_status,
+            topics=out.topics,
+        )
+
+
 @router.get("/jobs/{job_id}", response_model=DiscoveryJobResponse)
-def get_discovery_summary_job(job_id: str):
+def get_discovery_summary_job(
+    job_id: str,
+    user: User = Depends(require_approved_user),
+):
     manager = get_discovery_job_manager()
     job = manager.get_job(job_id)
     if job is None:

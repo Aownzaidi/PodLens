@@ -295,6 +295,10 @@ def test_discovery_search_validation_detail_and_summary_job(discovery_client, mo
         _fake_summary_worker,
     )
 
+    # Starting a summary is for approved accounts only; everything above this
+    # line (browsing, searching, opening the episode) was done as a guest.
+    _sign_in_user(client, SessionLocal)
+
     r_start = client.post("/discovery/videos/dQw4w9WgXcQ/summarize", json={})
     assert r_start.status_code == 202
     job_id = r_start.json()["job_id"]
@@ -403,3 +407,321 @@ def test_discover_reserves_its_space_before_the_first_answer():
     assert "PodLensSessionHint.markKnown()" in js
     assert "PodLensSessionHint.clear()" in js
     assert "session-hint.js" in html
+
+
+# ---------------------------------------------------------------------------
+# D. A summary happens only when the reader asks for one
+# ---------------------------------------------------------------------------
+
+
+def _no_llm_allowed(*_args, **_kwargs):
+    raise AssertionError("an LLM call was made without the reader asking for a summary")
+
+
+def test_opening_an_episode_starts_nothing(discovery_client, monkeypatch):
+    """Opening an episode must not summarize, fetch a transcript or call an LLM."""
+    client, SessionLocal = discovery_client
+    _sign_in_user(client, SessionLocal)
+
+    started: list[str] = []
+
+    def _fake_detail(db, *, video_id, settings=None, youtube_service=None, active_job_id=None):
+        return DiscoveryVideoDetailResult(
+            video=DiscoveryVideoCard(
+                video_id=video_id,
+                title="Episode",
+                channel_title="Channel",
+                channel_id="UC1",
+                description="",
+                published_at=None,
+                thumbnail_url=None,
+                view_count=None,
+                like_count=None,
+                comment_count=None,
+                duration_seconds=1200,
+                timestamp_count=0,
+                has_description_timestamps=False,
+                matched_interests=[],
+                youtube_url=f"https://www.youtube.com/watch?v={video_id}",
+            ),
+            embed_url=f"https://www.youtube.com/embed/{video_id}",
+            timestamps=[],
+            summary_status="not_started",
+            summary=None,
+            active_job_id=None,
+            from_cache=True,
+        )
+
+    monkeypatch.setattr("app.api.discovery.get_discovery_video_detail", _fake_detail)
+    monkeypatch.setattr(
+        "app.services.discovery_summary_service.generate_whole_video_summary",
+        lambda *a, **k: started.append("worker") or _no_llm_allowed(),
+    )
+    monkeypatch.setattr(
+        "app.services.discovery_summary_service._call_groq_json_with_fallback",
+        _no_llm_allowed,
+    )
+
+    assert client.get("/discovery/videos/dQw4w9WgXcQ").status_code == 200
+    assert started == [], "opening an episode started the summary pipeline"
+
+    # And the page itself never calls the start endpoint on open: the only two
+    # callers of the trigger are the button and Regenerate.
+    js = (FRONTEND / "js" / "discovery.js").read_text(encoding="utf-8")
+    assert "onGetSummaryClick" in js
+    opens = js.split("async function openVideoPlayer", 1)[1].split("\n  // ---", 1)[0]
+    assert "triggerWholeVideoSummary" not in opens, (
+        "opening an episode still kicks off a summary"
+    )
+
+
+def test_a_guest_gets_401_and_no_llm_call(discovery_client, monkeypatch):
+    client, _ = discovery_client
+    monkeypatch.setattr(
+        "app.services.discovery_summary_service.generate_whole_video_summary",
+        _no_llm_allowed,
+    )
+    assert client.post("/discovery/videos/dQw4w9WgXcQ/summarize", json={}).status_code == 401
+    assert client.get("/discovery/jobs/disc-whatever").status_code == 401
+    assert client.get("/discovery/videos/dQw4w9WgXcQ/topics").status_code == 401
+
+
+def test_an_unapproved_account_gets_403(discovery_client):
+    client, SessionLocal = discovery_client
+    settings = Settings(_env_file=None)
+    with SessionLocal() as db:
+        user = auth_service.create_user(
+            db,
+            email="waiting@example.com",
+            name="Waiting",
+            settings=settings,
+            password="Correct-Horse-Battery9",
+        )
+        user.is_approved = False
+        db.commit()
+    client.post(
+        "/auth/login",
+        json={"email": "waiting@example.com", "password": "Correct-Horse-Battery9"},
+    )
+    assert client.post("/discovery/videos/dQw4w9WgXcQ/summarize", json={}).status_code == 403
+
+
+def test_one_click_starts_exactly_one_job(discovery_client, monkeypatch):
+    """Two presses in a row must reuse the running job, never start a second."""
+    client, SessionLocal = discovery_client
+    _sign_in_user(client, SessionLocal)
+
+    calls: list[str] = []
+    gate = Event()
+
+    def _worker(video_id, *, session_factory, settings=None, force_reprocess=False,
+                stage_callback=None, cancel_event=None):
+        calls.append(video_id)
+        gate.wait(timeout=3.0)
+        return DiscoveryWholeVideoSummary(
+            video_id=video_id,
+            transcript_id=1,
+            transcript_version=1,
+            transcript_source="youtube_captions",
+            timestamp_available=True,
+            executive_summary="Summary.",
+            detailed_summary="Longer summary.",
+            key_takeaways=[],
+            topics=[],
+            model_used="openai/gpt-oss-120b",
+            generated_at=datetime.now(timezone.utc).isoformat(),
+            cached=False,
+        )
+
+    monkeypatch.setattr(
+        "app.services.discovery_summary_service.generate_whole_video_summary", _worker
+    )
+
+    first = client.post("/discovery/videos/dQw4w9WgXcQ/summarize", json={})
+    second = client.post("/discovery/videos/dQw4w9WgXcQ/summarize", json={})
+    gate.set()
+    assert first.status_code == 202
+    assert second.json()["job_id"] == first.json()["job_id"]
+    for _ in range(40):
+        if client.get(f"/discovery/jobs/{first.json()['job_id']}").json()["status"] == "completed":
+            break
+        time.sleep(0.05)
+    assert calls == ["dQw4w9WgXcQ"], f"the worker ran {len(calls)} times, not once"
+
+    # The browser guards the same thing on its side, so a double click cannot
+    # even send the second request.
+    js = (FRONTEND / "js" / "discovery.js").read_text(encoding="utf-8")
+    assert "summaryStartInFlight" in js
+
+
+def test_a_saved_summary_needs_no_llm_call(discovery_client, monkeypatch):
+    client, SessionLocal = discovery_client
+    _sign_in_user(client, SessionLocal)
+
+    saved = DiscoveryWholeVideoSummary(
+        video_id="dQw4w9WgXcQ",
+        transcript_id=1,
+        transcript_version=1,
+        transcript_source="youtube_captions",
+        timestamp_available=True,
+        executive_summary="Already saved.",
+        detailed_summary="Saved in full.",
+        key_takeaways=["A"],
+        topics=[],
+        model_used="openai/gpt-oss-120b",
+        generated_at=datetime.now(timezone.utc).isoformat(),
+        cached=True,
+    )
+    monkeypatch.setattr(
+        "app.services.discovery_summary_service.get_existing_whole_video_summary",
+        lambda db, video_id: saved,
+    )
+    monkeypatch.setattr(
+        "app.services.discovery_summary_service.generate_whole_video_summary",
+        _no_llm_allowed,
+    )
+
+    r = client.post("/discovery/videos/dQw4w9WgXcQ/summarize", json={})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "completed"
+    assert body["cached"] is True
+    assert body["summary"]["executive_summary"] == "Already saved."
+
+
+def _summary_with(topics: list[DiscoveryTopicSummaryItem]) -> DiscoveryWholeVideoSummary:
+    return DiscoveryWholeVideoSummary(
+        video_id="dQw4w9WgXcQ",
+        transcript_id=1,
+        transcript_version=1,
+        transcript_source="youtube_captions",
+        timestamp_available=True,
+        executive_summary="The short version.",
+        detailed_summary="The long version.",
+        key_takeaways=["One thing."],
+        topics=topics,
+        model_used="openai/gpt-oss-120b",
+        generated_at=datetime.now(timezone.utc).isoformat(),
+        cached=True,
+    )
+
+
+def test_the_topics_arrive_after_the_summary_without_a_refresh(discovery_client, monkeypatch):
+    """The summary is handed over while the topics are still being worked out."""
+    client, SessionLocal = discovery_client
+    _sign_in_user(client, SessionLocal)
+
+    state = {"status": "pending", "topics": []}
+
+    def _existing(db, video_id):
+        return _summary_with(list(state["topics"]))
+
+    monkeypatch.setattr(
+        "app.services.discovery_summary_service.get_existing_whole_video_summary", _existing
+    )
+    monkeypatch.setattr("app.api.discovery.get_existing_whole_video_summary", _existing)
+    monkeypatch.setattr("app.api.discovery.get_topics_status", lambda vid: state["status"])
+
+    started = client.post("/discovery/videos/dQw4w9WgXcQ/summarize", json={}).json()
+    assert started["status"] == "completed"
+    assert started["summary"]["executive_summary"] == "The short version."
+    assert started["summary"]["topics"] == []
+    assert started["summary"]["topics_status"] == "pending"
+
+    waiting = client.get("/discovery/videos/dQw4w9WgXcQ/topics").json()
+    assert waiting["status"] == "pending"
+    assert waiting["topics"] == []
+
+    state["status"] = "ready"
+    state["topics"] = [
+        DiscoveryTopicSummaryItem(
+            id=7,
+            label="Consensus algorithms",
+            keywords=["raft"],
+            summary="Compares Raft and Paxos.",
+            segment_count=1,
+            spans=[{"start_seconds": 0.0, "end_seconds": 60.0, "segment_count": 1}],
+        )
+    ]
+    arrived = client.get("/discovery/videos/dQw4w9WgXcQ/topics").json()
+    assert arrived["status"] == "ready"
+    assert [t["label"] for t in arrived["topics"]] == ["Consensus algorithms"]
+
+    # And the page asks for them by itself, rather than making the reader reload.
+    js = (FRONTEND / "js" / "discovery.js").read_text(encoding="utf-8")
+    assert "/topics`" in js and "TOPICS_POLL_INTERVAL_MS" in js
+    assert "Finding the topics" in js
+    html = (FRONTEND / "discovery.html").read_text(encoding="utf-8")
+    assert 'id="discovery-topics-note"' in html, "nowhere to say the topics are coming"
+    assert "Made from parts across the whole video." in js
+    assert "Made from the full video transcript." not in js
+
+
+def test_an_unsafe_return_address_is_ignored():
+    """Only a bare 11-character video id may steer where sign-in returns to."""
+    from app.api.auth import safe_discovery_video_id
+
+    assert safe_discovery_video_id("dQw4w9WgXcQ") == "dQw4w9WgXcQ"
+    for hostile in (
+        "https://evil.example/steal",
+        "//evil.example",
+        "/discovery.html?x=1",
+        "dQw4w9WgXcQ/../../etc",
+        "javascript:alert(1)",
+        "short",
+        "",
+        None,
+    ):
+        assert safe_discovery_video_id(hostile) is None, hostile
+
+    # And the browser applies the same rule before it ever builds a URL.
+    for name in ("js/login.js", "js/discovery.js"):
+        js = (FRONTEND / name).read_text(encoding="utf-8")
+        assert "[A-Za-z0-9_-]{11}" in js, f"{name} does not validate the return address"
+
+
+def test_no_provider_or_model_name_reaches_the_browser(discovery_client, monkeypatch):
+    """Which AI vendor and model wrote the summary stays on the server."""
+    client, SessionLocal = discovery_client
+    _sign_in_user(client, SessionLocal)
+
+    saved = DiscoveryWholeVideoSummary(
+        video_id="dQw4w9WgXcQ",
+        transcript_id=1,
+        transcript_version=1,
+        transcript_source="youtube_captions",
+        timestamp_available=True,
+        executive_summary="Saved.",
+        detailed_summary="Saved in full.",
+        key_takeaways=[],
+        topics=[],
+        model_used="openai/gpt-oss-120b",
+        generated_at=datetime.now(timezone.utc).isoformat(),
+        cached=True,
+    )
+    monkeypatch.setattr(
+        "app.services.discovery_summary_service.get_existing_whole_video_summary",
+        lambda db, video_id: saved,
+    )
+
+    body = client.post("/discovery/videos/dQw4w9WgXcQ/summarize", json={}).text.lower()
+    for banned in ("groq", "gpt-oss", "openai", "model_used"):
+        assert banned not in body, f"{banned!r} leaked into the summary response"
+
+    for name in ("discovery.html", "index.html", "login.html"):
+        page = (FRONTEND / name).read_text(encoding="utf-8").lower()
+        for banned in ("groq", "gpt-oss"):
+            assert banned not in page, f"{banned!r} is still printed on {name}"
+    for name in ("js/discovery.js", "js/login.js", "js/alignment.js", "js/report.js"):
+        js = (FRONTEND / name).read_text(encoding="utf-8").lower()
+        for banned in ("groq", "gpt-oss"):
+            assert banned not in js, f"{banned!r} is still printed by {name}"
+
+
+def test_the_error_text_shown_to_a_reader_names_no_vendor():
+    from app.core.redaction import scrub_provider_names
+
+    assert "Groq" not in scrub_provider_names("Groq rate limit exceeded during summarization")
+    assert "gpt-oss" not in scrub_provider_names("model openai/gpt-oss-120b rejected the request")
+    assert scrub_provider_names("") == ""
+    assert scrub_provider_names(None) is None

@@ -5,19 +5,47 @@ const PodLensDiscovery = (() => {
   "use strict";
 
   const GUEST_INTERESTS_KEY = "podlens_discovery_guest_interests_v1";
+  // The first check comes quickly, because a summary that was already saved
+  // or that fails immediately should not sit on a spinner for two seconds;
+  // after that the usual interval, so a long run is not polled needlessly.
+  const FIRST_POLL_MS = 600;
   const POLL_INTERVAL_MS = 2000;
+  // The topics arrive after the summary, on their own. This is how often the
+  // page asks for them while the line below the summary says it is looking.
+  const TOPICS_POLL_INTERVAL_MS = 2500;
 
+  // Plain words for the step the server says it is on. The server may append
+  // a part counter ("writing_summary|2|4"); the wording below then gains
+  // ", part 2 of 4" so the reader can see it moving rather than just waiting.
   const STAGE_LABELS = {
-    queued: "Queued for whole-video summarization…",
-    fetching_metadata: "Loading episode metadata…",
-    acquiring_transcript: "Acquiring English transcript captions…",
-    analyzing_topics_and_summary:
-      "Extracting topics & generating whole-video summary with Groq…",
+    queued: "Getting ready…",
+    fetching_metadata: "Loading the episode details…",
+    acquiring_transcript: "Reading the transcript…",
+    extracting_topics: "Finding the topics…",
+    analyzing_topics_and_summary: "Writing the summary…",
+    writing_summary: "Writing the summary…",
     generating_metadata_overview:
-      "Captions unavailable — generating Quick Overview from episode metadata with Groq…",
+      "No transcript for this episode — writing an overview from its description",
     completed: "Summary ready.",
     failed: "Summary unavailable.",
   };
+
+  function stageLabel(stage) {
+    const [name, part, total] = String(stage || "").split("|");
+    const base = STAGE_LABELS[name] || "Working on your summary";
+    if (part && total) return `${base}, part ${part} of ${total}`;
+    return base;
+  }
+
+  // Only an 11-character YouTube id is ever accepted as a return address, so a
+  // crafted ?video= can never send the reader (or the sign-in round trip)
+  // anywhere but an episode on this page.
+  const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+  function safeVideoId(raw) {
+    const candidate = String(raw || "").trim();
+    return VIDEO_ID_RE.test(candidate) ? candidate : null;
+  }
 
   let topics = [];
   let userState = {
@@ -33,7 +61,12 @@ const PodLensDiscovery = (() => {
   let bookmarks = [];
   let activeDetail = null;
   let pollTimer = null;
+  let topicsPollTimer = null;
   let activeJobId = null;
+  // True from the moment "Get summary" is pressed until the POST has been
+  // answered. A second click while it is true does nothing, so an impatient
+  // double click cannot start two jobs.
+  let summaryStartInFlight = false;
   let ytPlayer = null;
   let ytApiLoaded = false;
 
@@ -203,6 +236,7 @@ const PodLensDiscovery = (() => {
       });
       if (actions) actions.appendChild(signOutBtn);
 
+      document.documentElement.setAttribute("data-auth-state", "in");
       if (analyzerLink) analyzerLink.hidden = !userState.is_approved;
       if (bookmarksBtn) bookmarksBtn.hidden = false;
       if (storageHint) storageHint.dataset.state = "in";
@@ -225,6 +259,10 @@ const PodLensDiscovery = (() => {
       signInLink.id = "discovery-signin-link";
       signInLink.textContent = "Sign in";
       if (actions) actions.appendChild(signInLink);
+
+      // The bar shows "Sign in" where a signed-in visitor has their avatar.
+      // The slot is the same width either way, so this moves nothing.
+      document.documentElement.setAttribute("data-auth-state", "out");
 
       if (analyzerLink) analyzerLink.hidden = true;
       if (bookmarksBtn) bookmarksBtn.hidden = true;
@@ -863,9 +901,39 @@ const PodLensDiscovery = (() => {
       clearTimeout(pollTimer);
       pollTimer = null;
     }
+    stopTopicsPolling();
+  }
+
+  function stopTopicsPolling() {
+    if (topicsPollTimer) {
+      clearTimeout(topicsPollTimer);
+      topicsPollTimer = null;
+    }
+  }
+
+  /** Show or hide the whole summary card. Hidden is the resting state. */
+  function setSummaryCardVisible(visible) {
+    const card = document.getElementById("discovery-summary-card");
+    if (card) card.hidden = !visible;
+  }
+
+  /**
+   * The offer, and nothing else: no transcript, no AI call. `copy` replaces the
+   * standing one-liner when there is something specific to say (a guest being
+   * sent to sign in, an account still waiting for approval).
+   */
+  function renderSummaryOffer(copy) {
+    const cta = document.getElementById("discovery-summary-cta");
+    const line = document.getElementById("discovery-summary-cta-line");
+    const btn = document.getElementById("discovery-get-summary-btn");
+    if (cta) cta.hidden = false;
+    if (line && copy) line.textContent = copy;
+    if (btn) btn.disabled = false;
+    setSummaryCardVisible(false);
   }
 
   function renderSummaryLoading(stage) {
+    const cta = document.getElementById("discovery-summary-cta");
     const badge = document.getElementById("discovery-summary-status-badge");
     const loading = document.getElementById("discovery-summary-loading");
     const stageText = document.getElementById("discovery-summary-stage-text");
@@ -873,13 +941,13 @@ const PodLensDiscovery = (() => {
     const content = document.getElementById("discovery-summary-content");
     const regenBtn = document.getElementById("discovery-summary-regenerate-btn");
 
+    setSummaryCardVisible(true);
+    if (cta) cta.hidden = true;
     if (badge) {
       badge.className = "discovery-status-badge is-running";
-      badge.textContent = "Summarizing…";
+      badge.textContent = "Working…";
     }
-    if (stageText) {
-      stageText.textContent = STAGE_LABELS[stage] || "Generating whole-video summary…";
-    }
+    if (stageText) stageText.textContent = stageLabel(stage);
     if (loading) loading.hidden = false;
     if (errBox) errBox.hidden = true;
     if (content) content.hidden = true;
@@ -887,6 +955,7 @@ const PodLensDiscovery = (() => {
   }
 
   function renderSummaryError(msg) {
+    const cta = document.getElementById("discovery-summary-cta");
     const badge = document.getElementById("discovery-summary-status-badge");
     const loading = document.getElementById("discovery-summary-loading");
     const errBox = document.getElementById("discovery-summary-error");
@@ -898,7 +967,12 @@ const PodLensDiscovery = (() => {
       badge.className = "discovery-status-badge is-failed";
       badge.textContent = "Unavailable";
     }
-    if (errText) errText.textContent = msg || "Whole-video summary could not be generated.";
+    setSummaryCardVisible(true);
+    if (cta) cta.hidden = true;
+    if (errText) {
+      errText.textContent =
+        msg || "The summary could not be made for this episode. You can try again.";
+    }
     if (loading) loading.hidden = true;
     if (errBox) errBox.hidden = false;
     if (content) content.hidden = true;
@@ -906,6 +980,7 @@ const PodLensDiscovery = (() => {
   }
 
   function renderSummaryResult(summary) {
+    const cta = document.getElementById("discovery-summary-cta");
     const badge = document.getElementById("discovery-summary-status-badge");
     const loading = document.getElementById("discovery-summary-loading");
     const errBox = document.getElementById("discovery-summary-error");
@@ -916,20 +991,22 @@ const PodLensDiscovery = (() => {
     const fallbackNote = document.getElementById("discovery-summary-fallback-note");
 
     const isMetadataFallback = summary.summary_mode === "metadata_fallback";
+    setSummaryCardVisible(true);
+    if (cta) cta.hidden = true;
     if (sumTitle) {
       sumTitle.textContent = isMetadataFallback
-        ? "Quick overview (metadata-based)"
-        : "Whole-video AI summary";
+        ? "Quick overview"
+        : "The short version";
     }
     if (sumSub) {
       sumSub.textContent = isMetadataFallback
-        ? "Generated by Groq from YouTube title, description, and chapters (captions unavailable)."
-        : "Generated by Groq from the full video transcript and extracted topics (not comments).";
+        ? "Made from the episode's own description, because it has no transcript."
+        : "Made from parts across the whole video.";
     }
     if (fallbackNote) {
       if (isMetadataFallback) {
         fallbackNote.textContent =
-          "Captions could not be retrieved for this episode; showing a metadata-based Quick Overview instead of failing.";
+          "This episode has no transcript to read, so this overview comes from what the episode says about itself.";
         fallbackNote.hidden = false;
       } else {
         fallbackNote.hidden = true;
@@ -939,11 +1016,7 @@ const PodLensDiscovery = (() => {
 
     if (badge) {
       badge.className = "discovery-status-badge is-ready";
-      if (isMetadataFallback) {
-        badge.textContent = summary.cached ? "Metadata (cached)" : "Metadata overview";
-      } else {
-        badge.textContent = summary.cached ? "Transcript (cached)" : "Transcript ready";
-      }
+      badge.textContent = "Ready";
     }
     if (loading) loading.hidden = true;
     if (errBox) errBox.hidden = true;
@@ -966,12 +1039,54 @@ const PodLensDiscovery = (() => {
       takeawaysList.appendChild(li);
     });
 
+    renderTopics(summary.topics || [], summary.topics_status || "ready", {
+      timestampAvailable: !!summary.timestamp_available,
+    });
+    if ((summary.topics_status || "ready") === "pending") {
+      scheduleTopicsPoll(summary.video_id, !!summary.timestamp_available, 0);
+    }
+
+    // Which vendor and model wrote this is not the reader's concern and never
+    // leaves the server; what matters to them is what it was made from.
+    const footer = document.getElementById("discovery-summary-meta");
+    footer.textContent = isMetadataFallback
+      ? "Made from the episode's own description."
+      : "Made from parts across the whole video.";
+  }
+
+  /**
+   * Fill the topics block in place.
+   *
+   * Nothing above it moves, so a reader half-way through the summary is not
+   * jumped anywhere when the topics land; while they are still being worked
+   * out the block carries one short line instead of an empty heading.
+   */
+  function renderTopics(topicItems, status, { timestampAvailable = false } = {}) {
     const topicsList = document.getElementById("discovery-topics-list");
     const topicsWrap = document.getElementById("discovery-topics-wrap");
+    const note = document.getElementById("discovery-topics-note");
+    if (!topicsList || !topicsWrap) return;
+
     while (topicsList.firstChild) topicsList.removeChild(topicsList.firstChild);
-    const topicItems = summary.topics || [];
-    topicsWrap.hidden = topicItems.length === 0;
-    topicItems.forEach((t) => {
+    const items = topicItems || [];
+    const waiting = items.length === 0 && (status === "pending" || status === "failed");
+    topicsWrap.hidden = items.length === 0 && !waiting;
+
+    if (note) {
+      if (items.length === 0 && status === "pending") {
+        note.textContent = "Finding the topics…";
+        note.hidden = false;
+      } else if (items.length === 0 && status === "failed") {
+        note.textContent =
+          "The topics could not be worked out for this episode. The summary above is complete.";
+        note.hidden = false;
+      } else {
+        note.hidden = true;
+        note.textContent = "";
+      }
+    }
+
+    items.forEach((t) => {
       const card = document.createElement("div");
       card.className = "discovery-topic-card";
 
@@ -987,7 +1102,7 @@ const PodLensDiscovery = (() => {
         card.appendChild(desc);
       }
 
-      if (t.spans && t.spans.length > 0 && summary.timestamp_available) {
+      if (t.spans && t.spans.length > 0 && timestampAvailable) {
         const spansWrap = document.createElement("div");
         spansWrap.className = "discovery-topic-spans";
         t.spans.slice(0, 3).forEach((sp) => {
@@ -1004,16 +1119,33 @@ const PodLensDiscovery = (() => {
 
       topicsList.appendChild(card);
     });
+  }
 
-    const footer = document.getElementById("discovery-summary-meta");
-    const sourceLabel = isMetadataFallback
-      ? "Source: YouTube metadata fallback (no captions)"
-      : `Source: ${summary.transcript_source} (v${summary.transcript_version})`;
-    const metaParts = [
-      summary.model_used ? `Model: ${summary.model_used}` : null,
-      sourceLabel,
-    ].filter(Boolean);
-    footer.textContent = metaParts.join(" · ");
+  function scheduleTopicsPoll(videoId, timestampAvailable, delayMs) {
+    stopTopicsPolling();
+    topicsPollTimer = setTimeout(
+      () => pollTopics(videoId, timestampAvailable),
+      delayMs
+    );
+  }
+
+  /** Ask for the topics of this episode until they are in, or gave up. */
+  async function pollTopics(videoId, timestampAvailable) {
+    stopTopicsPolling();
+    try {
+      const data = await apiJson(
+        `/discovery/videos/${encodeURIComponent(videoId)}/topics`
+      );
+      if (!activeDetail || activeDetail.video.video_id !== videoId) return;
+      renderTopics(data.topics || [], data.status || "none", { timestampAvailable });
+      if ((data.status || "none") === "pending") {
+        scheduleTopicsPoll(videoId, timestampAvailable, TOPICS_POLL_INTERVAL_MS);
+      }
+    } catch (err) {
+      if (!activeDetail || activeDetail.video.video_id !== videoId) return;
+      // The summary stays exactly as it is; only this block says so.
+      renderTopics([], "failed", { timestampAvailable });
+    }
   }
 
   async function pollSummaryJob(jobId, videoId) {
@@ -1037,7 +1169,49 @@ const PodLensDiscovery = (() => {
     }
   }
 
+  /**
+   * Send a guest to sign in and bring them back to this very episode.
+   *
+   * Only the 11-character video id travels, never a URL: login.js turns it back
+   * into /discovery.html?video=<id> itself, and the Google round trip keeps it
+   * in the server session rather than in the redirect address. Signing in does
+   * not start a summary — the reader presses the button again when they land.
+   */
+  function goSignInAndReturn(videoId) {
+    const safe = safeVideoId(videoId);
+    window.location.href = safe
+      ? `/login.html?video=${encodeURIComponent(safe)}`
+      : "/login.html";
+  }
+
+  /**
+   * The button. A summary is only ever started from here or from Regenerate,
+   * both of which need a press.
+   */
+  async function onGetSummaryClick() {
+    if (!activeDetail) return;
+    const videoId = activeDetail.video.video_id;
+
+    if (!userState.authenticated) {
+      goSignInAndReturn(videoId);
+      return;
+    }
+    if (!userState.is_approved) {
+      renderSummaryOffer(
+        "Your account is waiting for approval by the project team. Summaries open up once it is approved."
+      );
+      return;
+    }
+    await triggerWholeVideoSummary(videoId);
+  }
+
   async function triggerWholeVideoSummary(videoId, { forceReprocess = false } = {}) {
+    if (summaryStartInFlight) return;
+    summaryStartInFlight = true;
+    const getBtn = document.getElementById("discovery-get-summary-btn");
+    const regenBtn = document.getElementById("discovery-summary-regenerate-btn");
+    if (getBtn) getBtn.disabled = true;
+    if (regenBtn) regenBtn.disabled = true;
     stopPolling();
     renderSummaryLoading("queued");
     try {
@@ -1056,10 +1230,20 @@ const PodLensDiscovery = (() => {
         renderSummaryError(job.error_message);
       } else {
         renderSummaryLoading(job.stage);
-        pollTimer = setTimeout(() => pollSummaryJob(job.job_id, videoId), POLL_INTERVAL_MS);
+        pollTimer = setTimeout(() => pollSummaryJob(job.job_id, videoId), FIRST_POLL_MS);
       }
     } catch (err) {
+      // 401/403 mean the session went away under us (expired, signed out in
+      // another tab). Offer the sign-in route again rather than an error.
+      if (err.status === 401) {
+        goSignInAndReturn(videoId);
+        return;
+      }
       renderSummaryError(err.message);
+    } finally {
+      summaryStartInFlight = false;
+      if (getBtn) getBtn.disabled = false;
+      if (regenBtn) regenBtn.disabled = false;
     }
   }
 
@@ -1083,6 +1267,11 @@ const PodLensDiscovery = (() => {
   async function openVideoPlayer(videoId) {
     showError("");
     stopPolling();
+    // Start from the offer, so the previous episode's summary never shows
+    // under this episode's title while the detail request is in flight.
+    renderSummaryOffer(
+      "Read the whole episode in a minute: the gist, the key points and the topics covered."
+    );
     document.getElementById("discovery-browse-view").hidden = true;
     const savedPanel = document.getElementById("discovery-bookmarks-panel");
     if (savedPanel) savedPanel.hidden = true;
@@ -1118,14 +1307,24 @@ const PodLensDiscovery = (() => {
       mountYouTubePlayer(v.video_id);
       renderTimestamps(detail.timestamps || []);
 
+      // Opening an episode starts nothing. A summary already saved is shown
+      // (that is a database read, not a new AI call); one already running is
+      // picked back up; otherwise the reader is simply offered the button.
       if (detail.summary_status === "available" && detail.summary) {
         renderSummaryResult(detail.summary);
       } else if (detail.summary_status === "processing" && detail.active_job_id) {
-        renderSummaryLoading("analyzing_topics_and_summary");
+        renderSummaryLoading("queued");
         pollSummaryJob(detail.active_job_id, v.video_id);
+      } else if (detail.summary_status === "locked") {
+        renderSummaryOffer(
+          userState.authenticated
+            ? "Your account is waiting for approval by the project team. Summaries open up once it is approved."
+            : "Read the whole episode in a minute. Sign in and it is yours."
+        );
       } else {
-        // Auto-generate whole-video summary when the user clicks & starts playing
-        triggerWholeVideoSummary(v.video_id);
+        renderSummaryOffer(
+          "Read the whole episode in a minute: the gist, the key points and the topics covered."
+        );
       }
     } catch (err) {
       showError(err.message);
@@ -1216,8 +1415,12 @@ const PodLensDiscovery = (() => {
       showBrowseView();
     });
 
+    document.getElementById("discovery-get-summary-btn")?.addEventListener("click", () => {
+      onGetSummaryClick();
+    });
+
     document.getElementById("discovery-summary-retry-btn")?.addEventListener("click", () => {
-      if (activeDetail) triggerWholeVideoSummary(activeDetail.video.video_id);
+      onGetSummaryClick();
     });
 
     document.getElementById("discovery-summary-regenerate-btn")?.addEventListener("click", () => {
@@ -1261,6 +1464,17 @@ const PodLensDiscovery = (() => {
     renderInterestChips();
 
     await Promise.all([loadFeed(), loadBookmarks()]);
+
+    // Coming back from signing in: ?video=<id> reopens the episode the reader
+    // was on. Anything that is not a bare 11-character id is ignored, and the
+    // parameter is dropped from the address bar either way. Reopening the
+    // episode starts nothing; the reader presses the button.
+    const params = new URLSearchParams(window.location.search);
+    const returnTo = safeVideoId(params.get("video") || params.get("v"));
+    if (params.has("video") || params.has("v") || params.has("signin")) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+    if (returnTo) await openVideoPlayer(returnTo);
   }
 
   function listOrEmpty(val) {

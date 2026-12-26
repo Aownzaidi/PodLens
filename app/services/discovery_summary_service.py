@@ -1,15 +1,16 @@
 """Whole-video AI summarization & bounded background job coordinator for Pod Discovery.
 
-Implements a resilient 2-path summary architecture:
+Implements a resilient 2-path summary architecture, summary first:
   1. Transcript Available (`YouTubeCaptionService` succeeds):
-     - Acquires the full YouTube transcript via `caption_service.py`.
-     - Extracts topics and clickable discussion spans via `embedding_service.py`
-       + `topic_service.py`.
-     - Generates the whole-video summary via `summarization_service.py` (Groq).
-       Short/medium episodes run directly through `TranscriptIntelligenceService`;
-       multi-hour episodes (>3,800 tokens) use chronological full-episode
-       coverage condensation so Groq completes in seconds without stalling
-       for minutes in free-tier TPM pacing waits.
+     - Acquires the full YouTube transcript via `caption_service.py`, reusing a
+       transcript already stored for this video rather than calling any
+       transcript API again.
+     - Picks excerpts spread evenly across the whole episode and makes exactly
+       one LLM call, then saves the summary, so the reader sees it in seconds.
+     - Only then, on a background thread, embeds the segments and extracts
+       topics via `embedding_service.py` + `topic_service.py`. The page fills
+       the topics in by itself when they land; a failure there leaves the
+       summary standing.
   2. Transcript Unavailable (captions disabled / blocked / missing):
      - Falls back gracefully to a Groq Metadata Quick Overview using the
        video's title, channel, duration, description, and parsed description
@@ -21,11 +22,13 @@ import asyncio
 import json
 import logging
 import re
+import time
 import uuid
 from collections import OrderedDict
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from threading import Event, Lock
+from threading import Event, Lock, Thread
 from typing import Callable, Optional
 from weakref import WeakKeyDictionary
 
@@ -63,15 +66,21 @@ from app.services.topic_service import (
     TopicExtractionService,
     compute_transcript_content_hash,
 )
-from app.services.transcript_intelligence_service import (
-    TranscriptIntelligenceService,
-    get_shared_transcript_intelligence_service,
-)
 from app.services.youtube_service import YouTubeService
 
 logger = logging.getLogger(__name__)
 
-_DISCOVERY_DIRECT_TOKEN_CAP = 3800
+# How many tokens of transcript excerpt the one summary call may carry. The
+# excerpts are sampled evenly from start to finish, so this is a budget for
+# "coverage of the whole episode", not for its first minutes.
+_DISCOVERY_EXCERPT_TOKEN_BUDGET = 3400
+
+# What a reader is told when the summary provider's limit is reached. It names
+# no vendor, no model and no raw error -- those stay in the server log.
+SUMMARY_BUSY_MESSAGE = (
+    "Summaries are busy right now. Please try again in a few minutes."
+)
+
 _SECRET_REDACTION_PATTERNS = (
     re.compile(r"\bgsk_[A-Za-z0-9_-]{8,}\b"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{8,}\b"),
@@ -81,6 +90,85 @@ _SECRET_REDACTION_PATTERNS = (
 
 class DiscoveryBusyError(PodLensError):
     """Raised when the single-process discovery summary queue is at capacity."""
+
+
+class SummaryProviderBusyError(PodLensError):
+    """Raised when the summary provider's own rate limit is reached.
+
+    Carries only `SUMMARY_BUSY_MESSAGE`, so the reader never sees a provider
+    name, a model name or a raw error however it is rendered.
+    """
+
+    def __init__(self, message: str = SUMMARY_BUSY_MESSAGE) -> None:
+        super().__init__(message)
+
+
+def _is_provider_rate_limited(exc: Exception) -> bool:
+    status_code = getattr(exc, "status_code", None)
+    if status_code == 429:
+        return True
+    if type(exc).__name__ in ("RateLimitError", "TooManyRequests"):
+        return True
+    text = str(exc).lower()
+    return "rate limit" in text or "rate_limit" in text or "too many requests" in text
+
+
+@dataclass
+class _StepTimings:
+    """One timing line per pipeline step, for answering "where did the minutes go".
+
+    Holds nothing but step names, durations and counters -- no API key, no
+    transcript text, no prompt -- so it is safe to log at INFO in any
+    environment.
+    """
+
+    video_id: str
+    steps: list[tuple[str, float]] = field(default_factory=list)
+    llm_calls: int = 0
+    llm_input_tokens: int = 0
+    llm_output_tokens: int = 0
+    started_at: float = field(default_factory=time.monotonic)
+
+    @contextmanager
+    def step(self, name: str):
+        started = time.monotonic()
+        try:
+            yield
+        finally:
+            elapsed = time.monotonic() - started
+            self.steps.append((name, elapsed))
+            logger.info(
+                "discovery_timing video=%s step=%s seconds=%.2f",
+                self.video_id,
+                name,
+                elapsed,
+            )
+
+    def record_llm(self, *, input_tokens: int = 0, output_tokens: int = 0) -> None:
+        self.llm_calls += 1
+        self.llm_input_tokens += int(input_tokens or 0)
+        self.llm_output_tokens += int(output_tokens or 0)
+
+    def log_summary_visible(self) -> None:
+        """The number the reader actually feels: press -> summary on the page."""
+        logger.info(
+            "discovery_timing video=%s TOTAL_summary_visible seconds=%.2f",
+            self.video_id,
+            time.monotonic() - self.started_at,
+        )
+
+    def log_total(self) -> None:
+        total = sum(seconds for _, seconds in self.steps)
+        logger.info(
+            "discovery_timing video=%s TOTAL seconds=%.2f llm_calls=%d "
+            "llm_input_tokens=%d llm_output_tokens=%d breakdown=%s",
+            self.video_id,
+            total,
+            self.llm_calls,
+            self.llm_input_tokens,
+            self.llm_output_tokens,
+            "; ".join(f"{name}={seconds:.2f}s" for name, seconds in self.steps),
+        )
 
 
 def _sanitize_error(message: object) -> str:
@@ -124,6 +212,7 @@ def _call_groq_json_with_fallback(
     timeout_seconds: float = 45.0,
     max_completion_tokens: int = 1600,
     client_override=None,
+    timings: "_StepTimings | None" = None,
 ) -> dict:
     """Invoke Groq/OpenAI chat completions, automatically recovering from strict JSON 400s."""
     if client_override is not None:
@@ -150,6 +239,7 @@ def _call_groq_json_with_fallback(
         base_kwargs["reasoning_effort"] = "low"
 
     raw_content: str = ""
+    resp = None
     try:
         resp = client.chat.completions.create(
             **base_kwargs,
@@ -159,14 +249,32 @@ def _call_groq_json_with_fallback(
             resp.choices[0].message.content if getattr(resp, "choices", None) else ""
         ) or ""
     except Exception as exc:
+        if _is_provider_rate_limited(exc):
+            logger.warning("Summary provider limit reached: %s", _sanitize_error(exc))
+            raise SummaryProviderBusyError() from exc
         status_code = getattr(exc, "status_code", None)
         if status_code == 400 or "json_validate_failed" in str(exc).lower():
-            resp = client.chat.completions.create(**base_kwargs)
+            try:
+                resp = client.chat.completions.create(**base_kwargs)
+            except Exception as retry_exc:
+                if _is_provider_rate_limited(retry_exc):
+                    logger.warning(
+                        "Summary provider limit reached: %s", _sanitize_error(retry_exc)
+                    )
+                    raise SummaryProviderBusyError() from retry_exc
+                raise
             raw_content = (
                 resp.choices[0].message.content if getattr(resp, "choices", None) else ""
             ) or ""
         else:
             raise
+
+    if timings is not None:
+        usage = getattr(resp, "usage", None)
+        timings.record_llm(
+            input_tokens=int(getattr(usage, "prompt_tokens", 0) or 0),
+            output_tokens=int(getattr(usage, "completion_tokens", 0) or 0),
+        )
 
     parsed = _extract_json_object(raw_content)
     if parsed is not None:
@@ -174,7 +282,7 @@ def _call_groq_json_with_fallback(
 
     cleaned = raw_content.strip()
     if not cleaned:
-        raise PodLensError("Groq returned an empty summary response.")
+        raise PodLensError("The summary came back empty. Try again.")
     return {
         "executive_summary": cleaned.split("\n\n")[0].strip(),
         "detailed_summary": cleaned,
@@ -234,7 +342,7 @@ def _select_chronological_coverage_text(
     return "\n".join(lines)
 
 
-def _generate_fast_long_transcript_summary(
+def _generate_transcript_summary(
     *,
     session_factory: Callable[[], Session],
     cfg: Settings,
@@ -245,8 +353,140 @@ def _generate_fast_long_transcript_summary(
     api_base: str | None,
     summary_model: str,
     force_reprocess: bool = False,
+    timings: "_StepTimings | None" = None,
+    notify: Callable[[str], None] | None = None,
 ) -> None:
-    """Run embeddings + local topic extraction + fast full-coverage Groq summary for long podcasts."""
+    """Pick excerpts across the whole episode, make one LLM call, save the summary.
+
+    No embeddings and no topics: those cost about 80 seconds and the reader does
+    not need them to start reading. They run afterwards, on their own thread.
+    """
+    timings = timings or _StepTimings(video_id=video_id)
+
+    def _notify(stage: str) -> None:
+        if notify is not None:
+            notify(stage)
+
+    with session_factory() as db, timings.step("read_transcript_segments"):
+        transcript = repository.get_transcript_by_id(db, transcript_id)
+        if transcript is None:
+            raise PodLensError("Transcript vanished before summarization.")
+        segments = repository.get_transcript_segments(db, transcript_id)
+        timestamp_available = bool(transcript.timestamp_available)
+        content_hash = compute_transcript_content_hash(segments, timestamp_available)
+        condensed_excerpt = _select_chronological_coverage_text(
+            segments,
+            timestamp_available=timestamp_available,
+            max_tokens=_DISCOVERY_EXCERPT_TOKEN_BUDGET,
+        )
+
+    _notify("writing_summary")
+    system_prompt = (
+        "You summarize full-length YouTube podcasts accurately from transcript excerpts "
+        "sampled chronologically from start to finish. Respond ONLY with JSON containing keys: "
+        '{"executive_summary": str, "detailed_summary": str, "key_takeaways": [str, ...]}. '
+        "Keep executive_summary 2-4 clear sentences covering the whole episode arc, "
+        "detailed_summary 2-3 cohesive paragraphs, and 4-6 concise key_takeaways."
+    )
+    user_prompt = (
+        f"Podcast Title: {card.title}\n"
+        f"Channel: {card.channel_title or 'Unknown'}\n\n"
+        f"Chronological Full-Episode Transcript Samples:\n{condensed_excerpt}"
+    )
+
+    with timings.step("llm_summary_call"):
+        parsed = _call_groq_json_with_fallback(
+            api_key=api_key,
+            api_base=api_base,
+            model=summary_model,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            timeout_seconds=float(cfg.summary_timeout_seconds),
+            max_completion_tokens=1600,
+            timings=timings,
+        )
+
+    exec_sum = str(parsed.get("executive_summary") or "").strip()
+    det_sum = str(parsed.get("detailed_summary") or "").strip()
+    if exec_sum and det_sum and exec_sum != det_sum:
+        combined_text = f"{exec_sum}\n\n{det_sum}"
+    else:
+        combined_text = exec_sum or det_sum
+    if not combined_text:
+        raise PodLensError("The summary came back empty. Try again.")
+
+    raw_kp = parsed.get("key_takeaways") or parsed.get("key_points") or []
+    key_points: list[dict] = []
+    if isinstance(raw_kp, list):
+        for item in raw_kp:
+            pt = item.get("point") if isinstance(item, dict) else item
+            if isinstance(pt, str) and pt.strip():
+                key_points.append({"point": pt.strip(), "supporting_segment_indices": [], "citation_verified": False})
+
+    with timings.step("save_summary"), session_factory() as db:
+        repository.create_transcript_summary_record(
+            db,
+            transcript_id,
+            content_hash=content_hash,
+            model_name=summary_model,
+            prompt_version="discovery-v1",
+            status=TranscriptSummaryStatus.COMPLETED,
+            summary_text=combined_text,
+            key_points=key_points,
+            is_force_reprocessed=force_reprocess,
+        )
+        db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Topics, after the summary
+# ---------------------------------------------------------------------------
+#
+# Topics are shared per video, exactly like the transcript and the summary, so
+# one registry keyed by video id is correct: it holds a status word and nothing
+# about who asked. It is per process and deliberately not persisted -- after a
+# restart a video whose summary is saved but whose topics are missing simply
+# runs the topics step once more.
+
+TOPICS_PENDING = "pending"
+TOPICS_READY = "ready"
+TOPICS_FAILED = "failed"
+
+_topics_lock = Lock()
+_topics_status: dict[str, str] = {}
+_topics_threads: dict[str, Thread] = {}
+
+
+def get_topics_status(video_id: str) -> str | None:
+    """Return "pending"/"ready"/"failed" for this video's topics step, or None."""
+    with _topics_lock:
+        return _topics_status.get(video_id)
+
+
+def reset_topics_jobs_for_testing() -> None:
+    with _topics_lock:
+        _topics_status.clear()
+        _topics_threads.clear()
+
+
+def wait_for_topics_jobs(timeout: float = 10.0) -> None:
+    """Join the topics threads. For tests; the server never blocks on these."""
+    with _topics_lock:
+        threads = list(_topics_threads.values())
+    for t in threads:
+        t.join(timeout=timeout)
+
+
+def run_topics_extraction(
+    *,
+    session_factory: Callable[[], Session],
+    settings: Settings,
+    video_id: str,
+    transcript_id: int,
+    force_reprocess: bool = False,
+) -> None:
+    """Embed the segments and extract topics. Unchanged method, unchanged results."""
+    cfg = settings
     emb_svc = get_shared_embedding_service(
         model_name=cfg.embedding_model_name,
         model_revision=cfg.embedding_model_revision,
@@ -271,92 +511,77 @@ def _generate_fast_long_transcript_summary(
         llm_refine_labels=False,
     )
 
+    timings = _StepTimings(video_id=video_id)
     with session_factory() as db:
-        transcript = repository.get_transcript_by_id(db, transcript_id)
-        if transcript is None:
-            raise PodLensError("Transcript vanished before summarization.")
-        segments = repository.get_transcript_segments(db, transcript_id)
-        timestamp_available = bool(transcript.timestamp_available)
-        content_hash = compute_transcript_content_hash(segments, timestamp_available)
-        condensed_excerpt = _select_chronological_coverage_text(
-            segments,
-            timestamp_available=timestamp_available,
-            max_tokens=3400,
-        )
-
         try:
-            emb_svc.embed_transcript_segments(db, transcript_id)
-            topic_svc.extract_topics_for_transcript(
-                db,
-                transcript_id,
+            with timings.step("embed_segments"):
+                emb_svc.embed_transcript_segments(db, transcript_id)
+            with timings.step("extract_topics"):
+                topic_svc.extract_topics_for_transcript(
+                    db,
+                    transcript_id,
+                    force_reprocess=force_reprocess,
+                    manage_run_record=False,
+                )
+                db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+
+def start_topics_job(
+    video_id: str,
+    *,
+    session_factory: Callable[[], Session],
+    settings: Settings,
+    transcript_id: int,
+    force_reprocess: bool = False,
+    started_at: float | None = None,
+) -> bool:
+    """Run the topics step for this video on a background thread.
+
+    Returns False when this process already ran it for this video -- running,
+    finished or failed -- so two readers of the same episode never start it
+    twice and a failure is not retried on every later read. Regenerate
+    (`force_reprocess`) runs it again.
+    """
+    with _topics_lock:
+        current = _topics_status.get(video_id)
+        if current is not None and not force_reprocess:
+            return False
+        _topics_status[video_id] = TOPICS_PENDING
+    began = time.monotonic() if started_at is None else float(started_at)
+
+    def _work() -> None:
+        try:
+            run_topics_extraction(
+                session_factory=session_factory,
+                settings=settings,
+                video_id=video_id,
+                transcript_id=transcript_id,
                 force_reprocess=force_reprocess,
-                manage_run_record=False,
             )
-            db.commit()
+            with _topics_lock:
+                _topics_status[video_id] = TOPICS_READY
+            logger.info(
+                "discovery_timing video=%s TOTAL_topics_ready seconds=%.2f",
+                video_id,
+                time.monotonic() - began,
+            )
         except Exception as exc:
+            with _topics_lock:
+                _topics_status[video_id] = TOPICS_FAILED
             logger.warning(
-                "Topic extraction skipped for long discovery episode %s: %s",
+                "Topic extraction failed for discovery episode %s (the summary stands): %s",
                 video_id,
                 _sanitize_error(exc),
             )
-            db.rollback()
 
-        topics = repository.get_topics_for_transcript(db, transcript_id)
-        topic_labels = ", ".join(t.label for t in topics[:12]) if topics else "none extracted"
-    system_prompt = (
-        "You summarize full-length YouTube podcasts accurately from transcript excerpts "
-        "sampled chronologically from start to finish. Respond ONLY with JSON containing keys: "
-        '{"executive_summary": str, "detailed_summary": str, "key_takeaways": [str, ...]}. '
-        "Keep executive_summary 2-4 clear sentences covering the whole episode arc, "
-        "detailed_summary 2-3 cohesive paragraphs, and 4-6 concise key_takeaways."
-    )
-    user_prompt = (
-        f"Podcast Title: {card.title}\n"
-        f"Channel: {card.channel_title or 'Unknown'}\n"
-        f"Extracted Topics: {topic_labels}\n\n"
-        f"Chronological Full-Episode Transcript Samples:\n{condensed_excerpt}"
-    )
-
-    parsed = _call_groq_json_with_fallback(
-        api_key=api_key,
-        api_base=api_base,
-        model=summary_model,
-        system_prompt=system_prompt,
-        user_prompt=user_prompt,
-        timeout_seconds=float(cfg.summary_timeout_seconds),
-        max_completion_tokens=1600,
-    )
-
-    exec_sum = str(parsed.get("executive_summary") or "").strip()
-    det_sum = str(parsed.get("detailed_summary") or "").strip()
-    if exec_sum and det_sum and exec_sum != det_sum:
-        combined_text = f"{exec_sum}\n\n{det_sum}"
-    else:
-        combined_text = exec_sum or det_sum
-    if not combined_text:
-        raise PodLensError("Groq returned empty whole-video summary text.")
-
-    raw_kp = parsed.get("key_takeaways") or parsed.get("key_points") or []
-    key_points: list[dict] = []
-    if isinstance(raw_kp, list):
-        for item in raw_kp:
-            pt = item.get("point") if isinstance(item, dict) else item
-            if isinstance(pt, str) and pt.strip():
-                key_points.append({"point": pt.strip(), "supporting_segment_indices": [], "citation_verified": False})
-
-    with session_factory() as db:
-        repository.create_transcript_summary_record(
-            db,
-            transcript_id,
-            content_hash=content_hash,
-            model_name=summary_model,
-            prompt_version="discovery-v1",
-            status=TranscriptSummaryStatus.COMPLETED,
-            summary_text=combined_text,
-            key_points=key_points,
-            is_force_reprocessed=force_reprocess,
-        )
-        db.commit()
+    thread = Thread(target=_work, name=f"disc-topics-{video_id}", daemon=True)
+    with _topics_lock:
+        _topics_threads[video_id] = thread
+    thread.start()
+    return True
 
 
 def _generate_metadata_quick_overview(
@@ -369,8 +594,9 @@ def _generate_metadata_quick_overview(
     api_key: str,
     api_base: str | None,
     summary_model: str,
+    timings: "_StepTimings | None" = None,
 ) -> DiscoveryWholeVideoSummary:
-    """Path 2 fallback: Groq Quick Overview using title, description & chapters (when captions unavailable)."""
+    """Path 2 fallback: a Quick Overview from title, description & chapters (no transcript)."""
     chapters_text = "\n".join(
         f"- {ts.formatted_time}: {ts.label}" for ts in timestamps[:30]
     ) or "(No chapter timestamps in description)"
@@ -404,6 +630,7 @@ def _generate_metadata_quick_overview(
         user_prompt=user_prompt,
         timeout_seconds=float(cfg.summary_timeout_seconds),
         max_completion_tokens=1200,
+        timings=timings,
     )
 
     exec_sum = str(parsed.get("executive_summary") or "").strip() or (
@@ -475,12 +702,18 @@ def generate_whole_video_summary(
     force_reprocess: bool = False,
     youtube_service: YouTubeService | None = None,
     caption_service: YouTubeCaptionService | None = None,
-    intelligence_service: TranscriptIntelligenceService | None = None,
     stage_callback: Callable[[str], None] | None = None,
     cancel_event: Event | None = None,
 ) -> DiscoveryWholeVideoSummary:
-    """Execute 2-path summarization: Transcript+Groq (Path 1) or Metadata Quick Overview (Path 2)."""
+    """Execute 2-path summarization: transcript (Path 1) or metadata Quick Overview (Path 2).
+
+    Path 1 returns as soon as the summary is saved and hands the topics step to
+    a background thread. Every step is timed and logged under
+    `discovery_timing`, so "why did this take minutes" is answered from the
+    server log instead of from guesswork.
+    """
     cfg = settings or get_settings()
+    timings = _StepTimings(video_id=video_id)
 
     def _notify(stage: str) -> None:
         if stage_callback is not None:
@@ -496,20 +729,31 @@ def generate_whole_video_summary(
     _check_cancel()
     _notify("fetching_metadata")
 
-    with session_factory() as db:
+    with timings.step("fetch_video_metadata"), session_factory() as db:
         card, _ = ensure_discovery_video_metadata(
             db, video_id=video_id, settings=cfg, youtube_service=youtube_service
         )
         if not force_reprocess:
             existing = get_existing_whole_video_summary(db, video_id)
             if existing is not None:
+                # A saved summary costs no LLM call. If its topics are missing --
+                # the server was restarted mid-run, or the topics step failed --
+                # only that step is run, and only once.
+                if not existing.topics and existing.transcript_id is not None:
+                    start_topics_job(
+                        video_id,
+                        session_factory=session_factory,
+                        settings=cfg,
+                        transcript_id=int(existing.transcript_id),
+                    )
+                timings.log_summary_visible()
+                timings.log_total()
                 return existing
 
     api_key, api_base, summary_model = cfg.resolved_discovery_summary_config()
-    if intelligence_service is None and (not api_key or not api_key.strip()):
+    if not api_key or not api_key.strip():
         raise LLMNotConfiguredError(
-            "Groq / LLM API key is not configured for whole-video summarization. "
-            "Set GROQ_API_KEY or LLM_API_KEY in .env."
+            "Summaries are not configured on this server."
         )
 
     _check_cancel()
@@ -530,95 +774,73 @@ def generate_whole_video_summary(
     )
 
     transcript_id: int | None = None
-    total_tokens = 0
     caption_failure_msg: str | None = None
 
-    with session_factory() as db:
+    with timings.step("acquire_transcript"), session_factory() as db:
+        # A transcript already stored for this video is reused here, inside
+        # acquire_captions, without calling any transcript API.
         outcome = cap_svc.acquire_captions(
             db, video_id, preferred_language="en", force_refresh=False
         )
         if outcome.outcome_status == "available" and outcome.transcript is not None:
             transcript_id = outcome.transcript.id
-            segs = repository.get_transcript_segments(db, transcript_id)
-            total_tokens = sum(estimate_token_count(s.text or "") + 6 for s in segs)
         else:
             caption_failure_msg = outcome.message or outcome.outcome_status
 
     _check_cancel()
 
-    # Path 2: Transcript unavailable -> Groq Metadata Quick Overview (never breaks)
+    # Path 2: no transcript -> metadata Quick Overview (never breaks)
     if transcript_id is None:
         _notify("generating_metadata_overview")
         assert api_key is not None
         timestamps = parse_description_timestamps(
             card.description, duration_seconds=card.duration_seconds
         )
-        with session_factory() as db:
-            return _generate_metadata_quick_overview(
+        with timings.step("metadata_overview"), session_factory() as db:
+            overview = _generate_metadata_quick_overview(
                 db=db,
                 cfg=cfg,
                 card=card,
                 timestamps=timestamps,
-                fallback_reason=caption_failure_msg or "Captions unavailable on YouTube.",
+                fallback_reason=caption_failure_msg or "This episode has no transcript.",
                 api_key=api_key,
                 api_base=api_base,
                 summary_model=summary_model,
+                timings=timings,
             )
+        timings.log_summary_visible()
+        timings.log_total()
+        return overview
 
-    # Path 1: Transcript available -> Topic extraction + Groq summarization
-    _notify("analyzing_topics_and_summary")
+    # Path 1: transcript available -> one LLM call, save, show, then topics.
+    _generate_transcript_summary(
+        session_factory=session_factory,
+        cfg=cfg,
+        video_id=video_id,
+        card=card,
+        transcript_id=transcript_id,
+        api_key=api_key,
+        api_base=api_base,
+        summary_model=summary_model,
+        force_reprocess=force_reprocess,
+        timings=timings,
+        notify=_notify,
+    )
+    reused = False
 
-    if intelligence_service is not None or total_tokens <= _DISCOVERY_DIRECT_TOKEN_CAP:
-        if intelligence_service is not None:
-            ti_svc = intelligence_service
-        else:
-            resolved_cfg = cfg.model_copy(
-                update={
-                    "llm_api_key": api_key,
-                    "llm_api_base": api_base,
-                    "summary_model": summary_model,
-                    "topic_llm_refine_labels": False,
-                }
-            )
-            ti_svc = get_shared_transcript_intelligence_service(
-                resolved_cfg, session_factory=session_factory
-            )
+    # The summary is saved; from here the reader can read it. Topics follow on
+    # their own thread and the page fills them in when they land.
+    start_topics_job(
+        video_id,
+        session_factory=session_factory,
+        settings=cfg,
+        transcript_id=transcript_id,
+        force_reprocess=force_reprocess,
+        started_at=timings.started_at,
+    )
 
-        ti_result = ti_svc.process_transcript(
-            transcript_id,
-            db=None,
-            force_reprocess=force_reprocess,
-            include_topics=True,
-            cancel_event=cancel_event,
-        )
-
-        if (
-            ti_result.status not in ("completed", "partial")
-            or ti_result.summarization is None
-            or ti_result.summarization.status != "completed"
-        ):
-            err = (
-                (ti_result.summarization.error_message if ti_result.summarization else None)
-                or ti_result.error_message
-                or "Whole-video Groq summarization did not complete."
-            )
-            raise PodLensError(_sanitize_error(err))
-        reused = bool(ti_result.reused_cached)
-    else:
-        assert api_key is not None
-        _generate_fast_long_transcript_summary(
-            session_factory=session_factory,
-            cfg=cfg,
-            video_id=video_id,
-            card=card,
-            transcript_id=transcript_id,
-            api_key=api_key,
-            api_base=api_base,
-            summary_model=summary_model,
-            force_reprocess=force_reprocess,
-        )
-        reused = False
-
+    timings.log_summary_visible()
+    timings.log_total()
     with session_factory() as db:
         summary = get_existing_whole_video_summary(db, video_id)
         if summary is None:
@@ -686,6 +908,7 @@ class DiscoverySummaryJobManager:
             self._jobs.clear()
             self._active_by_video.clear()
             self._shutting_down = False
+        reset_topics_jobs_for_testing()
 
     def get_job(self, job_id: str) -> DiscoverySummaryJob | None:
         with self._lock:

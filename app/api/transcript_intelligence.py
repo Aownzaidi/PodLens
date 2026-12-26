@@ -41,6 +41,7 @@ from app.api.schemas import (
 )
 from app.config import Settings
 from app.core.exceptions import InvalidTranscriptSelectionError
+from app.core.redaction import scrub_provider_names
 from app.database import repository
 from app.database.connection import SessionLocal, engine as default_engine, get_db
 from app.models.database_models import (
@@ -75,12 +76,21 @@ from app.services.transcript_intelligence_service import (
     TranscriptIntelligenceService,
     _ProcessingCancelledError,
     _ResolvedTranscriptTarget,
-    _sanitize_error_message,
+    _sanitize_error_message as _redact_secrets_in_error,
     get_shared_transcript_intelligence_service,
 )
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Transcript Intelligence"])
+
+
+def _sanitize_error_message(message: str | None) -> str | None:
+    """Secret redaction, plus the AI vendor/model identity, for anything leaving the API.
+
+    The service-level sanitizer still writes the unscrubbed text to the database
+    and the log; the vendor name is only dropped on the way to the browser.
+    """
+    return scrub_provider_names(_redact_secrets_in_error(message))
 
 _CITATION_NOTE = (
     "citation_verified indicates structural segment-reference validation only; "

@@ -420,7 +420,8 @@ const PodLensAlignment = (() => {
         if (audioBtn) audioBtn.disabled = true;
         if (audioInput) audioInput.disabled = true;
         if (hint) {
-          hint.textContent = "Groq Whisper is not configured (set GROQ_API_KEY in .env).";
+          hint.textContent =
+            "Automatic transcription is not set up on this server. Upload a transcript file instead.";
           hint.hidden = false;
         }
       } else {
@@ -707,7 +708,7 @@ const PodLensAlignment = (() => {
     ingestBusy = true;
     setIngestControlsDisabled(true);
     setError("");
-    setIngestStatus("Transcribing audio via Groq Whisper… this may take a moment.");
+    setIngestStatus("Transcribing the audio… this may take a moment.");
     try {
       PodLensApi.clearCache(); // a new transcript invalidates matches/timeline
       const res = await PodLensApi.uploadTranscriptAudio(videoId, file);
