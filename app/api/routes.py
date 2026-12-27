@@ -749,9 +749,12 @@ def acquire_youtube_captions(
     video_id: str,
     payload: CaptionAcquireRequest | None = None,
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     """Acquire YouTube captions (DB reuse -> official OAuth API -> optional youtube-transcript-api)."""
     _validate_youtube_video_id_param(video_id)
+    # Before the podcast check, which is this route's first call out to YouTube.
+    _require_video_access(db, user, video_id)
     settings = get_settings()
     _validate_podcast_video(settings, video_id)
     caption_svc = _build_caption_service()
@@ -791,10 +794,13 @@ async def upload_transcript_file(
     file: UploadFile = File(...),
     language: str | None = Form(default=None),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     """Upload a manual TXT, SRT, or VTT transcript as a new version."""
     try:
         _validate_youtube_video_id_param(video_id)
+        # Before the podcast check, the upload read and any write.
+        _require_video_access(db, user, video_id)
         settings = get_settings()
         _validate_podcast_video(settings, video_id)
         raw_bytes = await _read_upload_with_limit(
@@ -831,10 +837,13 @@ async def upload_audio_for_whisper(
     file: UploadFile = File(...),
     language: str | None = Form(default=None),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     """Upload an authorized audio file for Groq Whisper transcription."""
     try:
         _validate_youtube_video_id_param(video_id)
+        # Before the podcast check, the upload read, Whisper and any write.
+        _require_video_access(db, user, video_id)
         settings = get_settings()
         _validate_podcast_video(settings, video_id)
         whisper_svc = _build_whisper_service()

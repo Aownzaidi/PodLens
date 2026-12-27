@@ -38,6 +38,12 @@ from app.utils.youtube_url import extract_video_id
 
 logger = logging.getLogger(__name__)
 
+# Shown to the user when the pipeline fails for a reason it does not recognise.
+# Deliberately says nothing about the cause: see the catch-all in `run`.
+UNEXPECTED_FAILURE_MESSAGE = (
+    "Something went wrong while analyzing this video. Please try again."
+)
+
 
 class AnalysisPipeline:
     def __init__(
@@ -535,9 +541,21 @@ class AnalysisPipeline:
                 db, analysis, AnalysisStatus.FAILED, current_stage="collecting", error_message=str(exc)
             )
             db.commit()
-        except Exception as exc:  # pragma: no cover - defensive catch-all
+        except Exception:
+            # Catch-all: the cause is unknown, so its text is unknown too. A
+            # dropped database connection carries the SQL statement and the
+            # server's connection string, and a failed network call carries the
+            # request URL -- which for the YouTube Data API ends in
+            # ?key=<YOUTUBE_API_KEY>. Since error_message is handed straight to
+            # the browser by GET /api/analysis/{id}/status, none of it may go in
+            # there; logger.exception keeps the full detail server-side.
             logger.exception("Analysis %s failed unexpectedly", analysis_id)
+            # A statement that failed leaves the session refusing every further
+            # one, so without this the FAILED status could not be saved and the
+            # analysis would stay stuck in its last stage. A no-op when the
+            # session is clean; nothing worth keeping is pending by this point.
+            db.rollback()
             repository.update_analysis_status(
-                db, analysis, AnalysisStatus.FAILED, error_message=f"Unexpected error: {exc}"
+                db, analysis, AnalysisStatus.FAILED, error_message=UNEXPECTED_FAILURE_MESSAGE
             )
             db.commit()

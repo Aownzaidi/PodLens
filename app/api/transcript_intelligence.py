@@ -23,6 +23,7 @@ from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.api.auth import require_approved_user
 from app.api.schemas import (
     DiscussionSpanOut,
     EmbeddingMetadataOut,
@@ -586,17 +587,30 @@ def get_job_manager() -> TranscriptIntelligenceJobManager:
     return _JOB_MANAGER
 
 
+def _require_video_access(db: Session, user, video_id: str, *, video=None) -> None:
+    """Refuse a video owned by somebody else, exactly as comment_alignment.py does.
+
+    The 404 is deliberately the same one a missing video gets, so the response
+    cannot be used to find out whether another user's video exists. A video that
+    nobody owns stays readable by every approved user.
+    """
+    if not repository.check_video_ownership_for_user(db, user, video_id, video=video):
+        raise HTTPException(status_code=404, detail=f"Video '{video_id}' was not found.")
+
+
 def _resolve_video_and_transcript(
     db: Session,
     video_id: str,
     *,
+    user,
     transcript_id: int | None = None,
 ) -> tuple[_ResolvedTranscriptTarget, int | None]:
-    """Validate video_id, transcript ownership, and Option C resolution without mutation."""
+    """Validate video_id, access, transcript ownership, and Option C resolution without mutation."""
     _validate_video_id(video_id)
     video = repository.get_video_by_video_id(db, video_id)
     if video is None:
         raise HTTPException(status_code=404, detail=f"Video '{video_id}' was not found.")
+    _require_video_access(db, user, video_id, video=video)
 
     pref = repository.get_transcript_preference(db, video.id)
     if transcript_id is not None:
@@ -1519,12 +1533,13 @@ async def start_transcript_intelligence_processing(
     video_id: str,
     payload: TranscriptIntelligenceProcessRequest | None = None,
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     """Validate transcript ownership/selection and initiate async transcript intelligence processing."""
     with _ti_error_guard(video_id):
         req = payload or TranscriptIntelligenceProcessRequest()
         target, _ = _resolve_video_and_transcript(
-            db, video_id, transcript_id=req.transcript_id
+            db, video_id, user=user, transcript_id=req.transcript_id
         )
         transcript = target.transcript
         settings = _get_effective_settings()
@@ -1632,11 +1647,12 @@ def get_transcript_intelligence_status(
     transcript_id: Optional[int] = Query(default=None, ge=1),
     job_id: Optional[str] = Query(default=None, min_length=8, max_length=64),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     """Read-only status check combining persisted run state, compatible chunk progress, and active/recent job state."""
     with _ti_error_guard(video_id):
         target, _ = _resolve_video_and_transcript(
-            db, video_id, transcript_id=transcript_id
+            db, video_id, user=user, transcript_id=transcript_id
         )
         transcript = target.transcript
         settings = _get_effective_settings()
@@ -1741,11 +1757,12 @@ def get_transcript_intelligence_results(
     video_id: str,
     transcript_id: Optional[int] = Query(default=None, ge=1),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     """Retrieve combined read-only embeddings metadata, topics, spans, summary, and run metadata."""
     with _ti_error_guard(video_id):
         target, _ = _resolve_video_and_transcript(
-            db, video_id, transcript_id=transcript_id
+            db, video_id, user=user, transcript_id=transcript_id
         )
         transcript = target.transcript
         settings = _get_effective_settings()
@@ -1866,11 +1883,12 @@ def get_transcript_intelligence_topics(
     video_id: str,
     transcript_id: Optional[int] = Query(default=None, ge=1),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     """Retrieve stored podcast topics and reconstructed non-contiguous discussion spans."""
     with _ti_error_guard(video_id):
         target, _ = _resolve_video_and_transcript(
-            db, video_id, transcript_id=transcript_id
+            db, video_id, user=user, transcript_id=transcript_id
         )
         transcript = target.transcript
         settings = _get_effective_settings()
@@ -1947,11 +1965,12 @@ def get_transcript_intelligence_summary(
     transcript_id: Optional[int] = Query(default=None, ge=1),
     summary_version: Optional[int] = Query(default=None, ge=1),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     """Retrieve compatible, historical, or failed summary artifacts and version history."""
     with _ti_error_guard(video_id):
         target, _ = _resolve_video_and_transcript(
-            db, video_id, transcript_id=transcript_id
+            db, video_id, user=user, transcript_id=transcript_id
         )
         transcript = target.transcript
         settings = _get_effective_settings()
@@ -2017,6 +2036,7 @@ def list_transcript_intelligence_runs(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    user=Depends(require_approved_user),
 ):
     """Retrieve bounded reverse-chronological processing run history scoped strictly to this video."""
     with _ti_error_guard(video_id):
@@ -2024,6 +2044,7 @@ def list_transcript_intelligence_runs(
         video = repository.get_video_by_video_id(db, video_id)
         if video is None:
             raise HTTPException(status_code=404, detail=f"Video '{video_id}' was not found.")
+        _require_video_access(db, user, video_id, video=video)
 
         if transcript_id is not None:
             cand = repository.get_transcript_by_id(db, transcript_id)

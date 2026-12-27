@@ -441,6 +441,14 @@ class YouTubeService:
 
     @staticmethod
     def _describe_http_error(exc: HttpError) -> str:
+        """A short, user-safe description of a Google client error.
+
+        Never interpolates ``exc`` itself. ``str(HttpError)`` contains the full
+        request URL, and for the YouTube Data API that URL ends in
+        ``?key=<YOUTUBE_API_KEY>`` -- this string is shown to the user by
+        ``/api/analyze`` and saved in ``analysis_results.error_message``, so the
+        raw error text can never be part of it.
+        """
         status = getattr(exc.resp, "status", "unknown")
         reason = ""
         try:
@@ -449,10 +457,13 @@ class YouTubeService:
             pass
 
         if status == 403 and ("quotaExceeded" in str(exc) or reason == "quotaExceeded"):
-            return "YouTube API quota exceeded. Try again later or use a different API key."
+            return "YouTube API quota exceeded. Please try again later."
         if status == 404:
             return "The requested YouTube resource was not found."
-        return f"YouTube API error (status {status}): {exc}"
+        return (
+            "YouTube could not complete this request right now "
+            f"(error {status}). Please try again later."
+        )
 
 
 def _safe_int(value) -> int | None:

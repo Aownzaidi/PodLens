@@ -79,6 +79,11 @@ global.document = {
     return elements[id];
   },
   createElement: (tag) => fakeElement("<" + tag + ">"),
+  createTextNode: (text) => {
+    const node = fakeElement("#text");
+    node.textContent = text;
+    return node;
+  },
   querySelectorAll: () => [],
   addEventListener(event, handler) {
     listeners.__document = listeners.__document || {};
