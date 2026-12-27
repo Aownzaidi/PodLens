@@ -119,6 +119,12 @@ class DiscoveryFeedResponse(BaseModel):
     from_cache: bool
     quota_fallback_used: bool = False
     notice: Optional[str] = None
+    # How many cards the page shows before "See more". The rest are already in
+    # `videos`, so revealing them costs no further request.
+    visible_count: int = 8
+    # "fresh", "stale" (an older list while a new one is built) or "building"
+    # (nothing saved yet; the page asks again in a moment).
+    state: str = "fresh"
 
 
 class DiscoverySearchRequest(BaseModel):
@@ -431,6 +437,8 @@ def discovery_feed(
             from_cache=result.from_cache,
             quota_fallback_used=result.quota_fallback_used,
             notice=result.notice,
+            visible_count=result.visible_count,
+            state=result.state,
         )
 
 

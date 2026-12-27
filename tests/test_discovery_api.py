@@ -802,3 +802,31 @@ def test_the_error_text_shown_to_a_reader_names_no_vendor():
     assert "gpt-oss" not in scrub_provider_names("model openai/gpt-oss-120b rejected the request")
     assert scrub_provider_names("") == ""
     assert scrub_provider_names(None) is None
+
+
+def test_the_home_grid_holds_the_rest_of_the_feed_behind_see_more():
+    """Eight cards, then a button that reveals episodes already in hand."""
+    js = (FRONTEND / "js" / "discovery.js").read_text(encoding="utf-8")
+    css = (FRONTEND / "css" / "discovery.css").read_text(encoding="utf-8")
+
+    assert "visible_count" in js, "the page ignores how many cards the server says to show"
+    assert "discovery-see-more" in js
+    assert "See more" in js
+    assert ".disc-see-more" in css, "the reveal button has no styling"
+    # Revealing must not go back to YouTube.
+    assert "gridExpanded = true" in js
+    assert "No episodes for this topic yet." in js
+
+
+def test_the_page_waits_for_a_build_without_blocking_the_request():
+    """A "building" answer keeps the grey cards and asks again in a moment."""
+    js = (FRONTEND / "js" / "discovery.js").read_text(encoding="utf-8")
+    assert '"building"' in js, "the page recognises the building state"
+    assert "Getting the latest podcasts..." in js
+    assert "This is taking longer than usual. Please try again." in js
+    assert "BUILD_POLL_MS = 2000" in js, "asks again every 2 seconds"
+    assert "BUILD_GIVE_UP_MS = 60000" in js, "gives up after 60 seconds"
+    assert "discovery-retry-build" in js, "and offers a button"
+    # The server has to say which state it is in.
+    api = (FRONTEND.parent / "app" / "api" / "discovery.py").read_text(encoding="utf-8")
+    assert "state=result.state" in api

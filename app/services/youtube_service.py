@@ -227,6 +227,95 @@ class YouTubeService:
                 ids.append(vid)
         return ids
 
+    def fetch_playlist_video_ids(
+        self, playlist_id: str, max_results: int = 25
+    ) -> list[str]:
+        """Video IDs from one playlist (1 quota unit per page of up to 50)."""
+        pid = (playlist_id or "").strip()
+        if not pid:
+            return []
+        client = self._get_client()
+        wanted = max(1, min(200, int(max_results)))
+        ids: list[str] = []
+        page_token: str | None = None
+        while len(ids) < wanted:
+            try:
+                resp = (
+                    client.playlistItems()
+                    .list(
+                        part="contentDetails",
+                        playlistId=pid,
+                        maxResults=min(50, wanted - len(ids)),
+                        pageToken=page_token,
+                    )
+                    .execute()
+                )
+            except HttpError as exc:
+                raise YouTubeApiError(self._describe_http_error(exc)) from exc
+            for item in resp.get("items", []) or []:
+                vid = ((item.get("contentDetails") or {}).get("videoId") or "").strip()
+                if vid and vid not in ids:
+                    ids.append(vid)
+            page_token = resp.get("nextPageToken")
+            if not page_token:
+                break
+        return ids[:wanted]
+
+    def list_channel_playlists(self, channel_id: str) -> list[dict]:
+        """A channel's public playlists with YouTube's own podcast flag.
+
+        One quota unit per page. ``podcast_status`` is YouTube's
+        ``status.podcastStatus``, which is "enabled" on a playlist the creator
+        publishes as a podcast.
+        """
+        cid = (channel_id or "").strip()
+        if not cid:
+            return []
+        client = self._get_client()
+        out: list[dict] = []
+        page_token: str | None = None
+        while True:
+            try:
+                resp = (
+                    client.playlists()
+                    .list(
+                        part="snippet,status",
+                        channelId=cid,
+                        maxResults=50,
+                        pageToken=page_token,
+                    )
+                    .execute()
+                )
+            except HttpError as exc:
+                raise YouTubeApiError(self._describe_http_error(exc)) from exc
+            for item in resp.get("items", []) or []:
+                out.append(
+                    {
+                        "playlist_id": item.get("id"),
+                        "title": (item.get("snippet") or {}).get("title"),
+                        "podcast_status": (item.get("status") or {}).get("podcastStatus"),
+                    }
+                )
+            page_token = resp.get("nextPageToken")
+            if not page_token or len(out) >= 200:
+                break
+        return out
+
+    def fetch_channel_description(self, channel_id: str) -> str | None:
+        """A channel's own description text (1 quota unit)."""
+        cid = (channel_id or "").strip()
+        if not cid:
+            return None
+        client = self._get_client()
+        try:
+            resp = client.channels().list(part="snippet", id=cid).execute()
+        except HttpError as exc:
+            raise YouTubeApiError(self._describe_http_error(exc)) from exc
+        items = resp.get("items", []) or []
+        if not items:
+            return None
+        return (items[0].get("snippet") or {}).get("description")
+
     def search_videos(
         self,
         query: str,

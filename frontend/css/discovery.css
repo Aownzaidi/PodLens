@@ -1618,3 +1618,10 @@ body.discovery-body .site-header {
   height: 43px;
   border-radius: 99px;
 }
+
+/* The button that reveals the episodes already loaded under the grid. */
+.disc-see-more {
+  display: flex;
+  justify-content: center;
+  margin: 1.25rem 0 0.25rem;
+}

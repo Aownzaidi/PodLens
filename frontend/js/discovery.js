@@ -58,6 +58,10 @@ const PodLensDiscovery = (() => {
   let activeInterests = [];
   let activeQuery = null;
   let currentVideos = [];
+  // The home page shows this many cards and keeps the rest behind "See more";
+  // they are already loaded, so revealing them asks the server for nothing.
+  let gridVisibleCount = 8;
+  let gridExpanded = false;
   let bookmarks = [];
   let activeDetail = null;
   let pollTimer = null;
@@ -599,12 +603,43 @@ const PodLensDiscovery = (() => {
 
     while (grid.firstChild) grid.removeChild(grid.firstChild);
     if (!videos || videos.length === 0) {
+      renderSeeMore(0);
       if (empty) empty.hidden = false;
       updateEmptyAction();
       return;
     }
     if (empty) empty.hidden = true;
-    videos.forEach((v, i) => grid.appendChild(buildVideoCard(v, i)));
+
+    const cap = gridExpanded ? videos.length : Math.max(1, gridVisibleCount);
+    const shown = videos.slice(0, cap);
+    shown.forEach((v, i) => grid.appendChild(buildVideoCard(v, i)));
+    renderSeeMore(videos.length - shown.length);
+  }
+
+  /**
+   * The button under the grid that reveals the episodes already loaded. It is
+   * removed, not hidden, when there is nothing left to reveal, so the page ends
+   * on the last card.
+   */
+  function renderSeeMore(remaining) {
+    const old = document.getElementById("discovery-see-more");
+    if (old) old.remove();
+    if (remaining <= 0) return;
+
+    const wrap = document.createElement("div");
+    wrap.className = "disc-see-more";
+    wrap.id = "discovery-see-more";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "discovery-btn-primary";
+    btn.textContent = `See more (${remaining})`;
+    btn.addEventListener("click", () => {
+      gridExpanded = true;
+      renderVideoGrid(currentVideos, { title: currentFeedTitle, metaText: currentFeedMeta });
+    });
+    wrap.appendChild(btn);
+    const grid = document.getElementById("discovery-video-grid");
+    if (grid && grid.parentNode) grid.parentNode.insertBefore(wrap, grid.nextSibling);
   }
 
   /**
@@ -620,10 +655,13 @@ const PodLensDiscovery = (() => {
 
     if (activeQuery) {
       if (titleEl) titleEl.textContent = "Nothing matched that search";
-      if (copy) copy.textContent = "Try another keyword, or go back to your topics.";
+      if (copy) {
+        copy.textContent =
+          "No English podcast episodes found. Try the show name or the guest's name.";
+      }
       btn.textContent = "Clear search";
     } else if (activeInterests.length > 0) {
-      if (titleEl) titleEl.textContent = "No episodes in these topics";
+      if (titleEl) titleEl.textContent = "No episodes for this topic yet.";
       if (copy) copy.textContent = "Pick different topics, or clear them to see everything.";
       btn.textContent = "Reset topics";
     } else {
@@ -634,6 +672,48 @@ const PodLensDiscovery = (() => {
   }
 
   // --- Feed & Search Loaders ----------------------------------------------
+
+  // --- waiting for the first list to be built ----------------------------
+  // The server answers "building" straight away rather than making the visitor
+  // wait for the whole build, so the page keeps its stand-in cards and asks
+  // again every couple of seconds until the list arrives.
+  const BUILD_POLL_MS = 2000;
+  const BUILD_GIVE_UP_MS = 60000;
+  let buildPollTimer = null;
+  let buildWaitStartedAt = 0;
+
+  function stopBuildPolling() {
+    if (buildPollTimer) {
+      clearTimeout(buildPollTimer);
+      buildPollTimer = null;
+    }
+    buildWaitStartedAt = 0;
+  }
+
+  function showBuildingState(tooLong) {
+    const box = document.getElementById("discovery-notice-banner");
+    if (!box) return;
+    box.hidden = false;
+    while (box.firstChild) box.removeChild(box.firstChild);
+    if (!tooLong) {
+      box.textContent = "Getting the latest podcasts...";
+      return;
+    }
+    const text = document.createElement("span");
+    text.textContent = "This is taking longer than usual. Please try again.";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "disc-btn disc-btn-sm";
+    button.id = "discovery-retry-build";
+    button.textContent = "Try again";
+    button.addEventListener("click", () => {
+      stopBuildPolling();
+      loadFeed();
+    });
+    box.appendChild(text);
+    box.appendChild(document.createTextNode(" "));
+    box.appendChild(button);
+  }
 
   async function loadFeed() {
     showError("");
@@ -653,7 +733,25 @@ const PodLensDiscovery = (() => {
       }
       const qs = params.toString();
       const data = await apiJson(`/discovery/feed${qs ? "?" + qs : ""}`);
+
+      if (data.state === "building") {
+        // Leave the stand-in cards exactly where they are and come back soon.
+        if (!buildWaitStartedAt) buildWaitStartedAt = Date.now();
+        const waited = Date.now() - buildWaitStartedAt;
+        if (waited >= BUILD_GIVE_UP_MS) {
+          showBuildingState(true);
+          buildPollTimer = null;
+          return;
+        }
+        showBuildingState(false);
+        buildPollTimer = setTimeout(loadFeed, BUILD_POLL_MS);
+        return;
+      }
+      stopBuildPolling();
+
       currentVideos = data.videos || [];
+      gridVisibleCount = Number(data.visible_count) || 8;
+      gridExpanded = false;
       // Only what the reader needs. Whether the feed came from our own cache
       // is housekeeping, not news, so it is no longer announced; a real
       // warning from the server still is.
@@ -669,6 +767,7 @@ const PodLensDiscovery = (() => {
           : "",
       });
     } catch (err) {
+      stopBuildPolling();
       showError(err.message);
       renderVideoGrid([], { title: "Picked for you", metaText: "" });
     } finally {
@@ -697,6 +796,8 @@ const PodLensDiscovery = (() => {
         body: JSON.stringify({ query: cleaned, interests: activeInterests }),
       });
       currentVideos = data.videos || [];
+      // A search result list is short already; nothing is held back.
+      gridExpanded = true;
       showNotice(data.notice || "");
       const count = currentVideos.length;
       renderVideoGrid(currentVideos, {

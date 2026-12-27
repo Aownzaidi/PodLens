@@ -28,6 +28,7 @@ from app.config import get_settings
 from app.core.exceptions import PodLensError
 from app.core.logging_config import configure_logging
 from app.database.connection import init_db, warm_connection_pool
+from app.services.discovery_service import warm_discovery_feed_on_startup
 from app.services.discovery_summary_service import shutdown_discovery_summary_jobs
 from app.services.embedding_service import start_embedding_model_preload
 
@@ -45,6 +46,10 @@ async def lifespan(app: FastAPI):
     # Loads the embedding model in the background so the first topics step after
     # a restart does not pay for it. Cannot delay or break startup.
     start_embedding_model_preload(settings)
+    # Builds the Discover list in the background when it is missing or expired,
+    # so the first visitor after a restart is not the one who pays for it.
+    # Cannot delay or break startup, and does nothing under pytest.
+    warm_discovery_feed_on_startup(settings=settings)
     logger.info("PodLens started. YouTube configured: %s. LLM configured: %s.",
                 settings.youtube_configured, settings.llm_configured)
     if not settings.youtube_configured:
