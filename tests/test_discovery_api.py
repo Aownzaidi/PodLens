@@ -804,12 +804,36 @@ def test_the_error_text_shown_to_a_reader_names_no_vendor():
     assert scrub_provider_names(None) is None
 
 
+def test_the_home_grid_shows_only_full_rows_before_see_more():
+    """The wide feature card plus whole rows: 1+8, 1+9, 1+8, 1+7 by column."""
+    js = (FRONTEND / "js" / "discovery.js").read_text(encoding="utf-8")
+
+    # The column count is read from the grid, not guessed from a hard-coded
+    # breakpoint, and a resize redraws from the episodes already in hand.
+    assert "gridTemplateColumns" in js, "the page does not read the real column count"
+    assert "Math.ceil((base - 1) / cols) * cols" in js, "the rows are not rounded up"
+    assert 'addEventListener("resize"' in js, "a resize never refills the rows"
+    assert "gridColumnsDrawn" in js, "a resize would redraw even without a column change"
+
+    # Enough episodes behind the first row for every column count: 1 + 24.
+    config = (FRONTEND.parent / "app" / "config.py").read_text(encoding="utf-8")
+    assert "discovery_max_feed_results: int = 25" in config
+
+    # The logic itself, in the same arithmetic the page uses.
+    def shown(base: int, cols: int) -> int:
+        return 1 + -(-(base - 1) // cols) * cols
+
+    assert [shown(8, c) for c in (4, 3, 2, 1)] == [9, 10, 9, 8]
+
+
 def test_the_home_grid_holds_the_rest_of_the_feed_behind_see_more():
-    """Eight cards, then a button that reveals episodes already in hand."""
+    """Cards, then a button that reveals episodes already in hand."""
     js = (FRONTEND / "js" / "discovery.js").read_text(encoding="utf-8")
     css = (FRONTEND / "css" / "discovery.css").read_text(encoding="utf-8")
 
     assert "visible_count" in js, "the page ignores how many cards the server says to show"
+    # The button counts what is really left, not a fixed remainder.
+    assert "renderSeeMore(videos.length - shown.length)" in js
     assert "discovery-see-more" in js
     assert "See more" in js
     assert ".disc-see-more" in css, "the reveal button has no styling"

@@ -89,7 +89,14 @@ function makeEl(id) {
       this.children = [];
       this.firstChild = null;
     },
-    remove() {},
+    // A removed stand-in must not be handed back again: the page asks for the
+    // skeleton to tell a first load from a later one.
+    remove() {
+      if (this.id) {
+        removedIds.add(this.id);
+        byId.delete(this.id);
+      }
+    },
     closest: () => null,
     querySelector: () => null,
     querySelectorAll: () => [],
@@ -138,6 +145,13 @@ function hasRetryButton() {
 let answer = { state: "building" };
 let fetchCalls = 0;
 let holdNext = null;
+// How many columns the grid "has" right now, and the page's window listeners.
+let fakeColumns = 4;
+const windowListeners = new Map();
+
+function fireWindow(type) {
+  (windowListeners.get(type) || []).forEach((fn) => fn({ type }));
+}
 
 function jsonResponse(body) {
   return { ok: true, status: 200, json: async () => body };
@@ -156,7 +170,22 @@ async function fetchFake() {
 const sandbox = {
   console,
   document: documentFake,
-  window: { addEventListener() {}, location: { href: "", search: "" }, matchMedia: () => ({ matches: false, addEventListener() {} }) },
+  window: {
+    addEventListener(type, fn) {
+      if (!windowListeners.has(type)) windowListeners.set(type, []);
+      windowListeners.get(type).push(fn);
+    },
+    removeEventListener() {},
+    location: { href: "", search: "" },
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    // The layout engine the page reads its column count from.
+    innerWidth: 1440,
+    scrollY: 0,
+    scrollTo() {},
+    getComputedStyle: () => ({
+      gridTemplateColumns: new Array(fakeColumns).fill("240px").join(" "),
+    }),
+  },
   navigator: { userAgent: "node" },
   localStorage: {
     _d: {},
@@ -249,6 +278,7 @@ function resetWorld(opts) {
   maxPending = 0;
   now = 0;
   holdNext = null;
+  windowListeners.clear();
   T.reset(opts || {});
   // The player is closed on a normal page; setDiscoverTab bails out if it is open.
   documentFake.getElementById("discovery-player-view").hidden = true;
@@ -373,6 +403,94 @@ async function scenarioShownTopicsTitle() {
     `meta=${T.state().feedMeta}`);
 }
 
+function manyVideos(n) {
+  const out = [];
+  for (let i = 0; i < n; i += 1) {
+    out.push(Object.assign({}, fakeVideo, {
+      video_id: "vid000000" + i,
+      title: "Episode " + i,
+    }));
+  }
+  return out;
+}
+
+// The grid's first card spans the row, so the cards behind it must come in
+// whole rows: 4 columns show 1 + 8, 3 show 1 + 9, 2 show 1 + 8, 1 shows 1 + 7.
+async function scenarioFullRowsBeforeSeeMore() {
+  const expected = { 4: 9, 3: 10, 2: 9, 1: 8 };
+  for (const cols of [4, 3, 2, 1]) {
+    resetWorld();
+    fakeColumns = cols;
+    answer = { state: "fresh", videos: manyVideos(25), visible_count: 8, available_interests: [] };
+    await T.loadFeed();
+    await flush();
+    check(`${cols} columns fill whole rows`, T.state().cardCount === expected[cols],
+      `columns=${cols} cards=${T.state().cardCount} wanted=${expected[cols]}`);
+  }
+  fakeColumns = 4;
+}
+
+// Changing the width changes the column count, and the grid is drawn again
+// from the episodes already in hand -- without going back to the server.
+async function scenarioResizeRedrawsWithoutARequest() {
+  resetWorld();
+  fakeColumns = 4;
+  answer = { state: "fresh", videos: manyVideos(25), visible_count: 8, available_interests: [] };
+  T.watchGridColumns();
+  await T.loadFeed();
+  await flush();
+  check("four columns to start", T.state().cardCount === 9, `cards=${T.state().cardCount}`);
+  const callsBefore = fetchCalls;
+
+  fakeColumns = 3;
+  fireWindow("resize");
+  await advance(200);
+  check("a resize refills the rows", T.state().cardCount === 10, `cards=${T.state().cardCount}`);
+  check("and asks the server for nothing", fetchCalls === callsBefore,
+    `calls=${fetchCalls} before=${callsBefore}`);
+  fakeColumns = 4;
+}
+
+// A topic pressed, then Saved opened before the answer arrives: the answer is
+// dropped, so coming back has to ask again and clear the waiting sign.
+async function scenarioDroppedTopicRequestIsRetried() {
+  resetWorld();
+  answer = { state: "fresh", videos: [fakeVideo], visible_count: 8, available_interests: [] };
+  await T.loadFeed();
+  await flush();
+  check("the first list is shown", T.state().videoCount === 1);
+
+  // The reader presses a topic; the answer is still on its way.
+  T.setInterests(["health"]);
+  let release;
+  holdNext = { promise: new Promise((r) => (release = r)) };
+  const inFlight = T.loadFeed();
+  await flush();
+
+  T.setDiscoverTab("saved");
+  release();
+  await inFlight;
+  await flush();
+  check("the dropped answer did not land", T.state().loadedInterestsKey === "",
+    `key=${T.state().loadedInterestsKey}`);
+
+  const callsBefore = fetchCalls;
+  answer = {
+    state: "fresh",
+    videos: manyVideos(3),
+    visible_count: 8,
+    available_interests: ["health"],
+  };
+  T.setDiscoverTab("foryou");
+  await flush();
+  await flush();
+  check("coming back asks for the current topics again", fetchCalls > callsBefore,
+    `calls=${fetchCalls} before=${callsBefore}`);
+  check("and the list is the topic's", T.state().loadedInterestsKey === "health",
+    `key=${T.state().loadedInterestsKey}`);
+  check("the waiting sign is gone", T.state().loadingHidden === true);
+}
+
 (async () => {
   await scenarioSixtySeconds();
   await scenarioReturnFromSaved();
@@ -380,6 +498,9 @@ async function scenarioShownTopicsTitle() {
   await scenarioLateAnswerIsDropped();
   await scenarioHiddenTopicsTitle();
   await scenarioShownTopicsTitle();
+  await scenarioFullRowsBeforeSeeMore();
+  await scenarioResizeRedrawsWithoutARequest();
+  await scenarioDroppedTopicRequestIsRetried();
 
   if (failures.length) {
     console.log("FAILURES:\n" + failures.map((f) => " - " + f).join("\n"));

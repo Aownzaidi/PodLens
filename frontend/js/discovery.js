@@ -62,6 +62,12 @@ const PodLensDiscovery = (() => {
   // they are already loaded, so revealing them asks the server for nothing.
   let gridVisibleCount = 8;
   let gridExpanded = false;
+  // The column count the grid was last drawn at, so a resize only redraws when
+  // the number of columns actually changed.
+  let gridColumnsDrawn = 0;
+  // Which topics the list on screen belongs to, so a request that was dropped
+  // while the reader was elsewhere can be recognised and made again.
+  let loadedInterestsKey = null;
   let bookmarks = [];
   let activeDetail = null;
   let pollTimer = null;
@@ -382,15 +388,21 @@ const PodLensDiscovery = (() => {
         : currentFeedMeta;
     }
 
-    // Coming back to "For you" with nothing to show means the list was still
-    // being built when the reader left, and the polling was stopped behind
-    // them. Pick it up again; with a list or search results already on screen
-    // there is nothing to wait for.
+    // Leaving the feed made any request in flight stale, so its answer was
+    // dropped and could not clear the waiting sign. Clear it on the way in and
+    // out: whoever asks next shows it again.
+    const loading = document.getElementById("discovery-loading-grid");
+    if (loading) loading.hidden = true;
+
+    // Coming back to "For you" with nothing to show, or with a list that
+    // belongs to topics the reader has since changed, means the answer they
+    // were waiting for never landed. Ask again; with the right list or with
+    // search results already on screen there is nothing to wait for.
     if (
       !onSaved &&
       feedEverRequested &&
       !activeQuery &&
-      currentVideos.length === 0 &&
+      (currentVideos.length === 0 || loadedInterestsKey !== interestsKey()) &&
       !buildPollTimer
     ) {
       loadFeed();
@@ -611,6 +623,68 @@ const PodLensDiscovery = (() => {
     return card;
   }
 
+  /**
+   * How many columns the episode grid really has right now, read from the grid
+   * itself rather than guessed: the CSS owns the breakpoints, so counting the
+   * tracks of `grid-template-columns` stays right if they ever change. The
+   * width fallback is only for environments without a layout engine.
+   */
+  function gridColumnCount() {
+    const grid = document.getElementById("discovery-video-grid");
+    if (grid && typeof window.getComputedStyle === "function") {
+      const style = window.getComputedStyle(grid);
+      const tracks = style && style.gridTemplateColumns;
+      if (tracks && tracks !== "none") {
+        const n = tracks.trim().split(/\s+/).filter(Boolean).length;
+        if (n >= 1) return n;
+      }
+    }
+    const w = window.innerWidth || 1280;
+    if (w <= 620) return 1;
+    if (w <= 1100) return 2;
+    return 4;
+  }
+
+  /**
+   * The first card spans the whole row, so the cards behind it have to come in
+   * whole rows or the last one ends in a gap. Round the server's number up to
+   * the next full row: four columns show 1 + 8, three 1 + 9, two 1 + 8 and one
+   * 1 + 7. Rounding only ever adds cards, so nothing is hidden to square a row.
+   */
+  function homeVisibleCount() {
+    const base = Math.max(1, gridVisibleCount);
+    const cols = gridColumnCount();
+    return 1 + Math.ceil((base - 1) / cols) * cols;
+  }
+
+  /**
+   * A narrower window means fewer columns, and a different number of cards then
+   * makes up whole rows. Redraw from the episodes already in hand -- no new
+   * request -- and put the scroll position back, so adding or dropping a row
+   * above the fold does not move the page under the reader.
+   */
+  let gridResizeTimer = null;
+  function watchGridColumns() {
+    window.addEventListener("resize", () => {
+      if (gridResizeTimer) clearTimeout(gridResizeTimer);
+      gridResizeTimer = setTimeout(() => {
+        gridResizeTimer = null;
+        if (gridExpanded || currentVideos.length === 0) return;
+        // Only the browse grid is ours to redraw; Saved and the player own the
+        // heading while they are open.
+        const browse = document.getElementById("discovery-browse-view");
+        if (!browse || browse.hidden) return;
+        if (gridColumnCount() === gridColumnsDrawn) return;
+        const y = window.scrollY;
+        renderVideoGrid(currentVideos, {
+          title: currentFeedTitle,
+          metaText: currentFeedMeta,
+        });
+        if (typeof window.scrollTo === "function") window.scrollTo(0, y);
+      }, 150);
+    });
+  }
+
   function renderVideoGrid(videos, { title, metaText }) {
     const grid = document.getElementById("discovery-video-grid");
     const empty = document.getElementById("discovery-empty-state");
@@ -637,7 +711,8 @@ const PodLensDiscovery = (() => {
     }
     if (empty) empty.hidden = true;
 
-    const cap = gridExpanded ? videos.length : Math.max(1, gridVisibleCount);
+    gridColumnsDrawn = gridColumnCount();
+    const cap = gridExpanded ? videos.length : homeVisibleCount();
     const shown = videos.slice(0, cap);
     shown.forEach((v, i) => grid.appendChild(buildVideoCard(v, i)));
     renderSeeMore(videos.length - shown.length);
@@ -761,6 +836,12 @@ const PodLensDiscovery = (() => {
     box.appendChild(button);
   }
 
+  // Which topics a list belongs to. Comparing this to the list on screen is
+  // how a dropped request is told apart from one that arrived.
+  function interestsKey() {
+    return activeInterests.slice().sort().join(",");
+  }
+
   async function loadFeed() {
     // Only one timer ever exists: starting a load cancels the pending one and
     // makes every earlier request stale. The waiting clock is deliberately
@@ -815,6 +896,7 @@ const PodLensDiscovery = (() => {
       currentVideos = data.videos || [];
       gridVisibleCount = Number(data.visible_count) || 8;
       gridExpanded = false;
+      loadedInterestsKey = interestsKey();
       // Only what the reader needs. Whether the feed came from our own cache
       // is housekeeping, not news, so it is no longer announced; a real
       // warning from the server still is.
@@ -1757,6 +1839,8 @@ const PodLensDiscovery = (() => {
   // --- Boot & Event Wiring ------------------------------------------------
 
   function bindEvents() {
+    watchGridColumns();
+
     const form = document.getElementById("discovery-search-form");
     const input = document.getElementById("discovery-search-input");
     const clearBtn = document.getElementById("discovery-search-clear");
@@ -1929,14 +2013,26 @@ const PodLensDiscovery = (() => {
       loadFeed,
       setDiscoverTab,
       stopBuildPolling,
-      state: () => ({
-        timerPending: buildPollTimer !== null,
-        waitStartedAt: buildWaitStartedAt,
-        requestId: feedRequestId,
-        videoCount: currentVideos.length,
-        feedTitle: currentFeedTitle,
-        feedMeta: currentFeedMeta,
-      }),
+      watchGridColumns,
+      setInterests: (list) => {
+        activeInterests = Array.isArray(list) ? list.slice() : [];
+      },
+      state: () => {
+        const loading = document.getElementById("discovery-loading-grid");
+        const grid = document.getElementById("discovery-video-grid");
+        return {
+          timerPending: buildPollTimer !== null,
+          waitStartedAt: buildWaitStartedAt,
+          requestId: feedRequestId,
+          videoCount: currentVideos.length,
+          feedTitle: currentFeedTitle,
+          feedMeta: currentFeedMeta,
+          loadingHidden: loading ? loading.hidden !== false : true,
+          loadedInterestsKey,
+          cardCount: grid ? grid.childNodes.length : 0,
+          columns: gridColumnCount(),
+        };
+      },
       reset: (opts = {}) => {
         buildPollTimer = null;
         buildWaitStartedAt = null;
@@ -1949,6 +2045,10 @@ const PodLensDiscovery = (() => {
         availableInterests = null;
         topics = opts.topics || [];
         userState.authenticated = true;
+        loadedInterestsKey = null;
+        gridColumnsDrawn = 0;
+        gridExpanded = false;
+        gridVisibleCount = 8;
       },
     },
   };

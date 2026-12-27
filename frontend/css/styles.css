@@ -684,6 +684,12 @@ textarea:disabled {
   cursor: pointer;
   text-decoration: none;
   flex: 0 0 auto;
+  /* The bar is a 1fr auto 1fr grid, and a grid item stretches by default: the
+     link filled the whole left column, so its hover fill ran from the logo all
+     the way to the menu and every pixel of that was clickable. Starting it at
+     the inline edge sizes it to the logo and the name. The column still takes
+     its 1fr, so the menu stays exactly where it is. */
+  justify-self: start;
 }
 
 .brand-wrapper:hover {
