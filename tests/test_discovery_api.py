@@ -830,3 +830,55 @@ def test_the_page_waits_for_a_build_without_blocking_the_request():
     # The server has to say which state it is in.
     api = (FRONTEND.parent / "app" / "api" / "discovery.py").read_text(encoding="utf-8")
     assert "state=result.state" in api
+
+
+def test_a_late_feed_answer_cannot_replace_what_the_reader_is_looking_at():
+    """Searching, opening a video, Saved or a topic change ends the polling."""
+    js = (FRONTEND / "js" / "discovery.js").read_text(encoding="utf-8")
+    # One generation counter decides whose answer still counts.
+    assert "feedRequestId" in js
+    assert "feedRequestId !== myFeedRequest" in js, "a late answer is dropped"
+    # Only one timer can exist, and it is cleared before another is set.
+    assert js.count("buildPollTimer = setTimeout") == 1
+    assert "clearTimeout(buildPollTimer)" in js
+    # Every way of leaving the feed behind stops the polling first.
+    for caller in (
+        "stopBuildPolling(); // search",
+        "stopBuildPolling(); // saved tab",
+        "stopBuildPolling(); // player",
+        "stopBuildPolling(); // topics",
+    ):
+        assert caller in js, f"missing: {caller}"
+
+
+def test_a_topic_button_is_hidden_until_enough_saved_videos_match_it():
+    js = (FRONTEND / "js" / "discovery.js").read_text(encoding="utf-8")
+    assert "availableInterests" in js, "the page knows which topics are offered"
+    assert "data.available_interests" in js
+    api = (FRONTEND.parent / "app" / "api" / "discovery.py").read_text(encoding="utf-8")
+    assert "available_interests" in api
+
+
+def test_the_building_state_polling_behaves_correctly_in_node():
+    """Run the real polling code in node against a fake clock and fake answers.
+
+    Proves the behaviour, not the wording: the "taking longer" message appears
+    only after a full 60 seconds of waiting, never more than one timer exists,
+    coming back from Saved starts the polling again, a list already on screen is
+    not reloaded, a late answer is dropped, and topics that are hidden for being
+    too thin do not make the page claim to be picked for them.
+    """
+    node = shutil.which("node")
+    if node is None:  # pragma: no cover - node is present in this project's setup
+        pytest.skip("node is not installed")
+    harness = Path(__file__).resolve().parent / "_discovery_polling_harness.js"
+    assert harness.exists()
+    result = subprocess.run(
+        [node, str(harness), str(FRONTEND / "js" / "discovery.js")],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    output = (result.stdout or "") + (result.stderr or "")
+    assert "ALL_BEHAVIOUR_CHECKS_PASSED" in output, output
+    assert result.returncode == 0, output

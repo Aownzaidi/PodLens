@@ -307,6 +307,10 @@ const PodLensDiscovery = (() => {
     "#8FE0B5",
   ];
 
+  // Which topics the server says are worth offering. Null until the first feed
+  // answer arrives, which means "nothing is known to be thin yet, show them all".
+  let availableInterests = null;
+
   function renderInterestChips() {
     const container = document.getElementById("discovery-interest-chips");
     const resetBtn = document.getElementById("discovery-reset-interests");
@@ -321,7 +325,14 @@ const PodLensDiscovery = (() => {
     while (container.firstChild) container.removeChild(container.firstChild);
     const selectedSet = new Set(activeInterests);
 
-    topics.forEach((topic, index) => {
+    // A topic with too few saved episodes behind it is a dead end, so its
+    // button is left out until enough match again. A reader who had already
+    // chosen it keeps that setting; it is simply ignored while hidden.
+    const offered = availableInterests
+      ? topics.filter((t) => availableInterests.includes(t.id))
+      : topics;
+
+    offered.forEach((topic, index) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "disc-topic" + (selectedSet.has(topic.id) ? " is-active" : "");
@@ -356,6 +367,7 @@ const PodLensDiscovery = (() => {
 
     if (player && !player.hidden) return;
 
+    if (onSaved) stopBuildPolling(); // saved tab
     activeTab = onSaved ? "saved" : "foryou";
     if (forYouBtn) forYouBtn.setAttribute("aria-selected", onSaved ? "false" : "true");
     if (savedBtn) savedBtn.setAttribute("aria-selected", onSaved ? "true" : "false");
@@ -369,6 +381,20 @@ const PodLensDiscovery = (() => {
         ? `${bookmarks.length} ${bookmarks.length === 1 ? "episode" : "episodes"} you kept`
         : currentFeedMeta;
     }
+
+    // Coming back to "For you" with nothing to show means the list was still
+    // being built when the reader left, and the polling was stopped behind
+    // them. Pick it up again; with a list or search results already on screen
+    // there is nothing to wait for.
+    if (
+      !onSaved &&
+      feedEverRequested &&
+      !activeQuery &&
+      currentVideos.length === 0 &&
+      !buildPollTimer
+    ) {
+      loadFeed();
+    }
   }
 
   let currentFeedTitle = "Picked for you";
@@ -376,6 +402,7 @@ const PodLensDiscovery = (() => {
   let activeTab = "foryou";
 
   async function persistInterests(nextTags) {
+    stopBuildPolling(); // topics
     activeInterests = nextTags.slice();
     renderInterestChips();
 
@@ -680,14 +707,33 @@ const PodLensDiscovery = (() => {
   const BUILD_POLL_MS = 2000;
   const BUILD_GIVE_UP_MS = 60000;
   let buildPollTimer = null;
-  let buildWaitStartedAt = 0;
+  // When the waiting began, or null when we are not waiting. Deliberately not
+  // a plain 0 default: a zero timestamp is falsy, which would have made every
+  // poll look like the first one and the 60-second limit unreachable.
+  let buildWaitStartedAt = null;
+  // Every feed request carries a number. Anything the reader does that replaces
+  // the feed bumps it, so an answer that arrives afterwards is thrown away
+  // instead of overwriting what they are now looking at.
+  let feedRequestId = 0;
+  // Whether the feed has ever been asked for. Until it has, returning to a tab
+  // must not start a request of its own; init does that.
+  let feedEverRequested = false;
 
-  function stopBuildPolling() {
+  // Cancels the pending poll without touching the clock, so the 60-second
+  // limit keeps counting from when the waiting actually began.
+  function cancelBuildTimer() {
     if (buildPollTimer) {
       clearTimeout(buildPollTimer);
       buildPollTimer = null;
     }
-    buildWaitStartedAt = 0;
+  }
+
+  // The reader has started something else: stop waiting altogether, forget how
+  // long we had been waiting, and make any request still in flight out of date.
+  function stopBuildPolling() {
+    cancelBuildTimer();
+    buildWaitStartedAt = null;
+    feedRequestId += 1;
   }
 
   function showBuildingState(tooLong) {
@@ -707,7 +753,7 @@ const PodLensDiscovery = (() => {
     button.id = "discovery-retry-build";
     button.textContent = "Try again";
     button.addEventListener("click", () => {
-      stopBuildPolling();
+      buildWaitStartedAt = null;
       loadFeed();
     });
     box.appendChild(text);
@@ -716,6 +762,12 @@ const PodLensDiscovery = (() => {
   }
 
   async function loadFeed() {
+    // Only one timer ever exists: starting a load cancels the pending one and
+    // makes every earlier request stale. The waiting clock is deliberately
+    // left alone, so polling every two seconds cannot keep resetting it.
+    cancelBuildTimer();
+    feedEverRequested = true;
+    const myFeedRequest = ++feedRequestId;
     showError("");
     const loading = document.getElementById("discovery-loading-grid");
     // On the very first load the stand-in cards are the waiting state, and
@@ -733,10 +785,11 @@ const PodLensDiscovery = (() => {
       }
       const qs = params.toString();
       const data = await apiJson(`/discovery/feed${qs ? "?" + qs : ""}`);
+      if (feedRequestId !== myFeedRequest) return; // a late answer; drop it
 
       if (data.state === "building") {
         // Leave the stand-in cards exactly where they are and come back soon.
-        if (!buildWaitStartedAt) buildWaitStartedAt = Date.now();
+        if (buildWaitStartedAt === null) buildWaitStartedAt = Date.now();
         const waited = Date.now() - buildWaitStartedAt;
         if (waited >= BUILD_GIVE_UP_MS) {
           showBuildingState(true);
@@ -747,8 +800,18 @@ const PodLensDiscovery = (() => {
         buildPollTimer = setTimeout(loadFeed, BUILD_POLL_MS);
         return;
       }
-      stopBuildPolling();
+      cancelBuildTimer();
+      buildWaitStartedAt = null;
 
+      availableInterests = Array.isArray(data.available_interests)
+        ? data.available_interests
+        : null;
+      renderInterestChips();
+      // Topics the reader saved that are hidden for being too thin are ignored
+      // by the server, so the page must not claim to be picked for them.
+      const shownInterests = availableInterests
+        ? activeInterests.filter((t) => availableInterests.includes(t))
+        : activeInterests;
       currentVideos = data.videos || [];
       gridVisibleCount = Number(data.visible_count) || 8;
       gridExpanded = false;
@@ -756,22 +819,23 @@ const PodLensDiscovery = (() => {
       // is housekeeping, not news, so it is no longer announced; a real
       // warning from the server still is.
       showNotice(data.notice || "");
-      const title = activeInterests.length > 0 ? "Picked for you" : "Featured podcasts";
+      const title = shownInterests.length > 0 ? "Picked for you" : "Featured podcasts";
       const count = currentVideos.length;
       renderVideoGrid(currentVideos, {
         title,
         metaText: count
           ? `${count} ${count === 1 ? "episode" : "episodes"}${
-              activeInterests.length > 0 ? " from your topics" : " from YouTube"
+              shownInterests.length > 0 ? " from your topics" : " from YouTube"
             }`
           : "",
       });
     } catch (err) {
-      stopBuildPolling();
+      if (feedRequestId !== myFeedRequest) return; // a late failure; drop it
       showError(err.message);
       renderVideoGrid([], { title: "Picked for you", metaText: "" });
     } finally {
-      if (loading) loading.hidden = true;
+      // A late answer must not clear the waiting state of a newer request.
+      if (loading && feedRequestId === myFeedRequest) loading.hidden = true;
     }
   }
 
@@ -782,6 +846,7 @@ const PodLensDiscovery = (() => {
       return;
     }
     showError("");
+    stopBuildPolling(); // search
     activeQuery = cleaned;
     const clearBtn = document.getElementById("discovery-search-clear");
     if (clearBtn) clearBtn.hidden = false;
@@ -1617,6 +1682,7 @@ const PodLensDiscovery = (() => {
 
   async function openVideoPlayer(videoId) {
     showError("");
+    stopBuildPolling(); // player
     stopPolling();
     // Each episode starts with its first six topics, never the previous one's,
     // and with no part of the last episode still "playing from".
@@ -1856,5 +1922,34 @@ const PodLensDiscovery = (() => {
     formatSecondsClock,
     openVideoPlayer,
     showBrowseView,
+    // Used only by the behaviour test in tests/test_discovery_api.py, which
+    // drives the building-state polling in node with a fake clock. Nothing in
+    // the page reads this.
+    _testing: {
+      loadFeed,
+      setDiscoverTab,
+      stopBuildPolling,
+      state: () => ({
+        timerPending: buildPollTimer !== null,
+        waitStartedAt: buildWaitStartedAt,
+        requestId: feedRequestId,
+        videoCount: currentVideos.length,
+        feedTitle: currentFeedTitle,
+        feedMeta: currentFeedMeta,
+      }),
+      reset: (opts = {}) => {
+        buildPollTimer = null;
+        buildWaitStartedAt = null;
+        feedRequestId = 0;
+        feedEverRequested = false;
+        currentVideos = [];
+        activeQuery = null;
+        activeTab = "foryou";
+        activeInterests = opts.interests || [];
+        availableInterests = null;
+        topics = opts.topics || [];
+        userState.authenticated = true;
+      },
+    },
   };
 })();

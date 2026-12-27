@@ -125,6 +125,8 @@ class DiscoveryFeedResponse(BaseModel):
     # "fresh", "stale" (an older list while a new one is built) or "building"
     # (nothing saved yet; the page asks again in a moment).
     state: str = "fresh"
+    # The topics worth offering: those with enough saved episodes behind them.
+    available_interests: list[str] = Field(default_factory=list)
 
 
 class DiscoverySearchRequest(BaseModel):
@@ -439,6 +441,7 @@ def discovery_feed(
             notice=result.notice,
             visible_count=result.visible_count,
             state=result.state,
+            available_interests=result.available_interests,
         )
 
 

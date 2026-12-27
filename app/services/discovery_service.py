@@ -390,7 +390,9 @@ DISCOVERY_TOPICS: tuple[DiscoveryTopic, ...] = (
         description="In-depth conversations on history, culture, geopolitics, and society.",
         keywords=(
             "history", "empire", "civilization", "culture", "geopolitics", "society",
-            "war", "politics", "revolution", "ancient", "historian",
+            "war", "politics", "ancient", "historian",
+            # "revolution" alone called every "AI Revolution" talk history.
+            "american revolution", "industrial revolution", "french revolution",
         ),
         channels=(
             ("UCXl4i9dYBrFOabk0xGmbkRA", "Dwarkesh Podcast"),
@@ -430,9 +432,12 @@ DISCOVERY_TOPICS: tuple[DiscoveryTopic, ...] = (
         label="Economics & Markets",
         description="Macroeconomics, venture markets, and technology business podcasts.",
         keywords=(
-            "economics", "market", "finance", "macro", "inflation", "invest",
+            "economics", "finance", "financial", "macro", "inflation", "invest",
             "investing", "money", "wealth", "income", "credit", "debt",
             "tax", "recession", "economy",
+            # "market" alone called "Product Market Fit" economics.
+            "stock market", "financial market", "financial markets",
+            "bond market", "housing market", "capital markets",
         ),
         channels=(
             ("UCzwCEE_PchiBULMnAJqhGVg", "Raj Shamani"),
@@ -485,6 +490,9 @@ class DiscoveryFeedResult:
     # "fresh" (saved list still valid), "stale" (an older list shown while a new
     # one is built) or "building" (nothing to show yet; ask again in a moment).
     state: str = "fresh"
+    # Which topic buttons are worth offering: the ones with enough saved
+    # episodes behind them. Every topic while no list is saved yet.
+    available_interests: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -1039,6 +1047,9 @@ _HASHTAG_RE = re.compile(r"#\w+")
 TOPIC_DESCRIPTION_CHARS = 300
 # How many different topic words a description has to carry on its own.
 TOPIC_DESCRIPTION_WORDS_NEEDED = 2
+# A topic button is only offered once this many saved episodes match it. One or
+# two episodes behind a button is a dead end for the reader.
+MIN_TOPIC_MATCHES = 3
 
 
 def topic_description_text(description: str | None) -> str:
@@ -2098,6 +2109,22 @@ def _load_saved_pool(db: Session) -> tuple[list[dict], bool, str | None, str]:
     return [], quota_fallback_used, notice, "building"
 
 
+def available_topic_ids(pool: Sequence[dict]) -> list[str]:
+    """Which topics have enough saved episodes to be worth a button.
+
+    Counted in one pass over the list already in memory, so offering or hiding
+    a button costs no database query of its own.
+    """
+    counts: dict[str, int] = {t.id: 0 for t in DISCOVERY_TOPICS}
+    for item in pool:
+        title = item.get("title")
+        description = item.get("description")
+        for topic in DISCOVERY_TOPICS:
+            if _topic_matches(topic, title, description):
+                counts[topic.id] += 1
+    return [t.id for t in DISCOVERY_TOPICS if counts[t.id] >= MIN_TOPIC_MATCHES]
+
+
 def get_discovery_feed(
     db: Session,
     *,
@@ -2150,10 +2177,19 @@ def get_discovery_feed(
             notice=None,
             visible_count=HOME_FEED_VISIBLE_COUNT,
             state="building",
+            # Nothing is saved yet, so nothing is known to be thin: offer them all.
+            available_interests=[t.id for t in DISCOVERY_TOPICS],
         )
 
-    if norm_interests:
-        topics = [DISCOVERY_TOPICS_BY_ID[t] for t in norm_interests if t in DISCOVERY_TOPICS_BY_ID]
+    available = available_topic_ids(pool)
+
+    # A topic the reader saved earlier that has since gone thin is kept in
+    # their settings and simply skipped here while its button is hidden.
+    filter_interests = [t for t in norm_interests if t in available]
+    if filter_interests:
+        topics = [
+            DISCOVERY_TOPICS_BY_ID[t] for t in filter_interests if t in DISCOVERY_TOPICS_BY_ID
+        ]
         chosen: list[dict] = []
         for d in pool:
             matched = [
@@ -2163,7 +2199,7 @@ def get_discovery_feed(
             ]
             if matched:
                 chosen.append({**d, "matched_interests": matched})
-        chosen.sort(key=lambda d: _score_video_relevance(d, norm_interests), reverse=True)
+        chosen.sort(key=lambda d: _score_video_relevance(d, filter_interests), reverse=True)
         selected_dicts = _interleave_by_channel(chosen)[:limit]
     else:
         # The pinned episodes count inside their channel's limit of four, so
@@ -2175,7 +2211,7 @@ def get_discovery_feed(
         others = [d for d in mixed if d.get("video_id") not in FEATURED_GUEST_VIDEO_IDS]
         selected_dicts = _place_featured_guests(guests, others)
 
-    if not norm_interests and 0 < len(selected_dicts) < HOME_FEED_TARGET_COUNT:
+    if not filter_interests and 0 < len(selected_dicts) < HOME_FEED_TARGET_COUNT:
         notice = (
             f"Only {len(selected_dicts)} full English podcast episodes passed the checks "
             f"this time, fewer than the {HOME_FEED_TARGET_COUNT} the page aims for."
@@ -2201,37 +2237,50 @@ def get_discovery_feed(
         notice=notice,
         visible_count=HOME_FEED_VISIBLE_COUNT,
         state=state,
+        available_interests=available,
     )
 
 
 def warm_discovery_feed_on_startup(
     *, settings: Settings | None = None
 ) -> bool:
-    """Build the list in the background at server start if it is missing or old.
+    """Build the list at server start if it is missing or old.
 
-    Returns whether a build was started. It never raises, never waits, and does
-    nothing under pytest, so start-up cannot be delayed or broken by it.
+    Returns whether the warm-up was handed to a background thread. Everything it
+    does, including the one read that decides whether a build is needed, happens
+    on that thread, so start-up never waits on the database. It never raises and
+    does nothing under pytest, so start-up cannot be delayed or broken by it.
     """
     if os.getenv("PYTEST_CURRENT_TEST"):
         return False
-    try:
-        cfg = settings or get_settings()
-        session = _default_session_factory()
+
+    def _warm() -> None:
         try:
-            _, _, _, state = _load_saved_pool(session)
-        finally:
-            session.close()
-        if state == "fresh":
-            return False
-        return _start_pool_rebuild(
-            cfg=cfg,
-            youtube_service=None,
-            rss_fetcher=None,
-            session_factory=None,
-            background_runner=None,
-        )
-    except Exception as exc:  # noqa: BLE001 - start-up must never fail for this
-        logger.warning("Could not start the Discovery warm-up build: %s", exc)
+            cfg = settings or get_settings()
+            session = _default_session_factory()
+            try:
+                _, _, _, state = _load_saved_pool(session)
+            finally:
+                session.close()
+            if state == "fresh":
+                return
+            _start_pool_rebuild(
+                cfg=cfg,
+                youtube_service=None,
+                rss_fetcher=None,
+                session_factory=None,
+                # Already on a background thread; build right here rather than
+                # starting a second one.
+                background_runner=lambda job: job(),
+            )
+        except Exception as exc:  # noqa: BLE001 - start-up must never fail for this
+            logger.warning("Could not start the Discovery warm-up build: %s", exc)
+
+    try:
+        _spawn_background(_warm)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Could not start the Discovery warm-up thread: %s", exc)
         return False
 
 

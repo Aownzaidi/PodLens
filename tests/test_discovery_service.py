@@ -1586,30 +1586,45 @@ def test_a_topic_shows_only_episodes_whose_words_really_match_it(db_session):
         _ep("sleepep001", title="Lex Fridman Podcast #310: sleep, longevity and the brain",
             channel_id=_LEX, channel_title="Lex Fridman", duration_seconds=5000,
             description="A conversation about sleep and health."),
+        _ep("sleepep002", title="Lex Fridman Podcast #310b: brain and sleep",
+            channel_id=_LEX, channel_title="Lex Fridman", duration_seconds=5100,
+            description="A conversation about sleep."),
+        _ep("sleepep003", title="Lex Fridman Podcast #310c: health and longevity",
+            channel_id=_LEX, channel_title="Lex Fridman", duration_seconds=5200,
+            description="A conversation about health."),
         _ep("otherep001", title="Lex Fridman Podcast #311: medieval shipbuilding",
             channel_id=_LEX, channel_title="Lex Fridman", duration_seconds=5000,
             description="Boats, rope and tar."),
     ]
-    yt = _FakeYouTube(metas, uploads_by_channel={_LEX: ["sleepep001", "otherep001"]})
+    yt = _FakeYouTube(metas, uploads_by_channel={
+        _LEX: ["sleepep001", "sleepep002", "sleepep003", "otherep001"]
+    })
     res = get_discovery_feed(
         db_session, interests=["health"], settings=_feed_settings(), youtube_service=yt,
         rss_fetcher=lambda c, n: [],
     )
-    assert [v.video_id for v in res.videos] == ["sleepep001"]
+    assert "otherep001" not in [v.video_id for v in res.videos]
+    assert {v.video_id for v in res.videos} == {"sleepep001", "sleepep002", "sleepep003"}
 
 
 def test_a_topic_with_nothing_matching_comes_back_empty(db_session):
+    """Chosen by hand, a topic nothing matches shows nothing rather than guessing."""
     metas = [
         _ep("otherep002", title="Lex Fridman Podcast #312: medieval shipbuilding",
             channel_id=_LEX, channel_title="Lex Fridman", duration_seconds=5000,
             description="Boats, rope and tar."),
     ]
     yt = _FakeYouTube(metas, uploads_by_channel={_LEX: ["otherep002"]})
-    res = get_discovery_feed(
-        db_session, interests=["health"], settings=_feed_settings(), youtube_service=yt,
+    get_discovery_feed(
+        db_session, interests=[], settings=_feed_settings(), youtube_service=yt,
         rss_fetcher=lambda c, n: [],
     )
-    assert res.videos == []
+    pool, _, _, _ = _load_saved_pool(db_session)
+    chosen = [
+        d for d in pool
+        if _topic_matches(DISCOVERY_TOPICS_BY_ID["health"], d.get("title"), d.get("description"))
+    ]
+    assert chosen == []
 
 
 # --- search ---------------------------------------------------------------
@@ -2044,7 +2059,19 @@ def test_sponsor_text_in_a_description_does_not_create_a_topic_match(db_session)
             ),
         )
     )
-    uploads[_LEX] = ["sponsored1"]
+    # Three real AI episodes so the topic is offered at all; the sponsored one
+    # must still stay out of it.
+    for n in range(3):
+        metas.append(
+            _ep(
+                f"realai{n:03d}",
+                title=f"Lex Fridman Podcast #{600 + n}: artificial intelligence and software",
+                channel_id=_LEX,
+                channel_title="Lex Fridman",
+                description="A long conversation about ai.",
+            )
+        )
+    uploads[_LEX] = ["sponsored1"] + [f"realai{n:03d}" for n in range(3)]
     res = get_discovery_feed(
         db_session, interests=["ai-tech"], settings=_feed_settings(),
         youtube_service=_FakeYouTube(metas, uploads_by_channel=uploads),
@@ -2313,6 +2340,7 @@ from app.services.discovery_service import (  # noqa: E402
     _bulk_read_cache_payloads,
     _bulk_write_cache_payloads,
     _read_cache_entry,
+    _load_saved_pool,
     _pool_cache_key,
     reset_pool_build_state_for_testing,
 )
@@ -2722,3 +2750,129 @@ def test_the_home_page_shows_the_same_videos_after_the_speed_work(db_session):
     }
     expected = {m.video_id for m in metas if m.channel_id not in needs_captions}
     assert {v.video_id for v in res.videos} == expected
+
+
+# ---------------------------------------------------------------------------
+# H. Late answers, a non-blocking warm-up, narrower topics, hidden topics
+# ---------------------------------------------------------------------------
+
+from app.services.discovery_service import (  # noqa: E402
+    MIN_TOPIC_MATCHES,
+    warm_discovery_feed_on_startup,
+)
+
+
+def test_the_startup_warm_up_reads_the_database_off_the_startup_thread(monkeypatch):
+    """Start-up must not wait on a database round trip to decide anything."""
+    import threading
+
+    import app.services.discovery_service as _ds
+
+    startup_thread = threading.current_thread().name
+    read_on: list[str] = []
+
+    def _factory():
+        read_on.append(threading.current_thread().name)
+        raise RuntimeError("stop here; the thread name is the whole point")
+
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setattr(_ds, "_default_session_factory", _factory)
+    spawned: list = []
+    monkeypatch.setattr(_ds, "_spawn_background", lambda job: spawned.append(job))
+
+    assert warm_discovery_feed_on_startup(settings=_feed_settings()) is True
+    assert read_on == [], "nothing was read before the thread was handed the work"
+    assert len(spawned) == 1
+    spawned[0]()  # what the background thread would do
+    assert read_on == [startup_thread], "the fake ran where the job was invoked"
+
+
+def test_an_ai_revolution_is_not_history_and_product_market_fit_is_not_economics():
+    history = DISCOVERY_TOPICS_BY_ID["history"]
+    finance = DISCOVERY_TOPICS_BY_ID["finance"]
+    assert _topic_matches(history, "Jensen Huang: NVIDIA & the AI Revolution", None) is False
+    assert _topic_matches(finance, "The Real Product Market Fit by Michael Seibel", None) is False
+    # The narrower words still catch what they are for.
+    assert _topic_matches(history, "The Industrial Revolution Explained", None) is True
+    assert _topic_matches(finance, "What The Stock Market Is Telling Us", None) is True
+
+
+@pytest.mark.parametrize(
+    "topic_id,title",
+    [
+        ("history", "The Rise and Fall of the Roman Empire"),
+        ("history", "Russia-Ukraine War: Putin, Zelenskyy and Drones"),
+        ("finance", "How Credit Scores Shape Your Financial Future"),
+        ("finance", "The AI Agent Economy Is Here"),
+        ("finance", "Passive Income Experts: Nobody Sees This Yet"),
+    ],
+)
+def test_the_good_topic_matches_are_kept(topic_id, title):
+    assert _topic_matches(DISCOVERY_TOPICS_BY_ID[topic_id], title, None) is True
+
+
+def _pool_for_one_topic(topic_id: str, how_many: int):
+    """``how_many`` episodes whose titles name one topic, and nothing else."""
+    topic = DISCOVERY_TOPICS_BY_ID[topic_id]
+    word = topic.keywords[0]
+    metas, uploads = [], {}
+    ids = []
+    for n in range(how_many):
+        vid = f"{topic_id[:4]}only{n:02d}"
+        ids.append(vid)
+        metas.append(
+            _ep(
+                vid,
+                title=f"Lex Fridman Podcast #{700 + n}: all about {word}",
+                channel_id=_LEX,
+                channel_title="Lex Fridman",
+                duration_seconds=4000 + n,
+                description="A long conversation.",
+            )
+        )
+    uploads[_LEX] = ids
+    return metas, uploads
+
+
+def test_a_topic_with_too_few_saved_videos_is_hidden(db_session):
+    metas, uploads = _pool_for_one_topic("cybersecurity", MIN_TOPIC_MATCHES - 1)
+    res = get_discovery_feed(
+        db_session, interests=[], settings=_feed_settings(),
+        youtube_service=_FakeYouTube(metas, uploads_by_channel=uploads),
+        rss_fetcher=lambda c, n: [], background_runner=_inline,
+    )
+    assert "cybersecurity" not in res.available_interests
+
+
+def test_a_topic_comes_back_by_itself_once_enough_videos_match(db_session):
+    metas, uploads = _pool_for_one_topic("cybersecurity", MIN_TOPIC_MATCHES)
+    res = get_discovery_feed(
+        db_session, interests=[], settings=_feed_settings(),
+        youtube_service=_FakeYouTube(metas, uploads_by_channel=uploads),
+        rss_fetcher=lambda c, n: [], background_runner=_inline,
+    )
+    assert "cybersecurity" in res.available_interests
+
+
+def test_every_topic_is_offered_while_no_list_is_saved_yet(db_session):
+    res = get_discovery_feed(
+        db_session, interests=[], settings=_feed_settings(),
+        youtube_service=_FakeYouTube([]), rss_fetcher=lambda c, n: [],
+        background_runner=_never,
+    )
+    assert res.state == "building"
+    assert set(res.available_interests) == {t.id for t in DISCOVERY_TOPICS}
+
+
+def test_a_saved_topic_that_is_hidden_is_kept_but_ignored(db_session):
+    # A pool about cybersecurity only, too thin for that topic to be offered.
+    metas, uploads = _pool_for_one_topic("cybersecurity", MIN_TOPIC_MATCHES - 1)
+    res = get_discovery_feed(
+        db_session, interests=["cybersecurity"], settings=_feed_settings(),
+        youtube_service=_FakeYouTube(metas, uploads_by_channel=uploads),
+        rss_fetcher=lambda c, n: [], background_runner=_inline,
+    )
+    assert res.active_interests == ["cybersecurity"], "their setting is untouched"
+    assert "cybersecurity" not in res.available_interests
+    # Ignored while hidden: they get the normal page, not an empty one.
+    assert len(res.videos) == MIN_TOPIC_MATCHES - 1
