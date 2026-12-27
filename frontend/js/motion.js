@@ -16,12 +16,14 @@ const PodLensMotion = (() => {
 
   // Cards that fade in, in document order, per view.
   const CARD_SELECTOR = [
-    ".kpi-card",
+    ".hero",
+    ".tile",
+    ".tile-ink",
     ".breakdown-card",
     ".insight-card",
     ".cyber-card",
     ".important-card",
-    ".history-item-row",
+    ".video-card",
     ".empty-state-box",
     ".active-target-banner",
     ".report-kpi-card",
@@ -30,8 +32,11 @@ const PodLensMotion = (() => {
     ".accounting-panel",
   ].join(",");
 
-  const NUMBER_SELECTOR = ".kpi-value, .report-kpi-val";
-  const BAR_SELECTOR = ".bar-fill, .spam-stat-fill, .report-bar-fill";
+  // Figures that count up once when their page appears. The donut's centre
+  // percentage and the two spam-tile totals are the only big numbers on the
+  // Overview; the report keeps its own.
+  const NUMBER_SELECTOR = ".donut-centre-value, .dot-stat strong, .report-kpi-val";
+  const BAR_SELECTOR = ".bar-fill, .report-bar-fill";
 
   // Element -> requestAnimationFrame handle, so a re-render mid-count cancels the
   // previous one instead of two loops fighting over the same textContent.
@@ -130,17 +135,13 @@ const PodLensMotion = (() => {
    */
   function animateBars(scope) {
     const bars = Array.prototype.slice.call(scope.querySelectorAll(BAR_SELECTOR));
-    const ring = scope.querySelector(".spam-radar-circle");
 
     const targets = bars.map((bar) => bar.style.width).filter(Boolean);
-    if (!targets.length && !ring) return;
-
-    const ringTarget = ring ? ring.style.getPropertyValue("--spam-pct") : "";
+    if (!targets.length) return;
 
     bars.forEach((bar) => {
       if (bar.style.width) bar.style.width = "0%";
     });
-    if (ring && ringTarget) ring.style.setProperty("--spam-pct", "0");
 
     // One forced reflow for the whole batch, so the browser has a start value to
     // transition from; doing it per element would be a reflow per bar.
@@ -154,12 +155,6 @@ const PodLensMotion = (() => {
         bar.style.width = target;
       }, delay);
     });
-
-    if (ring && ringTarget) {
-      window.setTimeout(() => {
-        ring.style.setProperty("--spam-pct", ringTarget);
-      }, STAGGER_MS);
-    }
   }
 
   // --- Card entrance -------------------------------------------------------
@@ -207,7 +202,9 @@ const PodLensMotion = (() => {
   function observeLateContent() {
     if (prefersReducedMotion() || typeof MutationObserver !== "function") return;
 
-    ["report-content", "full-history-list", "quick-history-list"].forEach((id) => {
+    // The wave is deliberately not here: its bars grow via a CSS animation with
+    // a per-bar delay, which needs no JavaScript at all.
+    ["report-content", "quick-history-list"].forEach((id) => {
       const target = document.getElementById(id);
       if (!target) return;
       const observer = new MutationObserver((mutations) => {
@@ -218,8 +215,47 @@ const PodLensMotion = (() => {
     });
   }
 
+  // --- Scroll reveal -------------------------------------------------------
+
+  // The Overview's stacked sections, each of which fades up ONCE as it comes
+  // into view. The hero is excluded: it is already animated by animateCards
+  // when the view opens, and two animations on one element fight over opacity.
+  const REVEAL_SELECTOR = ".overview > *:not(.hero)";
+
+  /**
+   * Fade each section up the first time it is scrolled into view.
+   *
+   * The hiding class is added by JavaScript, never by the stylesheet: if this
+   * never runs -- scripts blocked, no IntersectionObserver, reduced motion --
+   * the sections are simply visible, rather than permanently invisible.
+   */
+  function observeReveals() {
+    const nodes = document.querySelectorAll(REVEAL_SELECTOR);
+    if (!nodes.length) return;
+
+    if (prefersReducedMotion() || typeof IntersectionObserver !== "function") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add("is-revealed");
+          // Once only: a section does not fade again on the way back up.
+          observer.unobserve(entry.target);
+        });
+      },
+      { threshold: 0.08 }
+    );
+
+    nodes.forEach((el) => {
+      el.classList.add("will-reveal");
+      observer.observe(el);
+    });
+  }
+
   if (typeof document !== "undefined" && document.addEventListener) {
     document.addEventListener("DOMContentLoaded", observeLateContent);
+    document.addEventListener("DOMContentLoaded", observeReveals);
   }
 
   return { animateView, animateScope, animateNumbers, animateBars, prefersReducedMotion };

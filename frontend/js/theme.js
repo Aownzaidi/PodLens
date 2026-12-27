@@ -1,12 +1,12 @@
-// Light/dark theme for the workspace.
+// Light/dark theme.
 //
-// The stylesheet's default is the OS preference (prefers-color-scheme). This
-// module exists only to let the user override that, and to remember the
-// override. The override is expressed as data-theme="light" | "dark" on <html>,
-// which the token blocks in css/styles.css key off.
+// Light is the default for a new visitor, whatever their OS is set to: that is
+// the product decision, and it is why css/styles.css has no
+// prefers-color-scheme block in its token layer any more. Dark is a choice,
+// expressed as data-theme="dark" on <html> and remembered in localStorage.
 //
-// Loaded in <head>, before <body> is parsed, so a stored choice is applied
-// before the first paint rather than flashing the OS theme first.
+// Loaded in <head>, before <body> is parsed, so a returning user who chose dark
+// gets it before the first paint rather than seeing a light flash first.
 const PodLensTheme = (() => {
   "use strict";
 
@@ -33,18 +33,15 @@ const PodLensTheme = (() => {
     }
   }
 
-  function systemPrefersDark() {
-    return (
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches
-    );
-  }
-
-  /** The theme actually in effect, stored override first. */
+  /**
+   * The theme actually in effect.
+   *
+   * A stored choice, or light. The OS preference is deliberately not consulted:
+   * it used to be the default here, which meant a first-time visitor on a dark
+   * desktop met a dark product. Light is the product's own default now.
+   */
   function current() {
-    const stored = readStored();
-    if (stored) return stored;
-    return systemPrefersDark() ? "dark" : "light";
+    return readStored() === "dark" ? "dark" : "light";
   }
 
   function apply(theme) {
@@ -115,23 +112,11 @@ const PodLensTheme = (() => {
       writeStored(next);
       renderButton(button, next);
     });
-
-    // With no stored override the page follows the OS, so it must keep following
-    // it if the OS changes while the page is open.
-    if (typeof window.matchMedia === "function") {
-      const query = window.matchMedia("(prefers-color-scheme: dark)");
-      const onChange = () => {
-        if (!readStored()) renderButton(button, current());
-      };
-      if (typeof query.addEventListener === "function") {
-        query.addEventListener("change", onChange);
-      } else if (typeof query.addListener === "function") {
-        query.addListener(onChange); // older Safari
-      }
-    }
   }
 
-  // Apply the stored choice immediately, at parse time.
+  // Apply the stored choice immediately, at parse time. Nothing is written for
+  // light: the absence of the attribute IS light, so a user who has never
+  // touched the switch has no stored value and gets the default.
   apply(readStored());
 
   if (typeof document !== "undefined" && document.addEventListener) {

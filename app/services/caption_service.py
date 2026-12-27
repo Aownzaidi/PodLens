@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 import math
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,6 +34,28 @@ from app.services.transcript_service import (
 )
 
 logger = logging.getLogger(__name__)
+
+# YouTube blocks automated transcript requests per network, not per video, so
+# once it has said no every following episode pays the same wasted round trip
+# (measured at ~1.3s each) before the paid fallback is tried. One short-lived
+# process-wide note of the refusal is enough to stop that; it expires on its
+# own, so a block that lifts costs at most one more attempt.
+_NETWORK_BLOCK_TTL_SECONDS = 600.0
+_network_block_until: float = 0.0
+
+
+def _remember_network_block() -> None:
+    global _network_block_until
+    _network_block_until = time.monotonic() + _NETWORK_BLOCK_TTL_SECONDS
+
+
+def _network_is_blocked() -> bool:
+    return time.monotonic() < _network_block_until
+
+
+def reset_network_block_for_testing() -> None:
+    global _network_block_until
+    _network_block_until = 0.0
 
 _API_SERVICE_NAME = "youtube"
 _API_VERSION = "v3"
@@ -477,10 +501,17 @@ class YouTubeCaptionService:
                 confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
             )
         except (IpBlocked, RequestBlocked, PoTokenRequired, FailedToCreateConsentCookie) as exc:
+            # The block is on this machine's network, not on this video, so the
+            # next episode would pay the same wasted round trip. Remember it for
+            # a few minutes and skip the source instead of asking again; the
+            # window is short so a block that lifts is noticed on its own.
+            _remember_network_block()
             logger.warning(
-                "YouTube blocked automated transcript request for %s (%s)",
+                "YouTube blocked automated transcript request for %s (%s); "
+                "skipping that source for the next %ds",
                 video_id,
                 type(exc).__name__,
+                int(_NETWORK_BLOCK_TTL_SECONDS),
             )
             return CaptionAcquisitionOutcome(
                 outcome_status="blocked",
@@ -791,10 +822,28 @@ class YouTubeCaptionService:
                     confirmation_prompt=None,
                 )
 
+        # Each source is timed on its own line, so a source that is quietly
+        # blocked and burns twenty seconds before failing is visible in the log
+        # rather than hidden inside one "transcript" total. Names and durations
+        # only -- no key, no caption text.
+        @contextmanager
+        def _timed_source(name: str):
+            started = time.monotonic()
+            try:
+                yield
+            finally:
+                logger.info(
+                    "discovery_timing video=%s step=transcript_source:%s seconds=%.2f",
+                    video_id,
+                    name,
+                    time.monotonic() - started,
+                )
+
         # Step 2: Official YouTube Data API v3 (OAuth-gated)
-        official_outcome = self._try_official_youtube_api(
-            db, video_id, preferred_language=preferred_language
-        )
+        with _timed_source("official_youtube_api"):
+            official_outcome = self._try_official_youtube_api(
+                db, video_id, preferred_language=preferred_language
+            )
         if official_outcome.outcome_status == "available":
             return official_outcome
 
@@ -804,18 +853,20 @@ class YouTubeCaptionService:
 
         # Step 3: Optional youtube-transcript-api provider
         ytt_outcome: CaptionAcquisitionOutcome | None = None
-        if self._enable_transcript_api:
-            ytt_outcome = self._try_youtube_transcript_api(
-                db, video_id, preferred_language=preferred_language
-            )
+        if self._enable_transcript_api and not _network_is_blocked():
+            with _timed_source("youtube_transcript_api"):
+                ytt_outcome = self._try_youtube_transcript_api(
+                    db, video_id, preferred_language=preferred_language
+                )
             if ytt_outcome.outcome_status == "available":
                 return ytt_outcome
 
         # Step 4: TranscriptAPI.com fallback if configured
         if self._transcriptapi_key:
-            ta_outcome = self._try_transcript_api_com(
-                db, video_id, preferred_language=preferred_language
-            )
+            with _timed_source("transcript_api_com"):
+                ta_outcome = self._try_transcript_api_com(
+                    db, video_id, preferred_language=preferred_language
+                )
             if ta_outcome.outcome_status == "available":
                 return ta_outcome
             return ta_outcome

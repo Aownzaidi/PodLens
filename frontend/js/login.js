@@ -23,6 +23,9 @@ const PodLensLogin = (() => {
     google_not_configured:
       "Google sign-in is not set up on this server. Use your email and password.",
     google_failed: "Google sign-in did not complete. Try again.",
+    google_session_lost:
+      "Google signed you in, but the session did not reach this browser. " +
+      "Try again, and allow cookies for this site if the problem repeats.",
     email_not_verified:
       "That Google account has no verified email address. Verify it with Google first.",
     pending_approval: "Your account is waiting for approval by the project team.",
@@ -194,8 +197,24 @@ const PodLensLogin = (() => {
     });
   }
 
+  // Where to go once signed in. The only thing a caller may ask for is a
+  // Discover episode, and only as a bare 11-character YouTube video id: the
+  // page builds the address itself, so ?video= can never carry a host, a path
+  // or a protocol and turn this into an open redirect.
+  const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+  function returnVideoId() {
+    const raw = (new URLSearchParams(window.location.search).get("video") || "").trim();
+    return VIDEO_ID_RE.test(raw) ? raw : null;
+  }
+
   function goToApp() {
-    window.location.href = "/";
+    const video = returnVideoId();
+    // Back to the episode they were on. No summary is started by arriving --
+    // they press "Get summary" there themselves.
+    window.location.href = video
+      ? `/discovery.html?video=${encodeURIComponent(video)}`
+      : "/";
   }
 
   // --- Submit handlers -----------------------------------------------------
@@ -323,6 +342,12 @@ const PodLensLogin = (() => {
       alertAction: el("auth-alert-action"),
     };
 
+    // Decoration only: the same bar wave as the home page, drawn by the shared
+    // hero module from a fixed formula. Nothing on this page depends on it.
+    if (typeof PodLensHero !== "undefined") {
+      PodLensHero.buildWave(document.getElementById("auth-wave"));
+    }
+
     initPasswordToggles();
 
     elements.signinTab.addEventListener("click", () => showPanel("signin"));
@@ -352,7 +377,12 @@ const PodLensLogin = (() => {
     });
 
     const startGoogle = () => {
-      window.location.href = `${AUTH}/google/login`;
+      // The episode id goes to the server, which keeps it in the session for
+      // the round trip; it is never part of the redirect Google sends back to.
+      const video = returnVideoId();
+      window.location.href = video
+        ? `${AUTH}/google/login?video=${encodeURIComponent(video)}`
+        : `${AUTH}/google/login`;
     };
     elements.googleSignin.addEventListener("click", startGoogle);
     elements.googleSignup.addEventListener("click", startGoogle);
@@ -361,7 +391,16 @@ const PodLensLogin = (() => {
     const error = params.get("error");
     if (error) {
       showAlert(describe(error, null));
-      window.history.replaceState({}, "", window.location.pathname);
+      // Drop the error from the address bar but keep the episode to return to,
+      // so a retry after a failed attempt still lands back on it.
+      const keep = returnVideoId();
+      window.history.replaceState(
+        {},
+        "",
+        keep
+          ? `${window.location.pathname}?video=${encodeURIComponent(keep)}`
+          : window.location.pathname
+      );
     }
 
     showPanel(params.get("mode") === "signup" ? "signup" : "signin");

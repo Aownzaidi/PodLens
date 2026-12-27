@@ -425,6 +425,30 @@ def test_other_users_video_is_404_on_alignment_and_timeline(env):
 
 
 @pytest.mark.real_auth
+def test_another_users_analysed_video_is_not_in_my_videos(env):
+    """My videos is per user: a Discover summary is shared, an analysis is not.
+
+    The direct-link half of this is
+    `test_other_users_video_is_404_on_alignment_and_timeline` above.
+    """
+    client, SessionFactory, _ = env
+    owner = _make_user(SessionFactory, "listowner@podlens.local")
+    intruder = _make_user(SessionFactory, "listintruder@podlens.local")
+    _analysis_id, _video_pk, vid = _seed_comments(SessionFactory, owner_id=owner)
+
+    _sign_in(client, owner)
+    mine = client.get("/api/history")
+    assert mine.status_code == 200
+    assert [item["video_id"] for item in mine.json()] == [vid]
+
+    client.cookies.clear()
+    _sign_in(client, intruder)
+    theirs = client.get("/api/history")
+    assert theirs.status_code == 200
+    assert theirs.json() == [], "another user's analysed video showed up in My videos"
+
+
+@pytest.mark.real_auth
 def test_owner_is_not_locked_out_of_their_own_video(env):
     """The same resolver must not reject the legitimate owner."""
     client, SessionFactory, _ = env

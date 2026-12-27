@@ -97,3 +97,19 @@ def db_session():
         yield session
     finally:
         session.close()
+
+
+@pytest.fixture(autouse=True)
+def _forget_youtube_network_block():
+    """Start every test with no remembered "YouTube blocked this network" note.
+
+    caption_service remembers such a refusal process-wide for ten minutes so the
+    next episode does not pay the same wasted round trip. That memory would
+    otherwise leak from whichever test provokes a block into every test after
+    it, and make the suite order-dependent.
+    """
+    from app.services.caption_service import reset_network_block_for_testing
+
+    reset_network_block_for_testing()
+    yield
+    reset_network_block_for_testing()

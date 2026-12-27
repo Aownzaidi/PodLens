@@ -20,10 +20,44 @@ const PodLensAuth = (() => {
   // in-flight API calls failing at once cannot each start their own navigation.
   let redirecting = false;
 
-  function redirectToLogin() {
+  /**
+   * True when the Google callback is what sent the browser to this page.
+   *
+   * The callback redirects to "/?signin=google". Arriving here signed out with
+   * that marker means Google accepted the sign-in but the session did not
+   * survive the hop back, which must not look like an ordinary signed-out
+   * visit: the login page is told to say what happened.
+   */
+  function cameFromGoogle() {
+    try {
+      return new URLSearchParams(window.location.search).get("signin") === "google";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function redirectToLogin(errorCode) {
     if (redirecting) return;
     redirecting = true;
-    window.location.href = LOGIN_PAGE;
+    // Every route to this function is a 401 or a sign-out, so the tab's
+    // display hint is stale: drop it, or the sign-in page's own next load
+    // would draw a signed-in header.
+    if (typeof PodLensSessionHint !== "undefined") PodLensSessionHint.clear();
+    window.location.href = errorCode
+      ? `${LOGIN_PAGE}?error=${encodeURIComponent(errorCode)}`
+      : LOGIN_PAGE;
+  }
+
+  /** Drop ?signin=google once the workspace is up, without reloading. */
+  function clearGoogleMarker() {
+    if (!cameFromGoogle()) return;
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("signin");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    } catch (_) {
+      // Cosmetic only: a browser that refuses this just keeps the parameter.
+    }
   }
 
   function getUser() {
@@ -58,33 +92,80 @@ const PodLensAuth = (() => {
 
   // --- Header --------------------------------------------------------------
 
+  /**
+   * The signed-in person's initial, for the header avatar.
+   *
+   * Taken from the name they already have rendered beside it, so nothing new is
+   * fetched and no image is uploaded anywhere. Falls back to the email, and
+   * then to a neutral glyph, rather than rendering an empty circle.
+   */
+  function initialFor(user) {
+    const source = (user.name || user.email || "").trim();
+    if (!source) return "?";
+    // codePointAt, not [0]: a name starting with an emoji or an astral-plane
+    // letter would otherwise be cut in half and render as a replacement box.
+    return String.fromCodePoint(source.codePointAt(0)).toUpperCase();
+  }
+
   function renderHeader(user) {
+    const avatar = document.getElementById("account-avatar");
+    if (avatar) {
+      avatar.textContent = initialFor(user);
+    }
+
+    // One letter, for this tab only, so the next page it opens draws the
+    // account and the Analyze button at the first paint instead of a second
+    // later. It is a hint about what to draw, never about what is allowed.
+    if (typeof PodLensSessionHint !== "undefined") {
+      PodLensSessionHint.remember(initialFor(user));
+      PodLensSessionHint.markKnown();
+    }
+
+    const trigger = document.getElementById("account-menu-btn");
+    if (trigger) {
+      // The button's only visible content is the initial, so the accessible
+      // name has to say whose account it opens.
+      trigger.setAttribute(
+        "aria-label",
+        `Account menu for ${user.name || user.email}`
+      );
+    }
+
     const slot = document.getElementById("auth-header-slot");
-    if (!slot) return;
+    if (slot) {
+      while (slot.firstChild) slot.removeChild(slot.firstChild);
 
-    while (slot.firstChild) slot.removeChild(slot.firstChild);
+      const name = document.createElement("span");
+      name.className = "auth-header-name";
+      name.id = "auth-header-name";
+      // Untrusted: this is whatever the user typed at sign-up, or Google sent.
+      name.textContent = user.name || user.email;
+      name.title = user.email;
+      slot.appendChild(name);
 
-    const name = document.createElement("span");
-    name.className = "auth-header-name";
-    name.id = "auth-header-name";
-    // Untrusted: this is whatever the user typed at sign-up, or Google sent.
-    name.textContent = user.name || user.email;
-    name.title = user.email;
-    slot.appendChild(name);
+      const roleBadge = document.createElement("span");
+      roleBadge.className = user.is_admin
+        ? "auth-header-role auth-role-admin"
+        : "auth-header-role";
+      roleBadge.id = "auth-header-role";
+      roleBadge.textContent = user.is_admin ? "Admin" : "Member";
+      slot.appendChild(roleBadge);
+    }
 
-    const roleBadge = document.createElement("span");
-    roleBadge.className = user.is_admin ? "auth-header-role auth-role-admin" : "auth-header-role";
-    roleBadge.id = "auth-header-role";
-    roleBadge.textContent = user.is_admin ? "Admin" : "Member";
-    slot.appendChild(roleBadge);
+    // Sign out is the last row of the menu, below the theme switch, rather than
+    // sitting inside the identity block above it.
+    const actions = document.getElementById("account-menu-actions");
+    if (actions) {
+      while (actions.firstChild) actions.removeChild(actions.firstChild);
 
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "auth-header-signout";
-    button.id = "auth-header-signout";
-    button.textContent = "Sign out";
-    button.addEventListener("click", signOut);
-    slot.appendChild(button);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "auth-header-signout";
+      button.id = "auth-header-signout";
+      button.textContent = "Sign out";
+      button.addEventListener("click", signOut);
+      actions.appendChild(button);
+    }
   }
 
   // --- Waiting-for-approval screen ------------------------------------------
@@ -130,11 +211,17 @@ const PodLensAuth = (() => {
 
     screen.appendChild(card);
 
-    // Hide the workspace itself; the header stays so the name and Sign out in it
-    // remain reachable.
-    document.querySelectorAll(".workspace-nav-bar, main, .view").forEach((node) => {
-      node.hidden = true;
-    });
+    // Hide the workspace itself; the header stays so the account menu, with the
+    // name and Sign out in it, remains reachable. The episode bar and the
+    // Analyze button go too: neither leads anywhere for an account that gets
+    // 403 from every /api/* call.
+    document
+      .querySelectorAll(
+        ".workspace-nav-bar, main, .view, .episode-bar, #header-analyze-btn"
+      )
+      .forEach((node) => {
+        node.hidden = true;
+      });
     document.body.appendChild(screen);
   }
 
@@ -157,15 +244,21 @@ const PodLensAuth = (() => {
       user = await fetchMe();
     } catch (_) {
       // The server is unreachable or erroring. Not an authentication answer, so
-      // do not bounce the user to a sign-in page that will not load either.
+      // do not bounce the user to a sign-in page that will not load either --
+      // unless Google just sent us here, where silence would leave a blank page
+      // at the end of a sign-in attempt.
+      if (cameFromGoogle()) redirectToLogin("google_session_lost");
       return false;
     }
 
     if (!user) {
-      redirectToLogin();
+      // Unchanged for an ordinary signed-out visit; only the Google round trip
+      // adds a reason, so the login page can explain rather than just reappear.
+      redirectToLogin(cameFromGoogle() ? "google_session_lost" : undefined);
       return false;
     }
 
+    clearGoogleMarker();
     currentUser = user;
     renderHeader(user);
 

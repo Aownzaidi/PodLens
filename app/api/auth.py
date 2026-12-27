@@ -15,6 +15,7 @@ an account takes effect immediately rather than when its cookie expires.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import Any, Optional
 from urllib.parse import urlencode
@@ -40,8 +41,36 @@ SESSION_REFRESHED_AT_KEY = "refreshed_at"
 # Where the Google callback sends the browser. The callback is the one route here
 # that a *browser* lands on directly, so it redirects instead of returning JSON;
 # an error arrives at the login page as ?error=<code> and login.js renders it.
-APP_HOME_PATH = "/"
+# The ?signin=google marker is read by js/auth.js: if /auth/me still answers 401
+# on the page the callback just sent the browser to, the sign-in silently failed
+# to stick, and the login page has to say so instead of looking like a plain
+# signed-out visit. Nothing else keys off it, and it is stripped from the URL as
+# soon as the workspace loads.
+APP_HOME_PATH = "/?signin=google"
 LOGIN_PAGE_PATH = "/login.html"
+
+# Where a Google sign-in started from, when it started on a Discover episode.
+#
+# Only an 11-character YouTube video id is ever accepted, and it is carried in
+# the server-side session -- not appended to the redirect URL -- so the return
+# address can never be steered to another host or path by whoever crafted the
+# link. The OAuth `state` check is untouched by this: authlib keeps its own
+# `_state_google_*` key in the same session and still validates it.
+SESSION_POST_LOGIN_VIDEO_KEY = "post_login_video_id"
+_VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
+DISCOVERY_PAGE_PATH = "/discovery.html"
+
+
+def safe_discovery_video_id(raw: str | None) -> str | None:
+    """Return `raw` when it is a bare YouTube video id, else None.
+
+    A full URL, a path, a protocol-relative host or anything else that could act
+    as an open redirect fails this and is dropped rather than sanitized.
+    """
+    if not raw:
+        return None
+    candidate = str(raw).strip()
+    return candidate if _VIDEO_ID_RE.fullmatch(candidate) else None
 
 
 def _error(status_code: int, code: str, message: str) -> HTTPException:
@@ -108,10 +137,21 @@ def get_current_user(
     """
     user_id = request.session.get(SESSION_USER_ID_KEY)
     if not user_id:
+        # Diagnostic, no values: tells apart "the browser sent no usable session
+        # cookie at all" from "it sent one we cannot resolve to an account".
+        logger.info(
+            "401 on %s: no user id in session (session cookie present: %s).",
+            request.url.path,
+            "podlens_session" in request.cookies,
+        )
         raise _error(401, "not_signed_in", "Sign in to continue.")
 
     user = auth_service.get_user_by_id(db, int(user_id))
     if user is None:
+        logger.info(
+            "401 on %s: session carried a user id with no matching row; clearing it.",
+            request.url.path,
+        )
         request.session.clear()
         raise _error(401, "not_signed_in", "Sign in to continue.")
     maybe_refresh_session(request, settings)
@@ -326,12 +366,37 @@ def _google_unconfigured() -> HTTPException:
 
 
 @router.get("/google/login")
-async def google_login(request: Request, settings: Settings = Depends(get_settings)):
-    """Start the OpenID flow: 302 to Google's consent screen."""
+async def google_login(
+    request: Request,
+    video: Optional[str] = None,
+    settings: Settings = Depends(get_settings),
+):
+    """Start the OpenID flow: 302 to Google's consent screen.
+
+    `video` is the Discover episode the visitor was on. It is validated to a
+    bare video id and remembered in the session, never echoed into the redirect.
+    """
     client = get_google_client(settings)
     if client is None:
         raise _google_unconfigured()
-    return await client.authorize_redirect(request, settings.oauth_redirect_url)
+
+    safe_video = safe_discovery_video_id(video)
+    if safe_video:
+        request.session[SESSION_POST_LOGIN_VIDEO_KEY] = safe_video
+    else:
+        request.session.pop(SESSION_POST_LOGIN_VIDEO_KEY, None)
+
+    started = time.monotonic()
+    response = await client.authorize_redirect(request, settings.oauth_redirect_url)
+    # Diagnostic, no values: the first call in a fresh process also downloads
+    # Google's OpenID metadata, so a slow or failing first sign-in shows up here
+    # as a long elapsed time rather than as an unexplained return to /login.html.
+    logger.info(
+        "Google authorize redirect issued in %.2fs (state stored in session: %s).",
+        time.monotonic() - started,
+        any(key.startswith("_state_google_") for key in request.session),
+    )
+    return response
 
 
 @router.get("/google/callback")
@@ -353,7 +418,19 @@ async def google_callback(
     try:
         token = await client.authorize_access_token(request)
     except Exception as exc:  # authlib raises a family of OAuth/JWT errors
-        logger.warning("Google OAuth callback failed: %s", exc)
+        # Diagnostic, no values: the exception class separates a missing/stale
+        # state cookie (MismatchingStateError) from a failed call out to Google
+        # (metadata, token endpoint or JWKS), which is what differs between the
+        # first sign-in after a restart and the ones after it.
+        logger.warning(
+            "Google OAuth callback failed: %s: %s "
+            "(session cookie present: %s, state in session: %s, state in query: %s).",
+            type(exc).__name__,
+            exc,
+            "podlens_session" in request.cookies,
+            any(key.startswith("_state_google_") for key in request.session),
+            "state" in request.query_params,
+        )
         return _login_redirect("google_failed")
 
     claims = _extract_google_claims(token)
@@ -371,6 +448,12 @@ async def google_callback(
         logger.warning("Refused Google sign-in for unverified address %s.", email)
         return _login_redirect("email_not_verified")
 
+    # Read before _sign_in: it clears the session, which is what rotates a
+    # fixated pre-login session, and would otherwise drop this with it.
+    return_video = safe_discovery_video_id(
+        request.session.get(SESSION_POST_LOGIN_VIDEO_KEY)
+    )
+
     user = auth_service.link_or_create_google_user(
         db,
         google_sub=google_sub,
@@ -383,6 +466,11 @@ async def google_callback(
     db.refresh(user)
     _sign_in(request, user)
     logger.info("Google sign-in for %s (approved=%s).", user.email, user.is_approved)
+    if return_video:
+        return RedirectResponse(
+            url=f"{DISCOVERY_PAGE_PATH}?{urlencode({'video': return_video, 'signin': 'google'})}",
+            status_code=303,
+        )
     return RedirectResponse(url=APP_HOME_PATH, status_code=303)
 
 

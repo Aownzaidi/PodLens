@@ -109,6 +109,41 @@ class YouTubeService:
 
         return _metadata_from_video_item(items[0], fallback_video_id=video_id)
 
+    def list_caption_tracks(
+        self, video_id: str, timeout_seconds: float | None = None
+    ) -> list[dict[str, str | None]]:
+        """List a video's caption tracks via ``captions.list`` (part="snippet").
+
+        Costs 50 quota units per call (YouTube Data API v3 quota table), so call
+        it sparingly. Lists only -- no caption body is downloaded, which would
+        cost a further 200 units and require channel OAuth.
+
+        Each entry is ``{"language": <BCP-47 code>, "track_kind": <"asr"|"standard"|...>}``.
+        Raises ``YouTubeApiError`` on any API failure, including quota exhaustion.
+        """
+        client = self._get_client()
+        request = client.captions().list(part="snippet", videoId=video_id)
+        try:
+            if timeout_seconds is not None:
+                import httplib2
+
+                response = request.execute(http=httplib2.Http(timeout=timeout_seconds))
+            else:
+                response = request.execute()
+        except HttpError as exc:
+            raise YouTubeApiError(self._describe_http_error(exc)) from exc
+
+        tracks: list[dict[str, str | None]] = []
+        for item in response.get("items", []) or []:
+            snippet = item.get("snippet", {}) or {}
+            tracks.append(
+                {
+                    "language": snippet.get("language"),
+                    "track_kind": snippet.get("trackKind"),
+                }
+            )
+        return tracks
+
     def fetch_videos_batch(self, video_ids: list[str] | tuple[str, ...]) -> list[VideoMetadata]:
         """Fetch full VideoMetadata (including description & duration) for up to 50 IDs per API call (1 unit)."""
         cleaned: list[str] = []
@@ -191,6 +226,95 @@ class YouTubeService:
             if vid:
                 ids.append(vid)
         return ids
+
+    def fetch_playlist_video_ids(
+        self, playlist_id: str, max_results: int = 25
+    ) -> list[str]:
+        """Video IDs from one playlist (1 quota unit per page of up to 50)."""
+        pid = (playlist_id or "").strip()
+        if not pid:
+            return []
+        client = self._get_client()
+        wanted = max(1, min(200, int(max_results)))
+        ids: list[str] = []
+        page_token: str | None = None
+        while len(ids) < wanted:
+            try:
+                resp = (
+                    client.playlistItems()
+                    .list(
+                        part="contentDetails",
+                        playlistId=pid,
+                        maxResults=min(50, wanted - len(ids)),
+                        pageToken=page_token,
+                    )
+                    .execute()
+                )
+            except HttpError as exc:
+                raise YouTubeApiError(self._describe_http_error(exc)) from exc
+            for item in resp.get("items", []) or []:
+                vid = ((item.get("contentDetails") or {}).get("videoId") or "").strip()
+                if vid and vid not in ids:
+                    ids.append(vid)
+            page_token = resp.get("nextPageToken")
+            if not page_token:
+                break
+        return ids[:wanted]
+
+    def list_channel_playlists(self, channel_id: str) -> list[dict]:
+        """A channel's public playlists with YouTube's own podcast flag.
+
+        One quota unit per page. ``podcast_status`` is YouTube's
+        ``status.podcastStatus``, which is "enabled" on a playlist the creator
+        publishes as a podcast.
+        """
+        cid = (channel_id or "").strip()
+        if not cid:
+            return []
+        client = self._get_client()
+        out: list[dict] = []
+        page_token: str | None = None
+        while True:
+            try:
+                resp = (
+                    client.playlists()
+                    .list(
+                        part="snippet,status",
+                        channelId=cid,
+                        maxResults=50,
+                        pageToken=page_token,
+                    )
+                    .execute()
+                )
+            except HttpError as exc:
+                raise YouTubeApiError(self._describe_http_error(exc)) from exc
+            for item in resp.get("items", []) or []:
+                out.append(
+                    {
+                        "playlist_id": item.get("id"),
+                        "title": (item.get("snippet") or {}).get("title"),
+                        "podcast_status": (item.get("status") or {}).get("podcastStatus"),
+                    }
+                )
+            page_token = resp.get("nextPageToken")
+            if not page_token or len(out) >= 200:
+                break
+        return out
+
+    def fetch_channel_description(self, channel_id: str) -> str | None:
+        """A channel's own description text (1 quota unit)."""
+        cid = (channel_id or "").strip()
+        if not cid:
+            return None
+        client = self._get_client()
+        try:
+            resp = client.channels().list(part="snippet", id=cid).execute()
+        except HttpError as exc:
+            raise YouTubeApiError(self._describe_http_error(exc)) from exc
+        items = resp.get("items", []) or []
+        if not items:
+            return None
+        return (items[0].get("snippet") or {}).get("description")
 
     def search_videos(
         self,
@@ -317,6 +441,14 @@ class YouTubeService:
 
     @staticmethod
     def _describe_http_error(exc: HttpError) -> str:
+        """A short, user-safe description of a Google client error.
+
+        Never interpolates ``exc`` itself. ``str(HttpError)`` contains the full
+        request URL, and for the YouTube Data API that URL ends in
+        ``?key=<YOUTUBE_API_KEY>`` -- this string is shown to the user by
+        ``/api/analyze`` and saved in ``analysis_results.error_message``, so the
+        raw error text can never be part of it.
+        """
         status = getattr(exc.resp, "status", "unknown")
         reason = ""
         try:
@@ -325,10 +457,13 @@ class YouTubeService:
             pass
 
         if status == 403 and ("quotaExceeded" in str(exc) or reason == "quotaExceeded"):
-            return "YouTube API quota exceeded. Try again later or use a different API key."
+            return "YouTube API quota exceeded. Please try again later."
         if status == 404:
             return "The requested YouTube resource was not found."
-        return f"YouTube API error (status {status}): {exc}"
+        return (
+            "YouTube could not complete this request right now "
+            f"(error {status}). Please try again later."
+        )
 
 
 def _safe_int(value) -> int | None:

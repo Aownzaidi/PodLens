@@ -172,7 +172,11 @@ class Settings(BaseSettings):
     discovery_feed_cache_ttl_seconds: int = 21600
     discovery_search_cache_ttl_seconds: int = 21600
     discovery_video_cache_ttl_seconds: int = 86400
-    discovery_max_feed_results: int = 18
+    # The home page aims for at least 20 episodes behind its first cards (4 per
+    # channel across 8 channels is the ceiling). 25 = the one wide feature card
+    # plus 24, which divides into whole rows of 4, 3 and 2 columns alike, so the
+    # last row is full once "See more" has been pressed.
+    discovery_max_feed_results: int = 25
     discovery_max_search_results: int = 12
     discovery_use_rss_feeds: bool = True
     discovery_use_public_captions: bool = True

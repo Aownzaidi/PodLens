@@ -512,3 +512,40 @@ def get_shared_embedding_service(
             )
             _SHARED_SERVICES[key] = svc
         return svc
+
+
+def start_embedding_model_preload(settings) -> bool:
+    """Warm the shared embedding model on a background thread at server start.
+
+    The first topic extraction after a restart spends about 25 seconds loading
+    this model. Doing it while nobody is waiting removes that from the reader's
+    first episode. It never delays startup (daemon thread), never brings the app
+    down if the model cannot be loaded (the next real call reports that itself),
+    and never runs under pytest -- a test must not download or load a model.
+
+    Returns True when a thread was started.
+    """
+    import sys
+    from threading import Thread
+
+    if "pytest" in sys.modules:
+        return False
+
+    def _warm() -> None:
+        try:
+            svc = get_shared_embedding_service(
+                model_name=settings.embedding_model_name,
+                model_revision=settings.embedding_model_revision,
+                expected_dim=settings.embedding_dimensions,
+                max_seq_length=settings.embedding_max_seq_length,
+                batch_size=settings.embedding_batch_size,
+                force_cpu=settings.force_cpu,
+                local_files_only=settings.embedding_local_files_only,
+            )
+            svc.load()
+            logger.info("Embedding model preloaded and ready.")
+        except Exception as exc:  # never fatal: this is a head start, not a dependency
+            logger.warning("Embedding model preload skipped: %s", exc)
+
+    Thread(target=_warm, name="embedding-preload", daemon=True).start()
+    return True

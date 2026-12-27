@@ -15,6 +15,7 @@ skip when node is not on PATH.
 """
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -246,8 +247,28 @@ def test_cache_is_cleared_when_each_job_finishes():
     idx = app.index("await loadResults(analysisId, lastProcessingTime);")
     assert "PodLensApi.clearCache();" in app[idx - 400: idx]
 
-    # Deletion clears on both sides.
-    assert app.count("PodLensApi.clearCache();\n            await PodLensApi.deleteHistory(") == 2
+    # Deletion clears on both sides. Matched without pinning the indentation:
+    # the delete lives in its own buildDeleteButton helper.
+    #
+    # There used to be two call sites, because "Recent analyses" and the History
+    # page were two lists of the same rows with a delete button each. They are
+    # one list ("My videos") now, so there is one. What this guards is unchanged:
+    # every delete, wherever it is called from, clears the read cache before and
+    # after. The count is asserted so that a second list reappearing without its
+    # clears fails here rather than shipping stale reads.
+    deletes = [
+        m.start() for m in re.finditer(r"await PodLensApi\.deleteHistory\(", app)
+    ]
+    assert len(deletes) == 1, f"expected one delete call site, found {len(deletes)}"
+    for idx in deletes:
+        before = app[max(0, idx - 200): idx]
+        after = app[idx: idx + 200]
+        assert "PodLensApi.clearCache();" in before, (
+            "a delete is not preceded by a cache clear"
+        )
+        assert "PodLensApi.clearCache();" in after, (
+            "a delete is not followed by a cache clear"
+        )
 
 
 def test_modules_drop_prefetched_reads_when_the_cache_is_cleared():
@@ -304,17 +325,22 @@ def test_page_scripts_are_deferred_and_html2pdf_is_not_in_the_head():
     for page in ("index.html", "discovery.html", "login.html"):
         html = (FRONTEND / page).read_text(encoding="utf-8")
         for tag in re.findall(r'<script[^>]*src="js/[^"]+"[^>]*>', html):
-            if "theme.js" in tag:
-                # Deliberately render-blocking: it applies the stored theme
-                # before the first paint.
-                assert "defer" not in tag, f"theme.js must stay blocking in {page}"
+            if "theme.js" in tag or "session-hint.js" in tag:
+                # Deliberately render-blocking: one applies the stored theme
+                # before the first paint, the other decides whether the header
+                # is drawn with an account in it. Both exist to make the first
+                # paint final, which a deferred script cannot do.
+                assert "defer" not in tag, f"{tag} must stay blocking in {page}"
             else:
                 assert "defer" in tag, f"not deferred in {page}: {tag}"
         head = html.split("</head>")[0]
         assert not re.search(r'<script[^>]*html2pdf', head), (
             f"{page} still loads html2pdf in the head"
         )
-        assert "?v=21" in html and "?v=20" not in html, f"{page} has a stale ?v= value"
+        # Version-agnostic: every asset on a page must carry the same ?v=, so a
+        # deploy can never ship a new HTML with a stale script or stylesheet.
+        versions = set(re.findall(r"\?v=(\d+)", html))
+        assert len(versions) == 1, f"{page} mixes asset versions: {sorted(versions)}"
 
 
 def test_html_pages_are_served_no_cache():

@@ -1,0 +1,12 @@
+# Working rules
+- Match effort to the task. Small task: make the change, do one quick check, stop.
+- Frontend-only change: run only tests/test_frontend_api_contract.py and any test file you edited.
+- Backend change: run only the related test files.
+- Run the full test suite ONLY when I write "final check".
+- Do not fingerprint podlens.db unless the task changes database code. Tests must never connect to Supabase.
+- Never use git stash, reset, commit or push.
+- No extra comparisons, profiling, backups or refactoring unless I ask.
+- Add a test only for a real bug fix or new logic, not for colors, text, images or spacing.
+- Read only the files the task needs.
+- If something outside the task looks wrong, mention it in one line. Do not fix it.
+- Final report: at most 8 lines.

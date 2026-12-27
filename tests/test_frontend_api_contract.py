@@ -889,20 +889,22 @@ def test_low_sample_buckets_are_marked_not_just_faded(timeline_js_source):
     assert ".tl-low-outline" in css
 
 
-def test_net_sentiment_is_shown_above_unmasked_bars_only(timeline_js_source):
-    """The net-sentiment label is the `else` of the low-sample branch.
+def test_net_sentiment_is_reported_for_unmasked_buckets_only(timeline_js_source):
+    """A masked bucket says so; it never shows a score the server withheld.
 
-    A masked bucket has net_sentiment null, so printing it regardless would show
-    an empty label where a number belongs; worse, a future change could print a
-    number the server deliberately withheld.
+    Nothing is drawn above a bar any more -- the chart is a shape, not a field
+    of little numbers -- so the score lives in the blue label that hover, tap
+    and keyboard focus all write. The low-sample branch of that sentence must
+    say "hidden" rather than print a null.
     """
-    start = timeline_js_source.index("if (lowSample && bucket.n_comments > 0) {")
-    window = timeline_js_source[start : start + 1100]
-    assert "tl-low-marker" in window, "low-sample branch lost its marker"
-    branch = window.index("} else if")
-    else_branch = window[branch:]
-    assert "net_sentiment !== null" in else_branch
-    assert "tl-net-label" in else_branch
+    start = timeline_js_source.index("function describeForLabel(")
+    window = timeline_js_source[start : start + 1200]
+    assert "m.low_sample" in window
+    assert "sentiment hidden, fewer than" in window
+    low, scored = window.index("sentiment hidden"), window.index("formatNetSentiment(m.net_sentiment)")
+    assert low < scored, "the masked case must be the one that wins"
+    # And nothing is painted above the bars.
+    assert "tl-net-label" not in timeline_js_source
 
 
 def test_unavailable_timeline_renders_no_chart(timeline_js_source):
@@ -1283,12 +1285,20 @@ def test_estimated_mode_segments_never_show_seconds(matches_js_source):
     assert "by segment order" in tail
 
 
-def test_segments_without_matches_stay_visible(matches_js_source):
+def test_segments_without_matches_stay_reachable(matches_js_source):
+    """A stretch nobody replied to is still there, one click away.
+
+    "With comments" is the default view, so those rows start hidden; they are
+    built into the document all the same, and "Full transcript" shows them
+    without another request. The marker class is never display:none, so the
+    toggle is the only thing that decides.
+    """
     assert "mx-segment-empty" in matches_js_source
     assert '"no comments"' in matches_js_source
+    assert '"Full transcript"' in matches_js_source
+    assert "const quiet = !showAll && !(bySegment.get(segment.id) || []).length;" in matches_js_source
     css = (FRONTEND / "css" / "styles.css").read_text(encoding="utf-8")
     assert ".mx-segment-empty" in css
-    # Compact, not removed: no display:none on the empty variant.
     block = css[css.index(".mx-segment-empty") : css.index(".mx-segment-empty") + 160]
     assert "display: none" not in block
 
@@ -1297,8 +1307,18 @@ def test_comment_chip_shows_the_required_facts(matches_js_source):
     assert "sentimentBadgeClass" in matches_js_source
     assert 'decision.primary_alignment_source === "explicit_timestamp"' in matches_js_source
     assert "mx-timestamp-marker" in matches_js_source
-    assert "similarity ${formatScore(decision.top_similarity_score)}" in matches_js_source
-    assert "Show full comment" in matches_js_source
+    # How strongly the comment matched: a meter plus the run's own score, which
+    # formatScore renders. A comment the commenter timestamped has no
+    # similarity to show, so it says so in words instead of drawing a bar.
+    assert "matchMeter(decision.top_similarity_score)" in matches_js_source
+    assert 'node("span", "mx-score", formatScore(score))' in matches_js_source
+    assert '"Mentioned this time"' in matches_js_source
+    # A long comment is still openable in place, but the affordance is now the
+    # Overview's own "See more": the chip is built by the shared card builder
+    # rather than by a second, slightly different truncation of its own.
+    assert "PodLensDashboard.commentCard(" in matches_js_source
+    dashboard_js = (FRONTEND / "js" / "dashboard.js").read_text(encoding="utf-8")
+    assert '"important-more", "See more"' in dashboard_js
 
 
 def test_detail_panel_uses_the_single_match_endpoint(matches_js_source):
@@ -1318,12 +1338,26 @@ def test_bucket_filter_is_wired_both_ways(matches_js_source, timeline_js_source)
     assert "PodLensTimeline.clearSelection()" in matches_js_source
 
 
-def test_filtering_toggles_hidden_instead_of_rebuilding(matches_js_source):
-    """A 206-segment spine must not be rebuilt on every filter change."""
+def test_filtering_redraws_from_loaded_data_only(matches_js_source):
+    """A filter change re-pages the spine; it never asks the server again.
+
+    The spine is built six moments at a time now, so changing the view starts
+    again from the first page rather than toggling `hidden` on 206 rows that
+    were all built up front. Everything it needs is already in memory.
+    """
     start = matches_js_source.index("function applyFilter()")
     window = matches_js_source[start : start + 700]
-    assert "row.hidden =" in window
-    assert "buildSpine" not in window
+    assert "renderMoments()" in window
+    for sink in ("fetch(", "PodLensApi."):
+        assert sink not in matches_js_source[start : matches_js_source.index("function onTimelineSelectionChanged")]
+    # The page itself is cut from data already loaded, not re-requested.
+    build = matches_js_source[
+        matches_js_source.index("function showNextMoments(") : matches_js_source.index(
+            "function updateMomentsFooter("
+        )
+    ]
+    assert "queue.slice(built, built + MOMENTS_PAGE)" in build
+    assert "PodLensApi." not in build
 
 
 def test_nothing_is_refetched_on_every_poll(matches_js_source):
@@ -1525,7 +1559,17 @@ def test_make_ui_test_db_refuses_to_write_into_the_repo():
 
 
 @pytest.mark.parametrize(
-    "script", ["api.js", "app.js", "alignment.js", "currentness.js", "timeline.js", "matches.js"]
+    "script",
+    [
+        "api.js",
+        "app.js",
+        "alignment.js",
+        "currentness.js",
+        "timeline.js",
+        "matches.js",
+        "dashboard.js",
+        "wave.js",
+    ],
 )
 def test_frontend_scripts_parse(script):
     """Syntax-check the hand-written frontend modules, if node happens to exist.
@@ -1574,10 +1618,27 @@ def test_active_video_bridge_is_exposed():
 INDEX_HTML = FRONTEND / "index.html"
 
 
-def asset_versions() -> list[tuple[str, str]]:
-    """Every versioned asset reference in index.html as (href, version)."""
-    html = INDEX_HTML.read_text(encoding="utf-8")
+VERSIONED_PAGES = (INDEX_HTML, FRONTEND / "discovery.html", FRONTEND / "login.html")
+
+
+def asset_versions(page=INDEX_HTML) -> list[tuple[str, str]]:
+    """Every versioned asset reference in `page` as (href, version)."""
+    html = page.read_text(encoding="utf-8")
     return re.findall(r'(?:href|src)="([^"]*?)\?v=(\d+)"', html)
+
+
+def test_every_asset_version_across_the_pages_is_identical():
+    """All three pages share css/styles.css and js/theme.js, so they share one version.
+
+    Bumping index.html alone leaves a visitor who came through Discover or the
+    sign-in page on the old stylesheet while the workspace has the new one.
+    """
+    pairs = [(page.name, v) for page in VERSIONED_PAGES for _, v in asset_versions(page)]
+    distinct = sorted({v for _, v in pairs})
+    assert len(distinct) == 1, (
+        f"the frontend mixes asset versions {distinct}: "
+        + ", ".join(f"{name}?v={v}" for name, v in pairs)
+    )
 
 
 def test_every_asset_version_in_index_html_is_identical():
@@ -1702,3 +1763,428 @@ def test_readme_documents_the_frontend():
         "html2pdf",
     ):
         assert needle in readme, f"README frontend section no longer mentions {needle}"
+
+
+# ---------------------------------------------------------------------------
+# 11. The consumer redesign: header, episode tabs, hero and the podcast wave
+#
+# These pin the decisions the redesign makes that a future change could quietly
+# undo -- that the headline is chosen by rules from real counts rather than
+# written by hand, that the wave adds real counts rather than resampling them,
+# and that estimated-position buckets are never labelled as times.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def wave_js_source() -> str:
+    return (FRONTEND / "js" / "wave.js").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def dashboard_js_source() -> str:
+    return (FRONTEND / "js" / "dashboard.js").read_text(encoding="utf-8")
+
+
+def test_wave_module_never_writes_html(wave_js_source):
+    """Bucket counts and warnings come from the API and are untrusted."""
+    code = strip_js_comments(wave_js_source)
+    for sink in HTML_SINKS:
+        assert sink not in code, f"wave.js must not use {sink}"
+
+
+def test_wave_mode_string_matches_the_service(wave_js_source):
+    from app.services import sentiment_timeline_service as svc
+
+    assert f'const MODE_TIMESTAMP = "{svc.TimelineMode.TIMESTAMP.value}"' in wave_js_source
+
+
+def test_wave_never_shows_seconds_without_timestamps(wave_js_source):
+    """An estimated-position bucket has no clock, so the hero must show none.
+
+    formatMinutesSeconds is the only function in the module that renders
+    seconds, and every call site must sit behind a timestamp-mode check.
+    """
+    for match in re.finditer(r"formatMinutesSeconds\(", wave_js_source):
+        line_start = wave_js_source.rfind("\n", 0, match.start())
+        context = wave_js_source[max(0, line_start - 260) : match.end()]
+        assert (
+            "MODE_TIMESTAMP" in context or "function formatMinutesSeconds" in context
+        ), f"unguarded formatMinutesSeconds call near offset {match.start()}"
+
+
+def test_wave_reuses_the_timeline_endpoint_verified(wave_js_source):
+    """One cached read serves both the hero wave and the Timeline page.
+
+    A second, differently-parameterised request would double the work and could
+    disagree with the chart on the Timeline page about the same episode.
+    """
+    assert "PodLensApi.getSentimentTimeline" in wave_js_source
+    assert "verifyCurrentness: true" in wave_js_source
+    assert "verifyCurrentness: false" not in wave_js_source
+    # No bucket parameters: the server's own defaults are what Timeline's first
+    # load uses too, so the two share a cache entry.
+    assert "bucketSeconds" not in wave_js_source
+    assert "bucketCount" not in wave_js_source
+
+
+def test_wave_loads_after_the_overview_has_painted(dashboard_js_source):
+    """Point of the whole arrangement: the Overview must not wait on a chart."""
+    start = dashboard_js_source.index("PodLensWave.load(")
+    window = dashboard_js_source[max(0, start - 500) : start + 300]
+    assert "requestAnimationFrame" in window
+
+
+def test_overview_states_every_chart_in_words_too(dashboard_js_source):
+    """Neither chart may rely on colour alone to carry its finding."""
+    # The donut and the dot field each write a full sentence into an sr-only
+    # element that their role="img" container points at.
+    for target in ("sentiment-donut-alt", "spam-dot-alt"):
+        assert target in dashboard_js_source, f"no text alternative written for {target}"
+
+    html = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    for target in ("sentiment-donut-alt", "spam-dot-alt"):
+        assert f'aria-labelledby="{target}"' in html, f"{target} is not referenced by its chart"
+        assert f'id="{target}"' in html
+
+
+def test_the_four_episode_tabs_exist_and_history_is_merged(index_html_source):
+    """Dashboard became Overview; History and Recent analyses became My videos."""
+    for view in ("view-dashboard", "view-alignment", "view-comments", "view-report"):
+        assert f'data-view="{view}"' in index_html_source, f"{view} has no tab"
+
+    # The separate History page is gone, and its list with it.
+    assert 'id="view-history"' not in index_html_source
+    assert 'id="full-history-list"' not in index_html_source
+    assert "view-history" not in (FRONTEND / "js" / "app.js").read_text(encoding="utf-8")
+
+    # The tabs live in their own bar, which is hidden until an episode is open.
+    assert 'id="episode-bar"' in index_html_source
+    assert 'id="episode-tabs"' in index_html_source
+
+
+def test_light_is_the_default_theme():
+    """A first-time visitor gets light whatever their OS is set to.
+
+    Two halves have to agree: theme.js must not consult the OS preference when
+    nothing is stored, and the stylesheet's token layer must not carry a
+    prefers-color-scheme block that would re-introduce it.
+    """
+    theme = (FRONTEND / "js" / "theme.js").read_text(encoding="utf-8")
+    assert "prefers-color-scheme" not in strip_js_comments(theme), (
+        "theme.js consults the OS preference again; light is the product default"
+    )
+
+    css = (FRONTEND / "css" / "styles.css").read_text(encoding="utf-8")
+    # Reduced motion and print are still legitimate media queries; a colour
+    # scheme one is not.
+    assert "@media (prefers-color-scheme" not in css, (
+        "css/styles.css flips to dark on the OS preference again"
+    )
+    # Dark is still reachable, as an explicit choice.
+    assert ':root[data-theme="dark"]' in css
+
+
+def test_every_page_draws_the_optimized_logo():
+    """One shared mark on every page, cut down from the master artwork.
+
+    `PODLENS LOGO.webp` is the 668 KB master: the full 2048px lockup, mark plus
+    wordmark. It stays in the repo as the source, but no page may load it to
+    draw a 28px square. `logo.webp` is that artwork cropped to the mark and
+    resized to 128px, which covers a 4x display at the size it is drawn.
+    """
+    logo = FRONTEND / "logo.webp"
+    assert logo.is_file(), "frontend/logo.webp is missing"
+    size = logo.stat().st_size
+    assert size < 60_000, f"logo.webp has grown to {size} bytes; it is drawn at 28px"
+
+    master = FRONTEND / "PODLENS LOGO.webp"
+    if master.is_file():
+        assert size < master.stat().st_size / 10, (
+            "logo.webp is not meaningfully smaller than the master artwork"
+        )
+
+    for page in ("index.html", "login.html", "discovery.html"):
+        source = (FRONTEND / page).read_text(encoding="utf-8")
+        assert "logo.webp" in source, f"{page} does not show the shared logo"
+        assert "PODLENS%20LOGO.webp" not in source, (
+            f"{page} loads the 668 KB master artwork again"
+        )
+
+
+NODE_OVERVIEW_CHECK = r"""
+const fs = require("fs");
+class N {
+  constructor(tag){ this.tag=tag; this.className=""; this._t=""; this.childNodes=[];
+                    this.hidden=false; this.dataset={}; this.style={
+                      setProperty(){}, getPropertyValue(){ return ""; } }; }
+  set textContent(v){ this._t = String(v); this.childNodes=[]; }
+  get textContent(){ return this._t + this.childNodes.map(c=>c.textContent).join(""); }
+  appendChild(c){ this.childNodes.push(c); this._t=""; return c; }
+  removeChild(c){ this.childNodes = this.childNodes.filter(x=>x!==c); }
+  get firstChild(){ return this.childNodes[0] || null; }
+  setAttribute(){} removeAttribute(){} addEventListener(){} querySelector(){ return null; }
+}
+global.document = {
+  createElement: (t) => new N(t),
+  createElementNS: (ns, t) => new N(t),
+  createTextNode: (t) => { const n = new N("#text"); n.textContent = t; return n; },
+  getElementById: () => null,
+  addEventListener(){},
+};
+global.window = {};
+
+eval(fs.readFileSync(process.argv[2], "utf8") + "\n;global.W = PodLensWave;");
+eval(fs.readFileSync(process.argv[3], "utf8") + "\n;global.D = PodLensDashboard;");
+
+const eq = (a, b, what) => {
+  if (String(a) !== String(b)) {
+    console.log(`FAIL ${what}: got ${JSON.stringify(a)} want ${JSON.stringify(b)}`);
+    process.exitCode = 1;
+  }
+};
+
+// --- condense(): neighbouring buckets are MERGED, their counts ADDED ---------
+const bucket = (i, n, pos, neu, neg) => ({
+  bucket_index: i, bucket_start: i, bucket_end: i + 1, n_comments: n,
+  counts: { positive: pos, neutral: neu, negative: neg, unlabeled: 0 },
+  metrics: {},
+});
+
+// Under the cap: one bar per bucket, nothing merged.
+const small = W.condense([bucket(0, 3, 3, 0, 0), bucket(1, 1, 0, 1, 0)]);
+eq(small.bars.length, 2, "small: one bar per bucket");
+eq(small.groupSize, 1, "small: no merging");
+eq(small.bars[0].n, 3, "small: count kept");
+
+// 200 buckets of 1 comment each -> at most 60 bars, and every comment survives.
+const many = [];
+for (let i = 0; i < 200; i++) many.push(bucket(i, 1, 1, 0, 0));
+const big = W.condense(many);
+if (big.bars.length > 60) { console.log("FAIL: more than 60 bars: " + big.bars.length); process.exitCode = 1; }
+eq(big.bars.reduce((s, b) => s + b.n, 0), 200, "merged counts add up to the real total");
+eq(big.bars.reduce((s, b) => s + b.positive, 0), 200, "merged sentiment counts add up");
+eq(big.bars[0].start, 0, "first bar starts at the first bucket");
+eq(big.bars[big.bars.length - 1].end, 200, "last bar ends at the last bucket");
+// No stretch of the episode is skipped: each bar starts where the last ended.
+for (let i = 1; i < big.bars.length; i++) {
+  if (big.bars[i].start !== big.bars[i - 1].end) {
+    console.log("FAIL: gap between bar " + (i - 1) + " and " + i); process.exitCode = 1;
+  }
+}
+
+// --- leadingSentiment(): the bar's colour, and its word -----------------------
+eq(W.leadingSentiment({ n: 9, positive: 6, neutral: 2, negative: 1 }), "positive", "lead positive");
+eq(W.leadingSentiment({ n: 9, positive: 1, neutral: 2, negative: 6 }), "negative", "lead negative");
+eq(W.leadingSentiment({ n: 9, positive: 2, neutral: 6, negative: 1 }), "neutral", "lead neutral");
+eq(W.leadingSentiment({ n: 0, positive: 0, neutral: 0, negative: 0 }), "none", "lead none");
+// A bucket with comments but no labels is "none", not a silent "neutral".
+eq(W.leadingSentiment({ n: 4, positive: 0, neutral: 0, negative: 0 }), "none", "unlabelled is none");
+// Ties go to the calmer reading, deterministically.
+eq(W.leadingSentiment({ n: 4, positive: 2, neutral: 2, negative: 0 }), "neutral", "tie -> neutral");
+eq(W.leadingSentiment({ n: 4, positive: 2, neutral: 0, negative: 2 }), "positive", "pos/neg tie -> positive");
+
+// --- positionLabel(): never a clock without timestamps ------------------------
+const bar = { start: 0.7, end: 0.75 };
+eq(W.positionLabel({ start: 60, end: 120 }, "timestamp"), "1:00-2:00", "timestamp range");
+const est = W.positionLabel(bar, "estimated_relative");
+eq(est, "70% in", "estimated position");
+if (/\d+:\d\d/.test(est)) { console.log("FAIL: estimated label contains m:ss: " + est); process.exitCode = 1; }
+
+// --- startLabel(): the moment a bar begins, for the axis and the note --------
+// "Busiest moment: 52:00" must name a moment, not the range the bar covers, and
+// it must obey the same no-clock-without-timestamps rule as positionLabel.
+eq(W.startLabel({ start: 3120, end: 3150 }, "timestamp"), "52:00", "peak start as m:ss");
+const estStart = W.startLabel(bar, "estimated_relative");
+eq(estStart, "70% in", "peak start without timestamps");
+if (/\d+:\d\d/.test(estStart)) {
+  console.log("FAIL: estimated start label contains m:ss: " + estStart); process.exitCode = 1;
+}
+
+// --- chooseHeadline(): fixed rules over the real counts -----------------------
+const head = (positive, neutral, negative) =>
+  D.chooseHeadline({ positive, neutral, negative, total: positive + neutral + negative });
+
+eq(head(0, 0, 0).mark, "scored", "no comments");
+eq(head(0, 0, 0).cautious, true, "no comments is cautious");
+eq(head(8, 1, 1).mark, "early", "small sample hedges");
+eq(head(8, 1, 1).cautious, true, "small sample is cautious");
+// A clearly positive episode says so outright: "Listeners loved this episode",
+// with "loved" as the one highlighted word. The hedged readings below are
+// unchanged -- only the >=60% case is allowed to be this plain.
+eq(head(70, 20, 10).mark, "loved", "clearly positive");
+eq(head(70, 20, 10).cautious, undefined, "a clear positive is not hedged");
+eq(head(30, 25, 45).mark, "pushed back", "clearly negative");
+eq(head(20, 70, 10).mark, "measured", "clearly neutral");
+eq(head(40, 22, 38).mark, "split", "near-even split");
+eq(head(40, 22, 38).cautious, true, "a split is cautious");
+eq(head(50, 30, 20).mark, "warm", "warm with reservations");
+eq(head(50, 30, 20).cautious, true, "warm is hedged");
+eq(head(20, 45, 35).mark, "criticism", "more criticism than praise");
+
+// Every outcome highlights exactly one non-empty word.
+[[0,0,0],[8,1,1],[70,20,10],[30,25,45],[20,70,10],[40,22,38],[50,30,20],[20,45,35]]
+  .forEach(([p, u, n]) => {
+    const h = head(p, u, n);
+    if (!h.mark || !h.mark.trim()) {
+      console.log(`FAIL: no highlighted word for ${p}/${u}/${n}`); process.exitCode = 1;
+    }
+  });
+
+if (!process.exitCode) console.log("all overview checks passed");
+"""
+
+
+def test_overview_rules_under_node(tmp_path):
+    """Run the wave's bucketing and the headline rules for real, under node.
+
+    These are the two places the Overview could silently start showing a number
+    that is not in the data: a merged bar that resamples instead of adding, and
+    a headline that asserts a mood the counts do not support. The skip when node
+    is absent matches the rest of this suite.
+    """
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not on PATH; no JavaScript execution available")
+    script = tmp_path / "overview_check.js"
+    script.write_text(NODE_OVERVIEW_CHECK, encoding="utf-8")
+    result = subprocess.run(
+        [
+            node,
+            str(script),
+            str(FRONTEND / "js" / "wave.js"),
+            str(FRONTEND / "js" / "dashboard.js"),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert result.returncode == 0, f"overview checks failed:\n{result.stdout}\n{result.stderr}"
+    assert "all overview checks passed" in result.stdout
+
+
+def test_pdf_export_paginates_itself_instead_of_slicing_one_picture():
+    """The Download PDF must build real A4 pages, not slice one tall canvas.
+
+    The old export handed the whole report to html2pdf, which rasterises it
+    into a single very tall image and cuts that image at fixed intervals. The
+    cuts fell through a row of theme pills, through a comment and a pixel into
+    the top of a card, and left a gap and a blank final page behind. Measuring
+    each block and placing it on a page that still has room is what fixes
+    that, so the slicing options must not come back.
+    """
+    source = (FRONTEND / "js" / "report.js").read_text(encoding="utf-8")
+
+    # The whole document is never handed to the library's own pager. Only the
+    # option keys are checked, so the comment that explains the old bug can
+    # keep naming it.
+    assert "pagebreak:" not in source, "the html2pdf page-break slicer is back"
+    assert '"avoid-all"' not in source, "the html2pdf page-break slicer is back"
+    assert ".from(clone)" not in source, "the whole report is being rendered in one piece again"
+    assert ".from(reportDoc)" not in source
+
+    # Pages are built, measured and rendered one at a time.
+    assert "function buildPages(" in source
+    assert 'page.className = "pdf-page report-doc pdf-export-mode"' in source, (
+        "each page must carry the paper's classes; the library renders a page "
+        "by cloning it away from its ancestors"
+    )
+    assert "function overflows(" in source, "blocks must be measured, not estimated"
+    assert "pdf.addPage()" in source and "pdf.addImage(" in source
+    assert "pdf.deletePage(1)" in source, "the starter sheet must be dropped, or the PDF opens blank"
+
+    # Only a single over-long comment may ever be cut, and only between words.
+    assert "function splitComment(" in source
+    assert "quote.textContent.split(/\\s+/)" in source
+
+    # Nothing is measured before the display faces are in use.
+    assert "document.fonts.ready" in source
+
+
+def test_report_date_is_written_in_words():
+    """The same "24 December 2026" on screen, in the PDF and in print."""
+    source = (FRONTEND / "js" / "report.js").read_text(encoding="utf-8")
+    assert 'day: "numeric", month: "long", year: "numeric"' in source
+    assert 'toLocaleDateString("en-GB", DATE_FORMAT)' in source
+    # The view count still uses toLocaleString; only the date must not.
+    assert "new Date().toLocaleString()" not in source, "the short numeric date is back"
+    assert "new Date(data.generated_at).toLocaleString()" not in source
+
+
+# ---------------------------------------------------------------------------
+# 11. First paint of the home layout, and a Google sign-in that fails silently
+# ---------------------------------------------------------------------------
+
+
+def test_home_layout_class_is_in_the_markup_not_added_after_a_request():
+    """index.html opens on My videos, so .is-home must be there before any JS.
+
+    It used to be put on <body> only by navigateTo(), which runs after the
+    /auth/me await, so the hero was first painted inside the ordinary capped
+    main column -- a narrow band with a gutter each side -- for as long as that
+    request took.
+    """
+    html = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    assert re.search(r'<body[^>]*class="[^"]*\bis-home\b', html), (
+        "index.html must carry class=\"is-home\" on <body>"
+    )
+    # Leaving home still takes it off: the class is a toggle, not a constant.
+    assert 'classList.toggle("is-home", atHome)' in APP_JS.read_text(encoding="utf-8")
+
+
+def test_a_lost_google_session_reaches_the_login_page_with_a_message():
+    """Signed out on the page the Google callback sent us to is not silence."""
+    auth_js = (FRONTEND / "js" / "auth.js").read_text(encoding="utf-8")
+    login_js = (FRONTEND / "js" / "login.js").read_text(encoding="utf-8")
+
+    assert 'get("signin") === "google"' in auth_js
+    assert 'redirectToLogin("google_session_lost")' in auth_js
+    assert "google_session_lost:" in login_js, (
+        "login.js must have wording for the code auth.js sends it"
+    )
+
+
+def test_the_two_nav_pills_sit_in_a_fixed_centre_column():
+    """Their place must not depend on what the right-hand side weighs.
+
+    The bar was a flex row with the nav flexing between brand and actions, so
+    the pills sat somewhere else on each page and slid sideways the moment the
+    Analyze button appeared. A 1fr auto 1fr grid gives the pills a column of
+    their own, centred whatever is beside them.
+    """
+    css = (FRONTEND / "css" / "styles.css").read_text(encoding="utf-8")
+    header_rule = css.split(".site-header .header-inner {", 1)[1].split("}", 1)[0]
+    assert "display: grid" in header_rule
+    assert "grid-template-columns: 1fr auto 1fr" in header_rule
+    # The narrow layout is still the flex row with the Menu button in it.
+    assert ".site-header[data-nav-open=\"true\"] .workspace-nav-bar" in css
+
+
+def test_the_session_hint_is_a_display_hint_and_nothing_more():
+    """One letter, for one tab. No identity, and it opens no door."""
+    source = (FRONTEND / "js" / "session-hint.js").read_text(encoding="utf-8")
+
+    # Comments say what it is not; the code is what is checked here.
+    code = "\n".join(
+        line for line in source.splitlines() if not line.strip().startswith("//")
+    )
+
+    assert "window.sessionStorage" in code
+    assert "localStorage" not in code, "the hint must die with the tab"
+    for forbidden in ("email", "role", "token", "is_admin", "is_approved", "user_id"):
+        assert forbidden not in code, f"the hint must never carry {forbidden}"
+    # What is written is one letter, nothing else.
+    assert 'setItem(KEY, JSON.stringify({ i: letter }))' in code
+    assert 'String(initial || "").slice(0, 2)' in code
+    # It draws; it never navigates.
+    assert "location" not in source
+    assert "fetch(" not in source
+
+    # Cleared on sign-out and on every 401, both of which go through
+    # redirectToLogin, and never consulted in place of /auth/me.
+    auth_js = (FRONTEND / "js" / "auth.js").read_text(encoding="utf-8")
+    redirect_fn = auth_js.split("function redirectToLogin(", 1)[1].split("\n  }", 1)[0]
+    assert "PodLensSessionHint.clear()" in redirect_fn
+    assert "PodLensSessionHint" not in auth_js.split("async function init(", 1)[1].split(
+        "currentUser = user", 1
+    )[0], "init() must decide from /auth/me alone"

@@ -3,148 +3,302 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>PodLens — Comment intelligence</title>
+<title>PodLens — See what listeners really think</title>
 <!-- Local icons: favicon.svg is the real artwork; favicon.ico exists so that a
      browser which ignores these tags and asks for /favicon.ico anyway gets a
      file instead of a 404. Both are served by the StaticFiles mount, so no
      route and no backend change is involved. -->
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=21" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=54" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
-<!-- Manrope, loaded exactly as login.html loads it, with a system stack fallback. -->
+<!-- Bricolage Grotesque for headings, Figtree for body text. Neither is
+     vendored in this repo (there is no frontend/fonts directory), so both come
+     from Google Fonts; css/styles.css lists a system stack behind each, so a
+     blocked or slow font request changes the typeface and nothing else. -->
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link
-  href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap"
+  href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=21" />
+<link rel="stylesheet" href="css/styles.css?v=54" />
 <!-- In <head> on purpose: applies a stored light/dark choice before the first
-     paint, so the OS theme never flashes before the chosen one. -->
-<script src="js/theme.js?v=21"></script>
+     paint. Light is the default for a new visitor, so there is nothing to apply
+     unless dark was explicitly chosen. -->
+<script src="js/theme.js?v=54"></script>
+<!-- Also in <head>, and for the same reason: it decides, before the first
+     paint, whether the header is drawn with an account in it. A display hint
+     for this tab only; /auth/me is still what says who you are. -->
+<script src="js/session-hint.js?v=54"></script>
 <!-- html2pdf is NOT loaded here. It is ~0.3 MB and only the report export uses
      it, so js/report.js fetches it from the CDN on the first export instead. -->
 </head>
-<body>
+<!-- class="is-home" is in the markup, not added by script: My videos is the view
+     this page opens on, and the home layout has to be in effect at the first
+     paint. Adding it from js/app.js meant the hero was first painted with the
+     ordinary capped main column -- a narrow band with a gutter on each side --
+     until /auth/me answered. js/app.js takes the class off as soon as any other
+     view opens, and puts it back on the way home. -->
+<body class="is-home">
 
-<!-- Left rail. Brand, workspace navigation, and the signed-in footer. The <nav>
-     now lives inside it; the tab buttons, their ids, their data-view attributes
-     and the .active class app.js toggles are all unchanged. -->
-<header class="site-header">
+<a class="skip-link" href="#main-content">Skip to content</a>
+
+<!-- ======================================================================
+     Sticky product header.
+
+     Replaces the 232px left rail. It holds only product-level navigation:
+     where you are in the app, the one primary action, and who you are. The
+     pages that belong to a single episode are the tab bar below it.
+     ====================================================================== -->
+<header class="site-header" data-nav-open="false">
   <div class="container header-inner">
-    <div class="brand-wrapper" id="brand-home-link" title="Back to new analysis">
-      <div class="brand-icon-box" aria-hidden="true">
-        <svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
-          <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-          <line x1="12" y1="19" x2="12" y2="23"></line>
-          <line x1="8" y1="23" x2="16" y2="23"></line>
-        </svg>
-      </div>
-      <div class="brand-meta">
+    <!-- The PodLens mark, shared by every page including Discover and the
+         sign-in screen. Cut from the master artwork and resized to 128px, which
+         is 17 KB rather than the 668 KB full-resolution lockup every page used
+         to download to draw a 28px square. Decorative beside the "PodLens"
+         wordmark next to it, so it carries an empty alt rather than repeating
+         the name. -->
+    <button type="button" class="brand-wrapper" id="brand-home-link" title="Back to My videos">
+      <img src="logo.webp?v=54" alt="" class="brand-logo" width="28" height="28" />
+      <span class="brand-meta">
         <span class="brand-name">PodLens</span>
-        <span class="brand-tagline">Comment intelligence</span>
-      </div>
-    </div>
+      </span>
+    </button>
 
-    <nav class="workspace-nav-bar" aria-label="Workspace pages">
-      <div class="container">
-        <div class="nav-tabs" role="tablist">
-          <button type="button" class="nav-tab-btn active" data-view="view-target" role="tab" id="tab-nav-target">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-            New analysis
-          </button>
-          <button type="button" class="nav-tab-btn" data-view="view-dashboard" role="tab" id="tab-nav-dashboard">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
-            Dashboard
-          </button>
-          <button type="button" class="nav-tab-btn" data-view="view-comments" role="tab" id="tab-nav-comments">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"></path></svg>
-            Comments
-          </button>
-          <button type="button" class="nav-tab-btn" data-view="view-alignment" role="tab" id="tab-nav-alignment">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="7" y1="8" x2="7" y2="16"></line><line x1="12" y1="6" x2="12" y2="18"></line><line x1="17" y1="9" x2="17" y2="15"></line></svg>
-            Timeline &amp; alignment
-          </button>
-          <button type="button" class="nav-tab-btn" data-view="view-report" role="tab" id="tab-nav-report">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-            Report
-          </button>
-          <button type="button" class="nav-tab-btn" data-view="view-history" role="tab" id="tab-nav-history">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline></svg>
-            History
-          </button>
-          <a href="/discovery.html" class="nav-tab-btn" id="nav-link-discovery" style="text-decoration:none;">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            Discover podcasts
-          </a>
-        </div>
+    <!-- Shown only on narrow viewports, where the primary nav collapses.
+         aria-expanded and aria-controls are kept in sync by js/app.js. -->
+    <button
+      type="button"
+      id="nav-menu-toggle"
+      class="nav-menu-toggle"
+      aria-expanded="false"
+      aria-controls="workspace-nav"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <line x1="4" y1="7" x2="20" y2="7"></line>
+        <line x1="4" y1="12" x2="20" y2="12"></line>
+        <line x1="4" y1="17" x2="20" y2="17"></line>
+      </svg>
+      <span>Menu</span>
+    </button>
+
+    <nav class="workspace-nav-bar" id="workspace-nav" aria-label="Main">
+      <div class="nav-tabs">
+        <button type="button" class="nav-tab-btn active" data-view="view-target" id="tab-nav-target">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><polygon points="11 9.5 15 12 11 14.5"></polygon></svg>
+          My videos
+        </button>
+        <a href="/discovery.html" class="nav-tab-btn" id="nav-link-discovery">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          Discover
+        </a>
       </div>
     </nav>
 
     <div class="header-right">
+      <button type="button" id="header-analyze-btn" class="btn-analyze-header">
+        <span class="btn-label">Analyze</span>
+        <span class="btn-plus" aria-hidden="true">+</span>
+        <span class="sr-only">a new episode</span>
+      </button>
+
+      <div class="account">
+        <button
+          type="button"
+          id="account-menu-btn"
+          class="account-trigger"
+          aria-expanded="false"
+          aria-controls="account-menu"
+          aria-haspopup="true"
+        >
+          <!-- js/auth.js writes the signed-in person's initial here. -->
+          <span id="account-avatar" class="account-avatar" aria-hidden="true"></span>
+          <svg class="account-caret" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          <span class="sr-only">Account</span>
+        </button>
+
+        <div id="account-menu" class="account-menu" hidden>
+          <!-- Filled in by js/auth.js once /auth/me answers: name and role. -->
+          <div class="account-menu-head">
+            <div id="auth-header-slot" class="auth-header-slot"></div>
+          </div>
+          <!-- Label and icon are filled in by js/theme.js, which knows the
+               current theme. -->
+          <button type="button" id="theme-toggle" class="account-menu-item theme-toggle"></button>
+          <!-- js/auth.js appends Sign out here. -->
+          <div id="account-menu-actions"></div>
+        </div>
+      </div>
+
+      <!-- The old header pill naming the loaded episode. The episode bar below
+           says it better, so this is hidden by the stylesheet; app.js still
+           writes into it, and tests and scripts that read it still find it. -->
       <div id="active-video-header-pill" class="active-video-pill" hidden>
         <span class="pill-dot"></span>
         <span id="active-video-title-pill" class="pill-text">Loaded Video</span>
       </div>
-      <!-- Label and icon are filled in by js/theme.js, which knows the current theme. -->
-      <button type="button" id="theme-toggle" class="theme-toggle"></button>
-      <!-- Filled in by js/auth.js once /auth/me answers: signed-in name + Sign out. -->
-      <div id="auth-header-slot" class="auth-header-slot"></div>
       <span class="version-pill">v1.0</span>
     </div>
   </div>
 </header>
 
-<main class="container">
+<!-- ======================================================================
+     Episode bar: which episode is open, and its four pages.
+
+     Hidden until an episode is actually loaded -- Overview, Timeline, Comments
+     and Report have nothing to show without one, so offering them would be an
+     invitation to four empty states.
+     ====================================================================== -->
+<div class="episode-bar" id="episode-bar" hidden>
+  <div class="container episode-bar-inner">
+    <!-- The way back to the list. Its accessible name is always the full
+         "Back to My videos"; below 680px the visible word is clipped rather
+         than removed, so the arrow stands alone without the name changing.
+         js/app.js restores the scroll position My videos had when it was
+         left, and nothing about browser history or routing is touched. -->
+    <button type="button" id="episode-back-btn" class="episode-back">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <line x1="19" y1="12" x2="5" y2="12"></line>
+        <polyline points="11 18 5 12 11 6"></polyline>
+      </svg>
+      <span class="sr-only">Back to</span>
+      <span class="episode-back-label">My videos</span>
+    </button>
+
+    <div class="episode-identity">
+      <img id="episode-thumb" class="episode-thumb" alt="" width="64" height="36" hidden />
+      <span class="episode-identity-text">
+        <span id="episode-title" class="episode-identity-title"></span>
+        <span id="episode-channel" class="episode-identity-channel"></span>
+      </span>
+    </div>
+
+    <nav class="episode-tabs" id="episode-tabs" aria-label="Episode pages">
+      <button type="button" class="nav-tab-btn active" data-view="view-dashboard" id="tab-nav-dashboard">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V9"></path><path d="M9 18V5"></path><path d="M14 18v-7"></path><path d="M19 18v-4"></path></svg>
+        Overview
+      </button>
+      <button type="button" class="nav-tab-btn" data-view="view-alignment" id="tab-nav-alignment">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="7" y1="8" x2="7" y2="16"></line><line x1="12" y1="6" x2="12" y2="18"></line><line x1="17" y1="9" x2="17" y2="15"></line></svg>
+        Timeline
+      </button>
+      <button type="button" class="nav-tab-btn" data-view="view-comments" id="tab-nav-comments">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"></path></svg>
+        Comments
+      </button>
+      <button type="button" class="nav-tab-btn" data-view="view-report" id="tab-nav-report">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+        Report
+      </button>
+      <!-- The indicator that slides between tabs. Position and width are
+           written by js/app.js from the active button's own geometry, so it can
+           never disagree with which tab is active. -->
+      <span class="episode-tab-indicator" aria-hidden="true"></span>
+    </nav>
+  </div>
+</div>
+
+<main class="container" id="main-content">
 
   <!-- ====================================================================
-       PAGE 1: TARGET URL / INGESTION HUB (Screenshot 1)
+       PAGE 1: ANALYZE + MY VIDEOS
        ==================================================================== -->
   <section id="view-target" class="view">
     <div class="target-hub">
-      <div class="cyber-card cyber-card-glow">
-        <div class="section-tag">Analyze a podcast episode</div>
+
+      <!-- The hero runs up behind the floating header (its own strip is made
+           transparent while this page is open) and down behind the white sheet
+           that carries My videos. Everything inside .home-art and .home-wave is
+           decoration: aria-hidden, pointer-events: none, no data of any kind. -->
+      <div class="home-hero" id="home-hero">
+
+        <div class="home-art" aria-hidden="true">
+          <div class="bit say l1"><em></em><em style="width:80%"></em><em style="width:55%"></em></div>
+          <div class="bit say spam l2"><em></em><em style="width:65%"></em></div>
+          <div class="bit say hot l3"><em style="width:90%"></em><em></em><em style="width:45%"></em></div>
+          <div class="bit r1"><svg width="104" height="104" viewBox="0 0 42 42" fill="none" stroke-width="7">
+            <circle cx="21" cy="21" r="16" stroke="#1FB56B" pathLength="100" stroke-dasharray="58 100" transform="rotate(-90 21 21)"/>
+            <circle cx="21" cy="21" r="16" stroke="#6F82A3" pathLength="100" stroke-dasharray="24 100" stroke-dashoffset="-60" transform="rotate(-90 21 21)"/>
+            <circle cx="21" cy="21" r="16" stroke="#FF7547" pathLength="100" stroke-dasharray="12 100" stroke-dashoffset="-86" transform="rotate(-90 21 21)"/></svg></div>
+          <div class="bit r2"><em></em><em style="width:70%"></em>
+            <svg style="display:block;margin:16px 0 0 auto" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#12151F" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></div>
+          <div class="bit r3"><s style="height:35%"></s><s style="height:60%"></s><s style="height:100%"></s><s style="height:75%"></s><s style="height:45%"></s></div>
+        </div>
+
+      <div class="analyze-block home-copy">
+        <h1 class="target-heading">See what listeners <span class="home-mark">really think</span></h1>
+        <p class="target-lede">
+          Paste a YouTube podcast episode. PodLens reads its comments, throws out
+          the spam, and tells you what the audience actually said.
+        </p>
 
         <form id="analyze-form" autocomplete="off">
+          <!-- The label is still here and still bound to the field; it is only
+               visually hidden, because in this layout the field and its button
+               are one pill and a label above it would break that shape. The
+               placeholder is not standing in for it: screen readers still get
+               "Episode URL". -->
+          <label for="url-input" class="target-field-label sr-only">Episode URL</label>
           <div class="target-input-row">
             <input
               id="url-input"
-              class="cyber-input"
+              class="cyber-input target-url-input"
               type="text"
+              inputmode="url"
               name="url"
-              placeholder="Paste YouTube podcast URL..."
-              aria-label="YouTube podcast video URL"
+              placeholder="https://www.youtube.com/watch?v=..."
+              aria-describedby="url-input-hint"
               required
             />
-            <button type="submit" id="analyze-btn" class="cyber-btn-analyze">
+            <button type="submit" id="analyze-btn" class="btn-yellow target-analyze-btn">
               Analyze
             </button>
           </div>
+          <!-- js/app.js swaps this between the neutral hint and an inline
+               validation message, and sets aria-invalid on the field. role is
+               not set here: the element is present from the start, and a live
+               region that exists on load would announce the hint itself. -->
+          <p id="url-input-hint" class="target-field-hint"><strong class="hint-lead">English podcast videos only.</strong> Paste a youtube.com or youtu.be link.</p>
 
-          <div class="target-options-row">
-            <div class="slider-group">
-              <span class="slider-label">Max comments</span>
-              <input
-                id="max-comments-slider"
-                class="cyber-slider"
-                type="range"
-                min="10"
-                max="200"
-                step="10"
-                value="200"
-                aria-label="Max comments to analyze"
-              />
-              <span id="max-comments-val" class="slider-val">200</span>
+          <!-- The one place a rejected submission is reported. It sits inside
+               the form, directly under the field it is about and above
+               Options, so it is the width of the form rather than the width of
+               the page. js/app.js builds the card inside it; the element, its
+               id and its role="alert" are unchanged, so every other caller of
+               setFormError still reaches the same live region. -->
+          <div id="form-error" class="oops" role="alert" hidden></div>
+
+          <!-- Everything that is not the URL lives behind one disclosure, so
+               the page offers a single decision by default. -->
+          <details class="target-options" id="analyze-options">
+            <summary class="target-options-summary">Options</summary>
+            <div class="target-options-body">
+              <div class="slider-group">
+                <label class="slider-label" for="max-comments-slider">Max comments</label>
+                <input
+                  id="max-comments-slider"
+                  class="cyber-slider"
+                  type="range"
+                  min="10"
+                  max="200"
+                  step="10"
+                  value="200"
+                />
+                <span id="max-comments-val" class="slider-val">200</span>
+              </div>
+              <!-- The "Podcast episodes only" note used to sit here. It now
+                   leads the hint under the URL field, where it is read before
+                   the link is pasted rather than behind a disclosure. -->
             </div>
-
-            <div class="warning-pill">Podcast videos only</div>
-          </div>
+          </details>
         </form>
 
-        <div id="form-error" class="error-banner" role="alert" hidden></div>
-
-        <!-- Live Analysis Status / Pipeline Stepper -->
-        <div id="status-panel" class="status-card" style="display: none;" hidden>
+        <!-- Live analysis status.
+             The sentence and the stage chips both come from the status endpoint
+             -- its `current_stage`, or its `status` when no stage is reported
+             yet. There is no percentage, no bar and no time estimate anywhere
+             in this card, because the server reports none: a stage either has
+             been reached or has not. -->
+        <div id="status-panel" class="status-card analyze-status" style="display: none;" hidden>
           <div class="status-header">
             <div class="cyber-spinner" aria-hidden="true"></div>
             <div>
@@ -152,202 +306,280 @@
               <p id="status-warnings" class="status-warnings"></p>
             </div>
           </div>
+          <ol class="status-stage-list" id="status-stages"></ol>
         </div>
       </div>
 
-      <!-- Quick Analysis History (Collapsible below Target Card - Screenshot 1) -->
-      <div class="history-accordion-wrap">
-        <button type="button" id="history-toggle-btn" class="history-toggle-trigger" aria-expanded="true">
-          <span id="history-toggle-icon" class="toggle-arrow">▾</span>
-          <span id="history-btn-label">Recent analyses</span>
-        </button>
+        <!-- Filled by js/wave.js's home-hero routine with fixed decorative
+             bars. Lowest in the middle, so the pill above it stays clear. -->
+        <div class="home-wave" id="home-wave" aria-hidden="true"></div>
+      </div>
 
-        <div id="quick-history-panel" class="history-panel">
-          <div id="quick-history-list" class="history-list"></div>
-          <p id="quick-history-empty" class="text-dim" style="padding: 0.5rem 0; font-size: 0.8rem;" hidden>
-            No analyzed videos in database yet.
+      <!-- Was two separate things: "Recent analyses" here and a History page in
+           the rail. They listed the same rows from the same endpoint, so they
+           are one list now. The sheet slides up over the bottom of the wave. -->
+      <div class="home-sheet">
+        <div class="home-in">
+      <div class="videos-block">
+        <div class="videos-head">
+          <h2>My videos</h2>
+          <span class="videos-count" id="videos-count"></span>
+        </div>
+
+        <!-- Failures that belong to this list -- a delete that did not go
+             through, a saved analysis that would not open -- are reported
+             here, beside the rows they are about, rather than as an "analysis
+             failed" card on the form above. -->
+        <p id="videos-notice" class="videos-notice" role="alert" hidden></p>
+
+        <!-- Shown while the first list is still in flight, so the section does
+             not jump from nothing to three cards. -->
+        <div
+          id="quick-history-skeleton"
+          class="video-grid"
+          role="status"
+          aria-busy="true"
+          aria-label="Loading your videos"
+        >
+          <span class="skeleton skeleton-card"></span>
+          <span class="skeleton skeleton-card"></span>
+          <span class="skeleton skeleton-card"></span>
+        </div>
+
+        <div id="quick-history-list" class="video-grid"></div>
+
+        <!-- First-run state. A new user has nothing here and no idea what to do
+             next, so this says what will appear and points at the field above
+             rather than reporting on the database. -->
+        <div id="quick-history-empty" class="empty-state-box" hidden>
+          <div class="empty-state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"></rect><polygon points="11 9.5 15 12 11 14.5"></polygon></svg>
+          </div>
+          <div class="empty-state-title">No episodes yet</div>
+          <p class="empty-state-desc">
+            Episodes you analyze stay here, so you can reopen them without running
+            the pipeline again. Paste an episode URL above to start.
           </p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ====================================================================
-       PAGE 2: DASHBOARD OVERVIEW (Screenshot 2)
-       ==================================================================== -->
-  <section id="view-dashboard" class="view" hidden>
-    <!-- Empty State if no video loaded -->
-    <div id="dashboard-empty-state" class="empty-state-box" hidden>
-      <div class="empty-state-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
-      </div>
-      <div class="empty-state-title">No analysis loaded</div>
-      <p class="empty-state-desc">
-        Analyze a YouTube podcast URL, or pick a past session from History, to see the audience breakdown here.
-      </p>
-      <button type="button" class="cyber-btn-analyze" onclick="PodLensApp.navigateTo('view-target')">
-        Start a new analysis
-      </button>
-    </div>
-
-    <div id="dashboard-content-wrap">
-      <!-- Active Target Banner -->
-      <div class="active-target-banner">
-        <div class="banner-left">
-          <h2 id="video-title">Video Title</h2>
-          <p id="video-meta" class="banner-meta"></p>
-        </div>
-        <div class="banner-actions">
-          <button id="dashboard-new-analysis-btn" class="cyber-btn-secondary" title="Analyze another podcast">
-            New analysis
+          <button type="button" id="quick-history-empty-cta" class="cyber-btn-secondary">
+            Paste an episode URL
           </button>
         </div>
       </div>
-
-      <p id="dashboard-warnings" class="status-warnings" style="margin-bottom: 1rem;" hidden></p>
-
-      <!-- Four KPI cards. Icons come from .kpi-card::before in the stylesheet. -->
-      <div class="section-tag">Analysis summary</div>
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <span class="kpi-label">Total comments</span>
-          <span class="kpi-value" id="stat-total-comments">0</span>
-          <span class="kpi-sub" id="stat-video-sub">-</span>
-        </div>
-
-        <div class="kpi-card">
-          <span class="kpi-label">Spam detected</span>
-          <span class="kpi-value" id="stat-spam-count">0</span>
-          <span class="kpi-sub" id="stat-spam-sub">0.0% of comments</span>
-        </div>
-
-        <div class="kpi-card">
-          <span class="kpi-label">Average sentiment</span>
-          <span class="kpi-value" id="stat-avg-sentiment">0.000</span>
-          <span class="kpi-sub">0 = negative · 1 = positive</span>
-        </div>
-
-        <div class="kpi-card">
-          <span class="kpi-label">Processing time</span>
-          <span class="kpi-value" id="stat-processing-time">-</span>
-          <span class="kpi-sub">seconds</span>
-        </div>
-      </div>
-
-      <!-- Row 2: Sentiment Breakdown & Spam Breakdown (Screenshot 2) -->
-      <div class="analytics-two-col">
-        <!-- Sentiment Breakdown -->
-        <div class="breakdown-card">
-          <div class="section-tag">Sentiment breakdown</div>
-          <div class="sentiment-bar-list">
-            <div class="sentiment-bar-row">
-              <span class="bar-label">Positive</span>
-              <div class="bar-track">
-                <div id="bar-pos-fill" class="bar-fill bar-fill-positive" style="width: 0%;"></div>
-              </div>
-              <span id="bar-pos-stat" class="bar-stat">0 (0.0%)</span>
-            </div>
-
-            <div class="sentiment-bar-row">
-              <span class="bar-label">Negative</span>
-              <div class="bar-track">
-                <div id="bar-neg-fill" class="bar-fill bar-fill-negative" style="width: 0%;"></div>
-              </div>
-              <span id="bar-neg-stat" class="bar-stat">0 (0.0%)</span>
-            </div>
-
-            <div class="sentiment-bar-row">
-              <span class="bar-label">Neutral</span>
-              <div class="bar-track">
-                <div id="bar-neu-fill" class="bar-fill bar-fill-neutral" style="width: 0%;"></div>
-              </div>
-              <span id="bar-neu-stat" class="bar-stat">0 (0.0%)</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Spam Breakdown -->
-        <div class="breakdown-card">
-          <div class="section-tag">Spam breakdown</div>
-          <div class="spam-breakdown-body">
-            <div class="spam-radar-circle">
-              <span id="spam-radar-pct" class="spam-radar-pct">0.0%</span>
-              <span class="spam-radar-sub">spam</span>
-            </div>
-
-            <div class="spam-stat-list">
-              <div class="spam-stat-row">
-                <span class="spam-stat-name">Spam / Bots</span>
-                <div class="spam-stat-track">
-                  <div id="spam-fill-bar" class="spam-stat-fill" style="width: 0%;"></div>
-                </div>
-                <span id="spam-stat-num" class="spam-stat-count">0</span>
-              </div>
-
-              <div class="spam-stat-row">
-                <span class="spam-stat-name">Clean Comments</span>
-                <div class="spam-stat-track">
-                  <div id="clean-fill-bar" class="spam-stat-fill spam-stat-fill-clean" style="width: 0%;"></div>
-                </div>
-                <span id="clean-stat-num" class="spam-stat-count">0</span>
-              </div>
-
-              <!-- Total Comments is spam + clean, i.e. everything collected.
-                   "Total Analyzed" used to sit here showing the sentiment-analysed
-                   count, which is the clean comments only, so the column never
-                   added up. The sentiment-analysed count now has its own row. -->
-              <div class="spam-stat-row">
-                <span class="spam-stat-name">Total Comments</span>
-                <div class="spam-stat-track">
-                  <div id="total-fill-bar" class="spam-stat-fill spam-stat-fill-total" style="width: 100%;"></div>
-                </div>
-                <span id="total-stat-num" class="spam-stat-count">0</span>
-              </div>
-
-              <div class="spam-stat-row">
-                <span class="spam-stat-name">Sentiment Analyzed</span>
-                <div class="spam-stat-track">
-                  <div id="analyzed-fill-bar" class="spam-stat-fill spam-stat-fill-clean" style="width: 0%;"></div>
-                </div>
-                <span id="analyzed-stat-num" class="spam-stat-count">0</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Row 3: Audience Reaction Summary & Future Topics -->
-      <div class="insights-two-col">
-        <!-- Audience Reaction Summary -->
-        <div class="insight-card">
-          <div class="section-tag">Audience reaction</div>
-          <div id="audience-summary" class="audience-text">
-            No summary available yet.
-          </div>
-          <div id="discussion-themes" class="themes-pills"></div>
-        </div>
-
-        <!-- Suggested Future Topics -->
-        <div class="insight-card">
-          <div class="section-tag">Suggested future topics</div>
-          <div id="future-topics-list" class="future-topics-grid">
-            <div class="text-dim" style="padding: 0.5rem 0;">No topic suggestions available.</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Row 4: Important Comments -->
-      <div class="cyber-card" style="margin-top: 1.25rem;">
-        <div class="section-tag">Important audience comments</div>
-        <div id="important-comments-grid" class="important-comments-grid">
-          <p class="text-dim">No high-importance comments detected.</p>
         </div>
       </div>
     </div>
   </section>
 
   <!-- ====================================================================
-       PAGE 3: COMMENTS EXPLORER (Screenshots 3 & 4)
+       PAGE 2: OVERVIEW
+
+       Built top-down as one argument: what the audience said, when they said
+       it, what was filtered out, what they talked about, what they want next,
+       then the evidence, then the small print.
+       ==================================================================== -->
+  <section id="view-dashboard" class="view" hidden>
+    <!-- Empty state if no episode is loaded. Reachable by deep link or by
+         deleting the open episode; the tab bar itself is hidden without one. -->
+    <div id="dashboard-empty-state" class="empty-state-box" hidden>
+      <div class="empty-state-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 18V9"></path><path d="M9 18V5"></path><path d="M14 18v-7"></path><path d="M19 18v-4"></path></svg>
+      </div>
+      <div class="empty-state-title">No episode open</div>
+      <p class="empty-state-desc">
+        Analyze an episode, or pick one from My videos, to see what its audience said.
+      </p>
+      <button type="button" class="cyber-btn-analyze" onclick="PodLensApp.navigateTo('view-target')">
+        Go to My videos
+      </button>
+    </div>
+
+    <div id="dashboard-content-wrap" class="overview">
+
+      <!-- 1 + 2. Hero: channel, headline, a real top comment, and the wave. -->
+      <section class="hero" aria-labelledby="hero-headline">
+        <p class="hero-channel" id="hero-channel" hidden></p>
+
+        <div class="hero-grid">
+          <div>
+            <h1 class="hero-headline" id="hero-headline"></h1>
+            <p class="hero-sub" id="hero-sub"></p>
+          </div>
+
+          <!-- A real comment from this episode, chosen by the same importance
+               ranking the Top comments section uses. Hidden when the episode
+               has none. -->
+          <figure class="hero-bubble" id="hero-bubble" hidden>
+            <span class="hero-bubble-label">Top comment</span>
+            <blockquote class="hero-bubble-quote" id="hero-bubble-quote"></blockquote>
+            <figcaption class="hero-bubble-foot">
+              <span class="hero-bubble-author" id="hero-bubble-author"></span>
+              <span id="hero-bubble-meta"></span>
+            </figcaption>
+          </figure>
+        </div>
+
+        <!-- The signature podcast wave. js/wave.js fills this in after the
+             Overview has painted, from the existing sentiment-timeline
+             endpoint, so nothing here delays first render. -->
+        <div class="wave" id="wave" aria-labelledby="wave-title">
+          <div class="wave-head">
+            <span class="wave-title" id="wave-title">When they reacted</span>
+            <span class="wave-note" id="wave-note"></span>
+          </div>
+          <div id="wave-body">
+            <div class="wave-skeleton" aria-hidden="true">
+              <span style="height: 40%"></span><span style="height: 65%"></span>
+              <span style="height: 30%"></span><span style="height: 80%"></span>
+              <span style="height: 50%"></span><span style="height: 70%"></span>
+              <span style="height: 35%"></span><span style="height: 55%"></span>
+              <span style="height: 75%"></span><span style="height: 45%"></span>
+              <span style="height: 60%"></span><span style="height: 38%"></span>
+            </div>
+          </div>
+          <!-- Hover, tap and keyboard focus all write the bucket's time, count
+               and sentiment here, so the chart is readable without a tooltip. -->
+          <p class="wave-readout" id="wave-readout" role="status" data-placeholder="Pick a bar to see that moment."></p>
+        </div>
+      </section>
+
+      <!-- 3. Three tiles. Deliberately three different objects: a ring, a field
+           of dots, and a bag of words. -->
+      <div class="tile-row">
+        <section class="tile tile-mint" aria-labelledby="tile-sentiment-title">
+          <h2 class="tile-title" id="tile-sentiment-title">How they felt</h2>
+          <p class="tile-note" id="sentiment-tile-note"></p>
+          <div class="tile-body">
+            <div class="donut-wrap">
+              <div class="donut" id="sentiment-donut" role="img" aria-labelledby="sentiment-donut-alt">
+                <!-- Painted only while a slice is hovered, tapped or focused:
+                     the same arc drawn as a thicker ring, so the highlighted
+                     slice reads as raised rather than recoloured. Decorative --
+                     the centre text below says which slice it is. -->
+                <span class="donut-focus" id="sentiment-donut-focus" aria-hidden="true"></span>
+                <span class="donut-centre">
+                  <span class="donut-centre-value" id="stat-avg-sentiment">0%</span>
+                  <span class="donut-centre-label" id="donut-centre-label">positive</span>
+                  <!-- Empty at rest; the slice's own count while one is picked. -->
+                  <span class="donut-centre-count" id="donut-centre-count"></span>
+                </span>
+              </div>
+              <!-- Each legend row is a real <button>, so the slice readout is
+                   reachable by hover, by tap and by Tab, not by hover alone. -->
+              <ul class="donut-legend" id="sentiment-legend"></ul>
+            </div>
+            <p class="sr-only" id="sentiment-donut-alt"></p>
+          </div>
+        </section>
+
+        <section class="tile tile-peach" aria-labelledby="tile-spam-title">
+          <h2 class="tile-title" id="tile-spam-title">We filtered the noise</h2>
+          <p class="tile-note" id="spam-tile-note"></p>
+          <div class="tile-body">
+            <ul class="dot-field" id="spam-dot-field" role="img" aria-labelledby="spam-dot-alt"></ul>
+            <p class="sr-only" id="spam-dot-alt"></p>
+            <div class="dot-stats">
+              <span class="dot-stat">
+                <strong id="stat-total-comments">0</strong>
+                comments read
+              </span>
+              <span class="dot-stat">
+                <strong id="stat-spam-count">0</strong>
+                spam removed
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <section class="tile tile-butter" aria-labelledby="tile-topics-title">
+          <h2 class="tile-title" id="tile-topics-title">What they talked about</h2>
+          <p class="tile-note" id="topics-tile-note"></p>
+          <div class="tile-body">
+            <ul class="topic-pills" id="discussion-themes"></ul>
+            <!-- Four pills is the tile's balanced height; the rest are one
+                 click away. dashboard.js shows this only when there are more
+                 than four and writes the real remaining count into it. -->
+            <button
+              type="button"
+              id="topics-toggle"
+              class="topic-more"
+              aria-expanded="false"
+              aria-controls="discussion-themes"
+              hidden
+            ></button>
+          </div>
+        </section>
+      </div>
+
+      <!-- 4. What they actually said, as the conversation it was. The summary
+           is the server's own sentence-for-sentence text, split only at
+           sentence ends and laid out as alternating bubbles: no word of it is
+           rewritten, shortened or added to. -->
+      <section class="summary-block band band-audience" aria-labelledby="audience-summary-title">
+        <div class="section-head">
+          <h2 id="audience-summary-title">What the audience said</h2>
+          <p>Written from the comments that survived the spam filter.</p>
+        </div>
+        <!-- A div, not a <p>: it holds the bubbles. When no summary is
+             available dashboard.js writes the plain fallback sentence into it
+             instead, so the element behaves the same either way. -->
+        <div id="audience-summary" class="audience-text">No summary available yet.</div>
+      </section>
+
+      <!-- 5. What they want next. One card per real suggested topic, in the
+           order the server returned them. -->
+      <section class="ideas-block" id="next-topics-tile" aria-labelledby="next-topics-title" hidden>
+        <div class="section-head">
+          <h2 id="next-topics-title">Ideas for the next episode</h2>
+          <p id="next-topics-note"></p>
+        </div>
+        <!-- Every suggested topic, numbered. Short enough that hiding any of
+             it behind a button would cost more than it saved. -->
+        <ol class="idea-grid" id="future-topics-list"></ol>
+      </section>
+
+      <section class="band band-comments" aria-labelledby="top-comments-title">
+        <div class="section-head">
+          <h2 id="top-comments-title">Top comments</h2>
+          <p>The highest-importance comments on this episode.</p>
+        </div>
+        <div id="important-comments-grid" class="important-comments-grid">
+          <p class="text-dim">No high-importance comments detected.</p>
+        </div>
+        <!-- Six cards is one clean scan; the rest are one click away rather
+             than a wall. dashboard.js shows this only when there are more than
+             six, and writes the real remaining count into it. -->
+        <div class="important-comments-footer">
+          <button type="button" id="important-comments-toggle" class="cyber-btn-secondary" aria-expanded="false" aria-controls="important-comments-grid" hidden></button>
+        </div>
+      </section>
+
+      <!-- 6. The small print, collapsed. -->
+      <details class="about-analysis" id="about-analysis">
+        <summary>About this analysis</summary>
+        <div class="about-body">
+          <dl class="about-row">
+            <dt>Time taken</dt>
+            <dd id="stat-processing-time">-</dd>
+          </dl>
+          <p id="about-sync-note" class="tile-note"></p>
+          <!-- The pipeline's limitations. Used to sit above the hero, where it
+               led with a caveat before the page had said anything; it belongs
+               with the rest of the small print. dashboard.js writes both the
+               one-line label and the notes behind it. -->
+          <details id="dashboard-warnings" class="notice" hidden>
+            <summary class="notice-summary">
+              <span id="dashboard-warnings-label" class="notice-label"></span>
+              <span class="notice-toggle-hint" aria-hidden="true">Details</span>
+            </summary>
+            <p id="dashboard-warnings-detail" class="notice-detail"></p>
+          </details>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ====================================================================
+       PAGE 3: COMMENTS EXPLORER
        ==================================================================== -->
   <section id="view-comments" class="view" hidden>
     <!-- Empty State if no video loaded -->
@@ -360,58 +592,51 @@
         Load an analysis session first to filter and explore audience comments.
       </p>
       <button type="button" class="cyber-btn-analyze" onclick="PodLensApp.navigateTo('view-target')">
-        Start a new analysis
+        Go to My videos
       </button>
     </div>
 
     <div id="comments-content-wrap" class="comments-panel">
-      <div class="section-tag">Comments</div>
+      <header class="page-top">
+        <h1 class="page-headline">Read what people <span class="home-mark">wrote</span></h1>
+        <p class="page-sub">Every comment we read, and how we sorted it.</p>
+      </header>
 
-      <div class="comments-toolbar-row">
-        <div class="filter-pills-group" id="filter-pills-container">
-          <button type="button" class="filter-pill active" data-filter="all">All</button>
-          <button type="button" class="filter-pill" data-filter="positive">Positive</button>
-          <button type="button" class="filter-pill" data-filter="negative">Negative</button>
-          <button type="button" class="filter-pill" data-filter="spam">Spam only</button>
-          <button type="button" class="filter-pill" data-filter="clean">Clean only</button>
-        </div>
-
-        <div class="search-input-wrap">
-          <input
-            type="search"
-            id="comment-search"
-            class="cyber-search-input"
-            placeholder="Search comments..."
-            aria-label="Search comments"
-          />
-        </div>
+      <!-- One wide search field, then the filters under it, as on the
+           approved design. -->
+      <div class="comments-find">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-4-4"></path>
+        </svg>
+        <input
+          type="search"
+          id="comment-search"
+          class="cyber-search-input"
+          placeholder="Search comments..."
+          aria-label="Search comments"
+        />
       </div>
 
-      <div class="table-scroll-container">
-        <table class="terminal-table">
-          <thead>
-            <tr>
-              <th class="col-author">Author</th>
-              <th class="col-comment">Comment</th>
-              <th class="col-sentiment">Sentiment</th>
-              <th class="col-spam">Spam</th>
-              <th class="col-scores">Scores</th>
-            </tr>
-          </thead>
-          <tbody id="comments-tbody">
-            <tr>
-              <td colspan="5" class="text-dim" style="text-align: center; padding: 2rem;">Loading comments…</td>
-            </tr>
-          </tbody>
-        </table>
+      <!-- The pills' labels and counts are written by js/comments.js, so a
+           count is only ever shown for a number the browser already holds. -->
+      <div class="filter-pills-group" id="filter-pills-container" role="group" aria-label="Filter comments"></div>
+
+      <!-- The same card the Overview and the Timeline use, built by the same
+           function in js/dashboard.js. The table this replaced put a 900-word
+           comment in a 5-column row and made every other row unreadable. -->
+      <div id="comments-grid" class="important-comments-grid comments-grid">
+        <p class="comments-state comments-state-loading" aria-busy="true">Loading comments…</p>
       </div>
 
-      <!-- Pagination -->
-      <div class="table-pagination-row">
-        <button id="prev-page-btn" class="cyber-btn-secondary">Previous</button>
-        <span id="page-indicator">Page 1</span>
-        <button id="next-page-btn" class="cyber-btn-secondary">Next</button>
-      </div>
+      <!-- Pagination. The numbered buttons between Previous and Next are
+           written by js/comments.js. -->
+      <nav class="table-pagination-row" aria-label="Comment pages">
+        <button type="button" id="prev-page-btn" class="page-btn">Previous</button>
+        <span class="page-numbers" id="page-numbers"></span>
+        <button type="button" id="next-page-btn" class="page-btn">Next</button>
+      </nav>
+      <p id="page-indicator" class="page-indicator"></p>
     </div>
   </section>
 
@@ -429,21 +654,27 @@
         talks about. Load an analysis session first.
       </p>
       <button type="button" class="cyber-btn-analyze" onclick="PodLensApp.navigateTo('view-target')">
-        Start a new analysis
+        Go to My videos
       </button>
     </div>
 
+    <!-- Read top to bottom as one argument, the way the Overview is: a short
+         heading, then the chart, then the moments and the comments matched to
+         them. Everything technical -- the episode id, the transcript version,
+         the currentness code, the applied thresholds -- is collapsed into one
+         "Technical details" section at the very bottom. Not one id has moved;
+         only the order they appear in has. -->
     <div id="alignment-content-wrap" class="alignment-panel">
-      <div class="section-tag">Timeline &amp; alignment</div>
-
-      <!-- Active target: title and video id are filled via textContent only. -->
-      <div class="alignment-target-strip">
-        <div class="alignment-target-main">
-          <span id="alignment-video-title" class="alignment-target-title"></span>
-          <span id="alignment-video-id" class="alignment-target-id"></span>
-        </div>
-        <div id="alignment-transcript-line" class="alignment-transcript-line"></div>
-      </div>
+      <!-- The page's one headline, then the three facts a reader wants before
+           any chart: how many comments found a moment, the busiest moment and
+           the hardest one. js/timeline.js fills the facts from real data and
+           leaves out any it does not have. -->
+      <header class="tl-top">
+        <h1 class="tl-headline">
+          See which <span class="home-mark">moments</span> got people talking
+        </h1>
+        <div class="tl-facts" id="tl-facts"></div>
+      </header>
 
       <div id="alignment-message" class="alignment-message" role="status" hidden></div>
       <div id="alignment-error" class="error-banner" role="alert" hidden></div>
@@ -473,7 +704,7 @@
           <div>
             <h3 class="alignment-ingest-title">Provide podcast transcript</h3>
             <p class="alignment-ingest-desc">
-              Upload a transcript file (SRT, VTT, or TXT), transcribe an audio file with Groq Whisper, or fetch YouTube captions.
+              Upload a transcript file (SRT, VTT, or TXT), transcribe an audio file automatically, or fetch YouTube captions.
             </p>
           </div>
           <button type="button" id="alignment-close-ingest-btn" class="cyber-btn-secondary" hidden>
@@ -501,7 +732,7 @@
 
           <div class="alignment-ingest-box">
             <label for="alignment-audio-file" class="alignment-ingest-label">
-              Transcribe audio with Groq Whisper
+              Transcribe audio automatically
             </label>
             <input
               type="file"
@@ -527,7 +758,7 @@
         </div>
       </div>
 
-      <!-- Live progress. Same visual language as the Target page status card. -->
+      <!-- Live progress. Same visual language as the Analyze page status card. -->
       <div id="alignment-progress" class="status-card" hidden>
         <div class="status-header">
           <div class="cyber-spinner" aria-hidden="true"></div>
@@ -538,13 +769,45 @@
         </div>
       </div>
 
-      <!-- Currentness strip and comment accounting (F3). -->
+      <!-- Whether the run still matches the episode. Plain words, and a
+           warning the reader needs in order to trust the chart below it, so
+           it stays visible; only its status code is hidden by the
+           stylesheet. -->
       <div id="alignment-currentness"></div>
-      <div id="alignment-accounting"></div>
 
-      <!-- Sentiment timeline chart (F4) and the transcript spine (F5). -->
+      <!-- The main attraction: the sentiment chart (F4), then the moments and
+           the comments matched to them (F5). -->
       <div id="alignment-timeline"></div>
       <div id="alignment-matches"></div>
+
+      <!-- What the run counted. Numbers with plain labels, so they stay out
+           in the open rather than behind the disclosure. -->
+      <div id="alignment-accounting"></div>
+
+      <!-- Ids, versions, thresholds and the rest of the machinery. One place,
+           closed by default. -->
+      <details class="about-analysis alignment-technical" id="alignment-technical">
+        <summary>Technical details</summary>
+        <div class="about-body">
+          <!-- Active target: title and video id are filled via textContent only. -->
+          <div class="alignment-target-strip">
+            <div class="alignment-target-main">
+              <span id="alignment-video-title" class="alignment-target-title"></span>
+              <span id="alignment-video-id" class="alignment-target-id"></span>
+            </div>
+            <div id="alignment-transcript-line" class="alignment-transcript-line"></div>
+          </div>
+
+          <!-- Filled by js/timeline.js and js/matches.js with the settings
+               they actually applied and the transcript they actually read.
+               Each module clears its own box on every redraw, so these never
+               accumulate. -->
+          <div id="al-technical" class="technical-slot"></div>
+          <div id="tl-technical" class="technical-slot"></div>
+          <div id="mx-technical" class="technical-slot"></div>
+          <div id="acc-technical" class="technical-slot"></div>
+        </div>
+      </details>
     </div>
   </section>
 
@@ -561,13 +824,16 @@
         Complete an analysis to generate the executive audience briefing.
       </p>
       <button type="button" class="cyber-btn-analyze" onclick="PodLensApp.navigateTo('view-target')">
-        Start a new analysis
+        Go to My videos
       </button>
     </div>
 
     <div id="report-content-wrap" class="report-card">
       <div class="report-header-row">
-        <div class="section-tag" style="margin: 0;">Executive report</div>
+        <div class="page-top report-page-top">
+          <h1 class="page-headline">Your report, ready to <span class="home-mark">share</span></h1>
+          <p class="page-sub">One page with everything your listeners said.</p>
+        </div>
         <div class="report-actions-group">
           <button id="download-pdf-btn" class="cyber-btn-download" type="button" title="Download PDF file directly to your computer">
             <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -590,40 +856,44 @@
     </div>
   </section>
 
-  <!-- ====================================================================
-       PAGE 6: ARCHIVE & HISTORY
-       ==================================================================== -->
-  <section id="view-history" class="view" hidden>
-    <div class="history-container">
-      <div class="section-tag">History</div>
-      <div id="full-history-list" class="history-list"></div>
-      <div id="full-history-empty" class="empty-state-box" hidden>
-        <div class="empty-state-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline></svg>
-        </div>
-        <div class="empty-state-title">No history yet</div>
-        <p class="empty-state-desc">
-          Podcast episodes you analyze are kept here so you can reopen them later.
-        </p>
-      </div>
-    </div>
-  </section>
-
 </main>
+
+<!-- ======================================================================
+     Shared confirm dialog.
+
+     A real <dialog> opened with showModal(), which is what makes it
+     accessible without any of it being hand-rolled: the browser labels it as a
+     modal, traps focus inside it, makes the page behind it inert, and closes it
+     on Escape. js/app.js fills in the subject and resolves a promise with the
+     user's answer, so a caller reads like the window.confirm() it replaces.
+     ====================================================================== -->
+<dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-dialog-title">
+  <h2 id="confirm-dialog-title" class="confirm-dialog-title">Delete this analysis?</h2>
+  <p id="confirm-dialog-text" class="confirm-dialog-text"></p>
+  <div class="confirm-dialog-actions">
+    <button type="button" id="confirm-dialog-cancel" class="cyber-btn-secondary">Cancel</button>
+    <button type="button" id="confirm-dialog-confirm" class="cyber-btn-analyze confirm-dialog-confirm">Delete</button>
+  </div>
+</dialog>
 
 <!-- Frontend Scripts (Cache-busted) -->
 <!-- auth.js first: app.js waits on PodLensAuth.init() before loading any data. -->
-<script defer src="js/auth.js?v=21"></script>
+<script defer src="js/auth.js?v=54"></script>
 <!-- Presentation only. Loaded before app.js, which calls into it from navigateTo. -->
-<script defer src="js/motion.js?v=21"></script>
-<script defer src="js/api.js?v=21"></script>
-<script defer src="js/dashboard.js?v=21"></script>
-<script defer src="js/comments.js?v=21"></script>
-<script defer src="js/report.js?v=21"></script>
-<script defer src="js/currentness.js?v=21"></script>
-<script defer src="js/timeline.js?v=21"></script>
-<script defer src="js/matches.js?v=21"></script>
-<script defer src="js/alignment.js?v=21"></script>
-<script defer src="js/app.js?v=21"></script>
+<script defer src="js/motion.js?v=54"></script>
+<!-- The hero's wave and its off-screen pause, shared with Discover. Before
+     app.js, which asks it to build this page's wave. -->
+<script defer src="js/hero.js?v=54"></script>
+<script defer src="js/api.js?v=54"></script>
+<!-- wave.js before dashboard.js, which asks it to load the episode's wave. -->
+<script defer src="js/wave.js?v=54"></script>
+<script defer src="js/dashboard.js?v=54"></script>
+<script defer src="js/comments.js?v=54"></script>
+<script defer src="js/report.js?v=54"></script>
+<script defer src="js/currentness.js?v=54"></script>
+<script defer src="js/timeline.js?v=54"></script>
+<script defer src="js/matches.js?v=54"></script>
+<script defer src="js/alignment.js?v=54"></script>
+<script defer src="js/app.js?v=54"></script>
 </body>
 </html>
