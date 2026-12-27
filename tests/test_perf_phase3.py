@@ -337,7 +337,10 @@ def test_page_scripts_are_deferred_and_html2pdf_is_not_in_the_head():
         assert not re.search(r'<script[^>]*html2pdf', head), (
             f"{page} still loads html2pdf in the head"
         )
-        assert "?v=43" in html and "?v=42" not in html, f"{page} has a stale ?v= value"
+        # Version-agnostic: every asset on a page must carry the same ?v=, so a
+        # deploy can never ship a new HTML with a stale script or stylesheet.
+        versions = set(re.findall(r"\?v=(\d+)", html))
+        assert len(versions) == 1, f"{page} mixes asset versions: {sorted(versions)}"
 
 
 def test_html_pages_are_served_no_cache():

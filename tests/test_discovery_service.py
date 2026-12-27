@@ -6,6 +6,7 @@ import os
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 
 import json
+import time
 from datetime import datetime, timezone
 from threading import Event
 from unittest.mock import MagicMock
@@ -33,6 +34,7 @@ from app.models.database_models import (
 from app.services.caption_service import CaptionAcquisitionOutcome, YouTubeCaptionService
 from app.services.discovery_service import (
     get_discovery_feed,
+    select_topic_quote,
     get_discovery_video_detail,
     get_existing_whole_video_summary,
     is_english_podcast_metadata,
@@ -42,6 +44,8 @@ from app.services.discovery_service import (
 )
 from app.services.discovery_summary_service import (
     SUMMARY_BUSY_MESSAGE,
+    clean_topic_label,
+    clean_topic_text,
     SummaryProviderBusyError,
     _call_groq_json_with_fallback,
     _select_chronological_coverage_text,
@@ -942,6 +946,275 @@ def test_the_provider_limit_is_reported_without_naming_the_provider(monkeypatch)
     assert message == SUMMARY_BUSY_MESSAGE
     for banned in ("groq", "gpt-oss", "429", "rate limit"):
         assert banned not in message.lower()
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("2027 & Ai 2027", "AI 2027"),
+        ("ai safety & AI Safety", "AI safety"),
+        ("Ai alignment", "AI alignment"),
+        ("Raft & Paxos", "Raft & Paxos"),
+        ("", ""),
+    ],
+)
+def test_a_topic_title_is_tidied_for_display(raw, expected):
+    assert clean_topic_label(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        # Whole sentences only, at most two.
+        (
+            "The guest explains the forecast. He then disagrees with it. A third one.",
+            "The guest explains the forecast. He then disagrees with it.",
+        ),
+        # A cut-off opening is dropped, the whole sentence after it is kept.
+        (
+            "things to s... The report sets out four scenarios.",
+            "The report sets out four scenarios.",
+        ),
+        # Nothing complete left -> no text at all.
+        ("Can you- ...", None),
+        ("so then we were talking about the budget", None),
+        ("", None),
+    ],
+)
+def test_a_topic_excerpt_shows_only_whole_sentences(raw, expected):
+    assert clean_topic_text(raw) == expected
+
+
+def test_a_topic_excerpt_stays_near_two_hundred_characters():
+    sentence = "The guest walks through the forecast in careful detail and explains why each step follows from the last one. "
+    cleaned = clean_topic_text(sentence * 3)
+    assert cleaned is not None
+    assert len(cleaned) <= 260
+    assert cleaned.endswith(".")
+    # Only text that was already there: no word is invented and none is cut.
+    assert cleaned in " ".join((sentence * 3).split())
+
+
+def test_a_failed_topics_step_is_retried_once_by_itself(sqlite_session_factory, monkeypatch):
+    """One automatic retry, then quiet -- and never two jobs at once."""
+    reset_topics_jobs_for_testing()
+    monkeypatch.setattr(
+        "app.services.discovery_summary_service.TOPICS_RETRY_DELAY_SECONDS", 0.05
+    )
+    settings = Settings(_env_file=None, youtube_api_key="yt-key", groq_api_key="gsk_12345678")
+
+    attempts: list[int] = []
+
+    def _always_failing(**_kwargs):
+        attempts.append(1)
+        raise RuntimeError("the embedding model could not be loaded")
+
+    monkeypatch.setattr(
+        "app.services.discovery_summary_service.run_topics_extraction", _always_failing
+    )
+
+    assert (
+        start_topics_job(
+            "retryvid001",
+            session_factory=sqlite_session_factory,
+            settings=settings,
+            transcript_id=1,
+        )
+        is True
+    )
+    wait_for_topics_jobs(timeout=10.0)
+    deadline = time.monotonic() + 5.0
+    while len(attempts) < 2 and time.monotonic() < deadline:
+        time.sleep(0.02)
+        wait_for_topics_jobs(timeout=1.0)
+
+    assert len(attempts) == 2, f"the step ran {len(attempts)} times, not twice"
+    assert get_topics_status("retryvid001") == "failed"
+
+    # Opened again right away: no third run, because five minutes have not passed.
+    assert (
+        start_topics_job(
+            "retryvid001",
+            session_factory=sqlite_session_factory,
+            settings=settings,
+            transcript_id=1,
+        )
+        is False
+    )
+    assert len(attempts) == 2
+
+    # Opened again more than five minutes after the failure: one fresh try.
+    monkeypatch.setattr(
+        "app.services.discovery_summary_service.TOPICS_REOPEN_RETRY_AFTER_SECONDS", 0.0
+    )
+    assert (
+        start_topics_job(
+            "retryvid001",
+            session_factory=sqlite_session_factory,
+            settings=settings,
+            transcript_id=1,
+        )
+        is True
+    )
+    wait_for_topics_jobs(timeout=10.0)
+    assert len(attempts) >= 3
+
+
+def test_the_summary_prompt_says_a_year_in_a_title_is_not_a_deadline(
+    sqlite_session_factory, monkeypatch
+):
+    reset_topics_jobs_for_testing()
+    video_id = "titleyear01"
+    settings = Settings(_env_file=None, youtube_api_key="yt-key", groq_api_key="gsk_12345678")
+    yt = MagicMock(spec=YouTubeService)
+    yt.fetch_video_metadata.return_value = _meta(video_id, title="AI 2027 explained")
+    cap_svc = _caption_service_writing(sqlite_session_factory)
+
+    systems: list[str] = []
+
+    def _fake_groq(**kwargs):
+        systems.append(kwargs["system_prompt"])
+        return dict(_SUMMARY_JSON)
+
+    monkeypatch.setattr(
+        "app.services.discovery_summary_service._call_groq_json_with_fallback", _fake_groq
+    )
+    monkeypatch.setattr(
+        "app.services.discovery_summary_service.run_topics_extraction", lambda **kwargs: None
+    )
+
+    generate_whole_video_summary(
+        video_id,
+        session_factory=sqlite_session_factory,
+        settings=settings,
+        youtube_service=yt,
+        caption_service=cap_svc,
+    )
+    wait_for_topics_jobs(timeout=10.0)
+
+    assert len(systems) == 1, "still exactly one LLM call per new video"
+    assert "is a title, not a date or a deadline" in systems[0]
+
+
+# ---------------------------------------------------------------------------
+# F. Every topic card has something to say
+# ---------------------------------------------------------------------------
+
+
+def test_a_topic_quote_is_the_best_whole_sentence_of_its_own_text():
+    """7a: a complete 8-30 word sentence, preferring one with a topic keyword."""
+    text = (
+        "Right. "
+        "The two of them talked about the weather for a while before anything else happened. "
+        "People don't have economic power anymore because the robots do all of the work now. "
+        "and then he sa"
+    )
+    assert select_topic_quote(text, keywords=["robots", "economy"]) == (
+        "People don't have economic power anymore because the robots do all of the work now."
+    )
+
+
+def test_a_topic_falls_back_to_its_own_transcript_segments():
+    """7b: nothing usable in the stored text, so its linked segments are read."""
+    quote = select_topic_quote(
+        "no. ",
+        keywords=["great filter"],
+        fallback_texts=[
+            "um yeah so",
+            "The great filter is the idea that something stops civilisations before they spread.",
+        ],
+    )
+    assert quote == (
+        "The great filter is the idea that something stops civilisations before they spread."
+    )
+
+
+def test_a_topic_with_nothing_quotable_sends_no_quote():
+    """7c: no invented text -- the card falls back to its keywords instead."""
+    assert (
+        select_topic_quote(
+            "Can you- ...",
+            keywords=["life"],
+            fallback_texts=["things to s...", "so then"],
+        )
+        is None
+    )
+
+
+def test_an_exactly_repeated_title_is_shown_once():
+    assert clean_topic_label("Plan Plan") == "Plan"
+    assert clean_topic_label("Great Filter great filter") == "Great Filter"
+    assert clean_topic_label("Power & Good") == "Power & Good"
+
+
+def test_the_segments_of_every_topic_load_in_one_query(sqlite_session_factory):
+    """Three topics must not mean three segment queries."""
+    from sqlalchemy import event
+
+    video_id = "onequery001"
+    with sqlite_session_factory() as db:
+        video = repository.get_or_create_video(
+            db, _meta(video_id), f"https://www.youtube.com/watch?v={video_id}"
+        )
+        transcript, _ = repository.create_transcript_with_segments(
+            db,
+            video,
+            source_type=TranscriptSourceType.YOUTUBE_CAPTIONS,
+            raw_content="captions",
+            segments=_segments(6),
+            language="en",
+            timestamp_available=True,
+        )
+        db.add(
+            TranscriptSummary(
+                transcript_id=transcript.id,
+                summary_version=1,
+                content_hash="seeded",
+                model_name="openai/gpt-oss-120b",
+                prompt_version="discovery-v1",
+                status=TranscriptSummaryStatus.COMPLETED,
+                summary_text="A summary.\n\nIn full.",
+                key_points_json=json.dumps([]),
+            )
+        )
+        repository.replace_topics_for_transcript(
+            db,
+            transcript,
+            [
+                {
+                    "topic_index": i,
+                    "label": f"Topic {i}",
+                    "keywords": ["consensus"],
+                    "representative_excerpt": None,
+                    "start_seconds": float(i * 60),
+                    "end_seconds": float((i + 1) * 60),
+                    "segment_count": 1,
+                }
+                for i in range(3)
+            ],
+            topic_segment_map={0: [0], 1: [2], 2: [4]},
+        )
+        db.commit()
+
+    statements: list[str] = []
+
+    with sqlite_session_factory() as db:
+        engine = db.get_bind()
+
+        @event.listens_for(engine, "before_cursor_execute")
+        def _record(conn, cursor, statement, params, context, executemany):
+            statements.append(statement)
+
+        try:
+            summary = get_existing_whole_video_summary(db, video_id)
+        finally:
+            event.remove(engine, "before_cursor_execute", _record)
+
+    assert summary is not None and len(summary.topics) == 3
+    link_queries = [s for s in statements if "topic_segment_links" in s]
+    assert len(link_queries) == 1, (
+        f"the topics' segments took {len(link_queries)} queries, not one"
+    )
 
 
 def test_the_embedding_preload_never_runs_under_pytest():

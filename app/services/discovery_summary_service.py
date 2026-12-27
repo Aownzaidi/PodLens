@@ -28,7 +28,7 @@ from collections import OrderedDict
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from threading import Event, Lock, Thread
+from threading import Event, Lock, Thread, Timer
 from typing import Callable, Optional
 from weakref import WeakKeyDictionary
 
@@ -51,6 +51,10 @@ from app.services.discovery_service import (
     DiscoveryTopicSummaryItem,
     DiscoveryVideoCard,
     DiscoveryWholeVideoSummary,
+    # Display-only tidying lives with the topics it tidies; re-exported here
+    # because this module is where the discovery API reaches for topic helpers.
+    clean_topic_label,
+    clean_topic_text,
     ensure_discovery_video_metadata,
     format_seconds_timestamp,
     get_existing_whole_video_summary,
@@ -386,7 +390,9 @@ def _generate_transcript_summary(
         "sampled chronologically from start to finish. Respond ONLY with JSON containing keys: "
         '{"executive_summary": str, "detailed_summary": str, "key_takeaways": [str, ...]}. '
         "Keep executive_summary 2-4 clear sentences covering the whole episode arc, "
-        "detailed_summary 2-3 cohesive paragraphs, and 4-6 concise key_takeaways."
+        "detailed_summary 2-3 cohesive paragraphs, and 4-6 concise key_takeaways. "
+        "A name of a book, report or project that contains a year (for example "
+        '"AI 2040") is a title, not a date or a deadline.'
     )
     user_prompt = (
         f"Podcast Title: {card.title}\n"
@@ -452,9 +458,19 @@ TOPICS_PENDING = "pending"
 TOPICS_READY = "ready"
 TOPICS_FAILED = "failed"
 
+# A failed topics step is tried once more by itself after this long. The step
+# makes no LLM call, so a retry costs embedding time only.
+TOPICS_RETRY_DELAY_SECONDS = 30.0
+# After that second failure the episode is left alone until somebody opens it
+# again, and then only if this much time has passed since the failure.
+TOPICS_REOPEN_RETRY_AFTER_SECONDS = 300.0
+
 _topics_lock = Lock()
 _topics_status: dict[str, str] = {}
 _topics_threads: dict[str, Thread] = {}
+_topics_failed_at: dict[str, float] = {}
+_topics_attempts: dict[str, int] = {}
+_topics_timers: dict[str, Timer] = {}
 
 
 def get_topics_status(video_id: str) -> str | None:
@@ -465,16 +481,29 @@ def get_topics_status(video_id: str) -> str | None:
 
 def reset_topics_jobs_for_testing() -> None:
     with _topics_lock:
+        timers = list(_topics_timers.values())
         _topics_status.clear()
         _topics_threads.clear()
+        _topics_failed_at.clear()
+        _topics_attempts.clear()
+        _topics_timers.clear()
+    for t in timers:
+        t.cancel()
 
 
 def wait_for_topics_jobs(timeout: float = 10.0) -> None:
-    """Join the topics threads. For tests; the server never blocks on these."""
-    with _topics_lock:
-        threads = list(_topics_threads.values())
-    for t in threads:
-        t.join(timeout=timeout)
+    """Join the topics work, including a scheduled retry. For tests only."""
+    deadline = time.monotonic() + timeout
+    while True:
+        with _topics_lock:
+            threads = list(_topics_threads.values())
+            timers = [t for t in _topics_timers.values() if t.is_alive()]
+        for t in threads:
+            t.join(timeout=max(0.0, deadline - time.monotonic()))
+        for t in timers:
+            t.join(timeout=max(0.0, deadline - time.monotonic()))
+        if not timers or time.monotonic() >= deadline:
+            return
 
 
 def run_topics_extraction(
@@ -529,6 +558,31 @@ def run_topics_extraction(
             raise
 
 
+def _schedule_topics_retry(
+    video_id: str,
+    *,
+    session_factory: Callable[[], Session],
+    settings: Settings,
+    transcript_id: int,
+) -> None:
+    """Arm the single automatic retry of a failed topics step."""
+
+    def _retry() -> None:
+        start_topics_job(
+            video_id,
+            session_factory=session_factory,
+            settings=settings,
+            transcript_id=transcript_id,
+            _is_retry=True,
+        )
+
+    timer = Timer(float(TOPICS_RETRY_DELAY_SECONDS), _retry)
+    timer.daemon = True
+    with _topics_lock:
+        _topics_timers[video_id] = timer
+    timer.start()
+
+
 def start_topics_job(
     video_id: str,
     *,
@@ -537,19 +591,39 @@ def start_topics_job(
     transcript_id: int,
     force_reprocess: bool = False,
     started_at: float | None = None,
+    _is_retry: bool = False,
 ) -> bool:
     """Run the topics step for this video on a background thread.
 
-    Returns False when this process already ran it for this video -- running,
-    finished or failed -- so two readers of the same episode never start it
-    twice and a failure is not retried on every later read. Regenerate
-    (`force_reprocess`) runs it again.
+    One job per video, never two. Returns False when this process is already
+    running it, has it, or is not willing to try again yet:
+
+    - a first failure is retried once by itself, about 30 seconds later;
+    - after that second failure the episode waits until it is opened again at
+      least five minutes after the failure;
+    - Regenerate (`force_reprocess`) always runs it again.
+
+    The step makes no LLM call, so neither a retry nor a reopen costs one.
     """
     with _topics_lock:
         current = _topics_status.get(video_id)
-        if current is not None and not force_reprocess:
+        if current == TOPICS_PENDING:
             return False
+        if not force_reprocess and not _is_retry:
+            if current == TOPICS_READY:
+                return False
+            if current == TOPICS_FAILED:
+                if _topics_attempts.get(video_id, 0) < 2:
+                    # The automatic retry is still on its way.
+                    return False
+                waited = time.monotonic() - _topics_failed_at.get(video_id, 0.0)
+                if waited < TOPICS_REOPEN_RETRY_AFTER_SECONDS:
+                    return False
         _topics_status[video_id] = TOPICS_PENDING
+        _topics_attempts[video_id] = (
+            _topics_attempts.get(video_id, 1) + 1 if _is_retry else 1
+        )
+        _topics_failed_at.pop(video_id, None)
     began = time.monotonic() if started_at is None else float(started_at)
 
     def _work() -> None:
@@ -571,11 +645,20 @@ def start_topics_job(
         except Exception as exc:
             with _topics_lock:
                 _topics_status[video_id] = TOPICS_FAILED
+                _topics_failed_at[video_id] = time.monotonic()
+                retry_due = _topics_attempts.get(video_id, 1) < 2
             logger.warning(
                 "Topic extraction failed for discovery episode %s (the summary stands): %s",
                 video_id,
                 _sanitize_error(exc),
             )
+            if retry_due:
+                _schedule_topics_retry(
+                    video_id,
+                    session_factory=session_factory,
+                    settings=settings,
+                    transcript_id=transcript_id,
+                )
 
     thread = Thread(target=_work, name=f"disc-topics-{video_id}", daemon=True)
     with _topics_lock:

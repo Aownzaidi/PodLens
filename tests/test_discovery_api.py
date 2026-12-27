@@ -657,6 +657,83 @@ def test_the_topics_arrive_after_the_summary_without_a_refresh(discovery_client,
     assert "Made from the full video transcript." not in js
 
 
+def test_topic_cards_leave_the_server_tidied(discovery_client, monkeypatch):
+    """What the card shows is cleaned on the way out; nothing stored changes."""
+    client, SessionLocal = discovery_client
+    _sign_in_user(client, SessionLocal)
+
+    stored = [
+        DiscoveryTopicSummaryItem(
+            id=1,
+            label="2027 & Ai 2027",
+            keywords=["ai"],
+            summary="things to s... The report sets out four scenarios.",
+            segment_count=3,
+            spans=[{"start_seconds": 0.0, "end_seconds": 60.0, "segment_count": 3}],
+        ),
+        DiscoveryTopicSummaryItem(
+            id=2,
+            label="Timelines",
+            keywords=[],
+            summary="Can you- ...",
+            segment_count=1,
+            spans=[{"start_seconds": 90.0, "end_seconds": 150.0, "segment_count": 1}],
+        ),
+    ]
+
+    def _existing(db, video_id):
+        return _summary_with(list(stored))
+
+    monkeypatch.setattr(
+        "app.services.discovery_summary_service.get_existing_whole_video_summary", _existing
+    )
+    monkeypatch.setattr("app.api.discovery.get_existing_whole_video_summary", _existing)
+
+    topics = client.get("/discovery/videos/dQw4w9WgXcQ/topics").json()["topics"]
+    assert [t["label"] for t in topics] == ["AI 2027", "Timelines"]
+    assert topics[0]["summary"] == "The report sets out four scenarios."
+    # No complete sentence survived, so this card shows its title and jumps only.
+    assert topics[1]["summary"] is None
+    assert topics[1]["spans"][0]["start_seconds"] == 90.0
+
+    # The stored items themselves were not rewritten.
+    assert stored[0].label == "2027 & Ai 2027"
+
+    # The section says once what the cards show, and each card is drawn with a
+    # number, a quote and real time buttons.
+    js = (FRONTEND / "js" / "discovery.js").read_text(encoding="utf-8")
+    html = (FRONTEND / "discovery.html").read_text(encoding="utf-8")
+    assert "Press a time to watch that part." in html
+    assert 'id="discovery-topics-more"' in html
+    for piece in ("disc-tcard", "disc-tn", "disc-tq", "disc-tk", "disc-tt"):
+        assert piece in js, f"{piece} is not drawn"
+    assert "`Play from ${clock}`" in js
+    assert "Words that came up" in js
+    assert "`Show all ${total} topics`" in js and '"Show fewer"' in js
+
+
+def test_pressing_a_time_takes_the_reader_to_the_player():
+    """No dot strip anywhere, and one bar under the player saying what plays."""
+    js = (FRONTEND / "js" / "discovery.js").read_text(encoding="utf-8")
+    css = (FRONTEND / "css" / "discovery.css").read_text(encoding="utf-8")
+    html = (FRONTEND / "discovery.html").read_text(encoding="utf-8")
+
+    for source, name in ((js, "discovery.js"), (css, "discovery.css"), (html, "discovery.html")):
+        assert "tmap" not in source, f"the dot strip is still in {name}"
+
+    assert 'id="discovery-now-playing"' in html
+    assert 'id="discovery-now-playing-back"' in html
+    assert 'id="discovery-player-frame-wrap"' in html
+    assert "Playing from ${clock}" in js
+    assert '"Back to topics"' in js and '"Back"' in js
+    # The bar is revealed before the scroll is worked out, or the page would
+    # be measured at a position it is about to leave.
+    press = js.split("function seekPlayerTo(", 1)[1].split("\n  }", 1)[0]
+    assert press.index("showNowPlaying(") < press.index("scrollPlayerIntoView()")
+    assert "preventScroll: true" in js
+    assert "prefers-reduced-motion" in js
+
+
 def test_an_unsafe_return_address_is_ignored():
     """Only a bare 11-character video id may steer where sign-in returns to."""
     from app.api.auth import safe_discovery_video_id

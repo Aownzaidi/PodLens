@@ -51,6 +51,8 @@ from app.services.discovery_service import (
 from app.services.discovery_summary_service import (
     DiscoveryBusyError,
     DiscoverySummaryJob,
+    clean_topic_label,
+    clean_topic_text,
     get_discovery_job_manager,
     get_topics_status,
 )
@@ -342,12 +344,15 @@ def _summary_out(s: DiscoveryWholeVideoSummary | None) -> DiscoveryWholeVideoSum
         executive_summary=s.executive_summary,
         detailed_summary=s.detailed_summary,
         key_takeaways=list(s.key_takeaways),
+        # Display only: the stored label and excerpt are untouched, what leaves
+        # here is the tidied version the card shows.
         topics=[
             DiscoveryTopicSummaryOut(
                 id=t.id,
-                label=t.label,
+                label=clean_topic_label(t.label),
                 keywords=list(t.keywords),
-                summary=t.summary,
+                # Already one whole sentence chosen for this card, or nothing.
+                summary=clean_topic_text(t.summary) if t.summary else None,
                 segment_count=t.segment_count,
                 spans=[DiscoveryTopicSpanOut(**sp) for sp in t.spans],
             )

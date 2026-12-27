@@ -1331,6 +1331,166 @@ def save_metadata_overview_cache(
     )
 
 
+# ---------------------------------------------------------------------------
+# Topic card text, for display only
+# ---------------------------------------------------------------------------
+#
+# These tidy what a topic card *shows*. They never touch what was extracted or
+# what is stored, and they never add a word that was not already there: every
+# rule below only drops text or changes the case of "AI".
+
+_AI_WORD_RE = re.compile(r"\bai\b", re.IGNORECASE)
+# "Plan Plan", "Great Filter great filter": the same words said twice in a row.
+_REPEATED_PHRASE_RE = re.compile(
+    r"\b(?P<phrase>[\w'’-]+(?:\s+[\w'’-]+){0,3})(?:\s+(?P=phrase))+\b", re.IGNORECASE
+)
+_LABEL_SPLIT_RE = re.compile(r"\s*[&|/,]\s*|\s+[-–—]\s+")
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
+_SENTENCE_START_RE = re.compile(r'^["“\'(\[]?[A-Z0-9]')
+_SENTENCE_END_RE = re.compile(r'[.!?]["”\')\]]?$')
+# A sentence that was cut mid-word or mid-thought: "things to s...", "Can you- "
+_TRUNCATION_RE = re.compile(r"\.\.\.|…|[-–—]\s*$|\w[-–—]\s")
+
+_TOPIC_TEXT_MAX_SENTENCES = 2
+_TOPIC_TEXT_TARGET_CHARS = 200
+# One sentence may run a little past the target rather than be thrown away;
+# cutting it short would either invent an ending or leave a fragment.
+_TOPIC_TEXT_HARD_CHARS = 260
+
+
+def _word_contains(outer: str, inner: str) -> bool:
+    """True when `inner` appears inside `outer` as whole words."""
+    if not inner:
+        return False
+    return (
+        re.search(rf"\b{re.escape(inner.casefold())}\b", outer.casefold()) is not None
+    )
+
+
+def clean_topic_label(label: str | None) -> str:
+    """Tidy a topic title for display: "AI" in capitals, no part repeated.
+
+    "2027 & Ai 2027" -> "AI 2027": the bare "2027" says nothing the other part
+    does not already say, so it goes.
+    """
+    text = " ".join((label or "").split())
+    if not text:
+        return ""
+    text = _AI_WORD_RE.sub("AI", text)
+    # "Plan Plan" -> "Plan": the second copy adds nothing.
+    text = _REPEATED_PHRASE_RE.sub(lambda m: m.group("phrase"), text)
+
+    parts = [p.strip() for p in _LABEL_SPLIT_RE.split(text) if p and p.strip()]
+    if len(parts) < 2:
+        return text
+
+    unique: list[str] = []
+    seen: set[str] = set()
+    for part in parts:
+        key = part.casefold()
+        if key not in seen:
+            seen.add(key)
+            unique.append(part)
+    kept = [
+        part
+        for part in unique
+        if not any(
+            other is not part and len(other) > len(part) and _word_contains(other, part)
+            for other in unique
+        )
+    ]
+    if not kept:
+        kept = unique[:1]
+    if len(kept) == len(parts):
+        return text  # nothing was dropped: keep the original punctuation
+    return " & ".join(kept)
+
+
+def clean_topic_text(text: str | None) -> str | None:
+    """Keep at most two whole sentences of a topic excerpt, or nothing.
+
+    Returns None when no complete sentence survives, so the card shows just its
+    title and its jump buttons rather than half a sentence.
+    """
+    raw = " ".join((text or "").split())
+    if not raw:
+        return None
+
+    complete = [
+        s
+        for s in (piece.strip() for piece in _SENTENCE_SPLIT_RE.split(raw))
+        if s
+        and _SENTENCE_START_RE.match(s)
+        and _SENTENCE_END_RE.search(s)
+        and not _TRUNCATION_RE.search(s)
+    ]
+    if not complete:
+        return None
+
+    chosen: list[str] = []
+    for sentence in complete[:_TOPIC_TEXT_MAX_SENTENCES]:
+        candidate = " ".join(chosen + [sentence])
+        if chosen and len(candidate) > _TOPIC_TEXT_TARGET_CHARS:
+            break
+        chosen.append(sentence)
+    if not chosen:
+        return None
+    joined = " ".join(chosen)
+    if len(joined) > _TOPIC_TEXT_HARD_CHARS:
+        return None if len(chosen[0]) > _TOPIC_TEXT_HARD_CHARS else chosen[0]
+    return joined
+
+
+_QUOTE_MIN_WORDS = 8
+_QUOTE_MAX_WORDS = 30
+
+
+def _whole_sentences(text: str | None) -> list[str]:
+    """Split into sentences and keep only the ones that are whole."""
+    raw = " ".join((text or "").split())
+    if not raw:
+        return []
+    return [
+        s
+        for s in (piece.strip() for piece in _SENTENCE_SPLIT_RE.split(raw))
+        if s
+        and _SENTENCE_START_RE.match(s)
+        and _SENTENCE_END_RE.search(s)
+        and not _TRUNCATION_RE.search(s)
+    ]
+
+
+def _best_sentence(texts: Iterable[str | None], keywords: Sequence[str]) -> str | None:
+    """The first sentence of a usable length, a keyword-bearing one preferred."""
+    plain: list[str] = []
+    for text in texts:
+        for sentence in _whole_sentences(text):
+            words = sentence.split()
+            if _QUOTE_MIN_WORDS <= len(words) <= _QUOTE_MAX_WORDS:
+                if any(kw and _word_contains(sentence, kw) for kw in keywords):
+                    return sentence
+                plain.append(sentence)
+    return plain[0] if plain else None
+
+
+def select_topic_quote(
+    text: str | None,
+    *,
+    keywords: Sequence[str] = (),
+    fallback_texts: Iterable[str | None] = (),
+) -> str | None:
+    """Pick one sentence the card can show, word for word, or nothing at all.
+
+    Looks in the topic's own stored text first, then in the transcript segments
+    that topic is linked to. Nothing is reworded, shortened or invented: a card
+    with no quotable sentence shows its keywords instead.
+    """
+    chosen = _best_sentence([text], keywords)
+    if chosen is not None:
+        return chosen
+    return _best_sentence(fallback_texts, keywords)
+
+
 def get_existing_whole_video_summary(
     db: Session,
     video_id: str,
@@ -1365,13 +1525,19 @@ def get_existing_whole_video_summary(
                         takeaways.append(pt.strip())
 
                 topic_rows = repository.get_topics_for_transcript(db, transcript.id)
+                # One query for every topic's segments, not one per topic: they
+                # carry both the jump points and the quote of last resort.
+                segments_by_topic = repository.get_segments_for_topics(
+                    db, [t.id for t in topic_rows]
+                )
                 topics_out: list[DiscoveryTopicSummaryItem] = []
                 for t in topic_rows:
                     try:
                         kw = json.loads(t.keywords_json or "[]")
                     except json.JSONDecodeError:
                         kw = []
-                    linked_segs = repository.get_segments_for_topic(db, t.id)
+                    keywords = [str(k) for k in kw]
+                    linked_segs = segments_by_topic.get(t.id, [])
                     _, _, spans_raw = build_topic_discussion_spans(
                         linked_segs,
                         timestamp_available=bool(transcript.timestamp_available),
@@ -1389,8 +1555,12 @@ def get_existing_whole_video_summary(
                         DiscoveryTopicSummaryItem(
                             id=t.id,
                             label=t.label,
-                            keywords=[str(k) for k in kw],
-                            summary=t.representative_excerpt,
+                            keywords=keywords,
+                            summary=select_topic_quote(
+                                t.representative_excerpt,
+                                keywords=keywords,
+                                fallback_texts=[seg.text for seg in linked_segs],
+                            ),
                             segment_count=len(linked_segs),
                             spans=spans,
                         )

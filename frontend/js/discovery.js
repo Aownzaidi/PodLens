@@ -62,6 +62,18 @@ const PodLensDiscovery = (() => {
   let activeDetail = null;
   let pollTimer = null;
   let topicsPollTimer = null;
+  // Six cards fill two rows on a desktop; the rest are one press away.
+  const TOPICS_COLLAPSED_COUNT = 6;
+  let topicsExpanded = false;
+  let shownTopics = [];
+  let shownTopicsHaveTimes = false;
+  // The time the player was last sent to, so the right button still reads as
+  // active after the cards are drawn again by "Show all".
+  let activeSeek = null;
+  // Where the "Back" button under the player leads.
+  let returnTo = null;
+  let ytPlayerReady = false;
+  let pendingSeekSeconds = null;
   let activeJobId = null;
   // True from the moment "Get summary" is pressed until the POST has been
   // answered. A second click while it is true does nothing, so an impatient
@@ -814,6 +826,8 @@ const PodLensDiscovery = (() => {
 
     while (mount.firstChild) mount.removeChild(mount.firstChild);
     ytPlayer = null;
+    ytPlayerReady = false;
+    pendingSeekSeconds = null;
 
     ensureYouTubeIframeApi();
 
@@ -824,6 +838,18 @@ const PodLensDiscovery = (() => {
       ytPlayer = new window.YT.Player(targetDiv.id, {
         videoId,
         playerVars: { autoplay: 1, rel: 0, modestbranding: 1 },
+        events: {
+          // A time pressed while the player was still loading is honoured
+          // here rather than lost: seekTo does not exist until now.
+          onReady: () => {
+            ytPlayerReady = true;
+            if (pendingSeekSeconds !== null) {
+              const sec = pendingSeekSeconds;
+              pendingSeekSeconds = null;
+              playFrom(sec);
+            }
+          },
+        },
       });
       return;
     }
@@ -838,25 +864,154 @@ const PodLensDiscovery = (() => {
     mount.appendChild(iframe);
   }
 
-  function seekPlayerTo(seconds, activeBtn) {
-    const sec = Math.max(0, Math.floor(Number(seconds) || 0));
-    document.querySelectorAll(".discovery-ts-btn.is-active").forEach((el) => {
-      el.classList.remove("is-active");
-    });
-    if (activeBtn) activeBtn.classList.add("is-active");
-
-    if (ytPlayer && typeof ytPlayer.seekTo === "function") {
+  /**
+   * Put the player on a second and play from there.
+   *
+   * The YouTube object exists before its API methods do, so a press made in
+   * that first second is remembered and applied the moment the player is
+   * ready rather than being dropped on the floor.
+   */
+  function playFrom(sec) {
+    if (ytPlayer && ytPlayerReady && typeof ytPlayer.seekTo === "function") {
       ytPlayer.seekTo(sec, true);
       if (typeof ytPlayer.playVideo === "function") ytPlayer.playVideo();
       return;
     }
-
+    if (ytPlayer) {
+      pendingSeekSeconds = sec;
+      return;
+    }
     const iframe = document.getElementById("discovery-yt-fallback-iframe");
     if (iframe && activeDetail) {
       iframe.src = `https://www.youtube.com/embed/${encodeURIComponent(
         activeDetail.video.video_id
       )}?enablejsapi=1&rel=0&autoplay=1&start=${sec}`;
     }
+  }
+
+  function prefersReducedMotion() {
+    return (
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  }
+
+  function scrollWindowTo(top) {
+    const target = Math.max(0, Math.round(top));
+    if (prefersReducedMotion()) {
+      window.scrollTo(0, target);
+      return;
+    }
+    window.scrollTo({ top: target, behavior: "smooth" });
+  }
+
+  /**
+   * Bring the player into view under the sticky header.
+   *
+   * The header's own bottom edge is measured rather than assumed, so this
+   * stays right if the bar ever changes height. Aligning the top of the
+   * player just below it shows the whole player whenever it fits, and the
+   * top of it when it does not.
+   */
+  function scrollPlayerIntoView() {
+    const frame = document.getElementById("discovery-player-frame-wrap");
+    if (!frame) return;
+    const header = document.querySelector(".site-header");
+    const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
+    const top = window.scrollY + frame.getBoundingClientRect().top - headerBottom - 12;
+    scrollWindowTo(top);
+    // Focus follows the eye, but must not scroll a second time on its own.
+    frame.focus({ preventScroll: true });
+  }
+
+  /**
+   * Press a time: play from it, say so under the player, and take the reader
+   * to the video. `origin` describes where the press came from, so the bar
+   * can offer the way back to it.
+   */
+  function seekPlayerTo(seconds, activeBtn, origin) {
+    const sec = Math.max(0, Math.floor(Number(seconds) || 0));
+    document
+      .querySelectorAll(".discovery-ts-btn.is-active, .disc-tt button.is-active")
+      .forEach((el) => el.classList.remove("is-active"));
+    if (activeBtn) activeBtn.classList.add("is-active");
+
+    const from = origin || { kind: "timestamp" };
+    activeSeek = from.kind === "topic" ? { topicId: from.topicId, seconds: sec } : null;
+    playFrom(sec);
+    // Shown before anything is measured: revealing it moves what is below the
+    // player, and a scroll worked out before that would land in the wrong place.
+    showNowPlaying(sec, from);
+    scrollPlayerIntoView();
+  }
+
+  function showNowPlaying(sec, from) {
+    const bar = document.getElementById("discovery-now-playing");
+    const text = document.getElementById("discovery-now-playing-text");
+    const back = document.getElementById("discovery-now-playing-back");
+    if (!bar || !text || !back) return;
+
+    const clock = formatSecondsClock(sec);
+    const isTopic = from.kind === "topic" && from.label;
+    text.textContent = isTopic
+      ? `Playing from ${clock} · ${from.label}`
+      : `Playing from ${clock}`;
+    back.textContent = isTopic ? "Back to topics" : "Back";
+    returnTo = isTopic
+      ? { kind: "topic", topicId: from.topicId, seconds: sec }
+      : { kind: "scroll", scrollY: from.scrollY || 0, button: from.button || null };
+    bar.hidden = false;
+  }
+
+  function hideNowPlaying() {
+    const bar = document.getElementById("discovery-now-playing");
+    if (bar) bar.hidden = true;
+    returnTo = null;
+    activeSeek = null;
+  }
+
+  /** Go back to whatever started the last press. The video keeps playing. */
+  function goBackFromPlayer() {
+    if (!returnTo) return;
+
+    if (returnTo.kind === "scroll") {
+      scrollWindowTo(returnTo.scrollY);
+      if (returnTo.button && returnTo.button.isConnected) {
+        returnTo.button.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    // The card may be in the part "Show all" is hiding, or may have been
+    // redrawn since: it is found again by its topic, not by holding on to the
+    // element that was pressed.
+    let card = findTopicCard(returnTo.topicId);
+    if (!card && !topicsExpanded) {
+      topicsExpanded = true;
+      renderTopicCards(shownTopics, shownTopicsHaveTimes);
+      card = findTopicCard(returnTo.topicId);
+    }
+    const anchor = card || document.getElementById("discovery-topics-wrap");
+    if (!anchor) return;
+
+    const header = document.querySelector(".site-header");
+    const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
+    scrollWindowTo(window.scrollY + anchor.getBoundingClientRect().top - headerBottom - 16);
+
+    if (!card) return;
+    const btn =
+      card.querySelector(`.disc-tt button[data-start="${returnTo.seconds}"]`) ||
+      card.querySelector(".disc-tt button");
+    if (btn) btn.focus({ preventScroll: true });
+
+    card.classList.add("is-returned");
+    window.setTimeout(() => card.classList.remove("is-returned"), 1500);
+  }
+
+  function findTopicCard(topicId) {
+    const list = document.getElementById("discovery-topics-list");
+    if (!list) return null;
+    return list.querySelector(`.disc-tcard[data-topic-id="${topicId}"]`);
   }
 
   function renderTimestamps(timestamps) {
@@ -889,7 +1044,15 @@ const PodLensDiscovery = (() => {
       labelSpan.textContent = ts.label;
       btn.appendChild(labelSpan);
 
-      btn.addEventListener("click", () => seekPlayerTo(ts.seconds, btn));
+      // A chapter from the description: the same trip to the player, and the
+      // way back is to wherever in the page the reader pressed from.
+      btn.addEventListener("click", () =>
+        seekPlayerTo(ts.seconds, btn, {
+          kind: "timestamp",
+          scrollY: window.scrollY,
+          button: btn,
+        })
+      );
       list.appendChild(btn);
     });
   }
@@ -1086,39 +1249,123 @@ const PodLensDiscovery = (() => {
       }
     }
 
-    items.forEach((t) => {
-      const card = document.createElement("div");
-      card.className = "discovery-topic-card";
+    shownTopics = items;
+    shownTopicsHaveTimes = timestampAvailable;
+    renderTopicCards(items, timestampAvailable);
+  }
 
-      const title = document.createElement("p");
-      title.className = "discovery-topic-title";
-      title.textContent = t.label;
-      card.appendChild(title);
+  /**
+   * Draw the topic cards: six of them, then a button for the rest.
+   *
+   * Everything is built with createElement/textContent -- a topic title or a
+   * quoted sentence is the episode's text, and it is never parsed as markup.
+   */
+  function renderTopicCards(items, timestampAvailable) {
+    const topicsList = document.getElementById("discovery-topics-list");
+    const moreBtn = document.getElementById("discovery-topics-more");
+    if (!topicsList) return;
 
-      if (t.summary) {
-        const desc = document.createElement("p");
-        desc.className = "discovery-topic-summary";
-        desc.textContent = t.summary;
-        card.appendChild(desc);
-      }
+    while (topicsList.firstChild) topicsList.removeChild(topicsList.firstChild);
 
-      if (t.spans && t.spans.length > 0 && timestampAvailable) {
-        const spansWrap = document.createElement("div");
-        spansWrap.className = "discovery-topic-spans";
-        t.spans.slice(0, 3).forEach((sp) => {
-          if (sp.start_seconds === null || sp.start_seconds === undefined) return;
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "discovery-topic-span-btn";
-          btn.textContent = `Jump ${formatSecondsClock(sp.start_seconds)}`;
-          btn.addEventListener("click", () => seekPlayerTo(sp.start_seconds, null));
-          spansWrap.appendChild(btn);
-        });
-        if (spansWrap.childNodes.length > 0) card.appendChild(spansWrap);
-      }
-
-      topicsList.appendChild(card);
+    const total = items.length;
+    const visible = topicsExpanded ? total : Math.min(TOPICS_COLLAPSED_COUNT, total);
+    items.slice(0, visible).forEach((t, index) => {
+      topicsList.appendChild(buildTopicCard(t, index, timestampAvailable));
     });
+
+    if (moreBtn) {
+      moreBtn.hidden = total <= TOPICS_COLLAPSED_COUNT;
+      moreBtn.textContent = topicsExpanded
+        ? "Show fewer"
+        : `Show all ${total} topics`;
+      moreBtn.setAttribute("aria-expanded", topicsExpanded ? "true" : "false");
+    }
+  }
+
+  function buildTopicCard(t, index, timestampAvailable) {
+    const card = document.createElement("article");
+    card.className = `disc-tcard c${index % 4}`;
+    card.dataset.topicId = String(t.id);
+    // The cards fade in one after another; the stagger stops at the eighth so
+    // a long list does not take most of a second to finish arriving.
+    card.style.setProperty("--i", String(Math.min(index, 7)));
+
+    const head = document.createElement("header");
+    const number = document.createElement("span");
+    number.className = "disc-tn";
+    number.setAttribute("aria-hidden", "true");
+    number.textContent = String(index + 1);
+    head.appendChild(number);
+
+    const title = document.createElement("h5");
+    title.textContent = t.label || "";
+    head.appendChild(title);
+    card.appendChild(head);
+
+    // One sentence of the episode's own words, or -- when it had none to give
+    // -- the words that came up, so no card is ever blank.
+    if (t.summary) {
+      const quote = document.createElement("p");
+      quote.className = "disc-tq";
+      quote.textContent = t.summary;
+      card.appendChild(quote);
+    } else if (t.keywords && t.keywords.length > 0) {
+      const words = document.createElement("div");
+      words.className = "disc-tk";
+      const caption = document.createElement("small");
+      caption.textContent = "Words that came up";
+      words.appendChild(caption);
+      t.keywords.slice(0, 4).forEach((kw) => {
+        const chip = document.createElement("span");
+        chip.textContent = kw;
+        words.appendChild(chip);
+      });
+      card.appendChild(words);
+    }
+
+    const spans = (t.spans || []).filter(
+      (sp) => sp.start_seconds !== null && sp.start_seconds !== undefined
+    );
+
+    if (spans.length > 0 && timestampAvailable) {
+      const times = document.createElement("div");
+      times.className = "disc-tt";
+      spans.slice(0, 3).forEach((sp) => {
+        const sec = Math.max(0, Math.floor(Number(sp.start_seconds) || 0));
+        const clock = formatSecondsClock(sp.start_seconds);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.start = String(sec);
+        btn.setAttribute("aria-label", `Play from ${clock}`);
+        btn.appendChild(playIcon());
+        btn.appendChild(document.createTextNode(clock));
+        if (activeSeek && activeSeek.topicId === t.id && activeSeek.seconds === sec) {
+          btn.classList.add("is-active");
+        }
+        btn.addEventListener("click", () =>
+          seekPlayerTo(sp.start_seconds, btn, {
+            kind: "topic",
+            topicId: t.id,
+            label: t.label || "",
+          })
+        );
+        times.appendChild(btn);
+      });
+      card.appendChild(times);
+    }
+
+    return card;
+  }
+
+  function playIcon() {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 10 10");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", "M2 1l7 4-7 4z");
+    svg.appendChild(path);
+    return svg;
   }
 
   function scheduleTopicsPoll(videoId, timestampAvailable, delayMs) {
@@ -1253,6 +1500,9 @@ const PodLensDiscovery = (() => {
     stopPolling();
     activeDetail = null;
     ytPlayer = null;
+    ytPlayerReady = false;
+    pendingSeekSeconds = null;
+    hideNowPlaying();
     const mount = document.getElementById("discovery-yt-player-mount");
     if (mount) {
       while (mount.firstChild) mount.removeChild(mount.firstChild);
@@ -1267,6 +1517,11 @@ const PodLensDiscovery = (() => {
   async function openVideoPlayer(videoId) {
     showError("");
     stopPolling();
+    // Each episode starts with its first six topics, never the previous one's,
+    // and with no part of the last episode still "playing from".
+    topicsExpanded = false;
+    shownTopics = [];
+    hideNowPlaying();
     // Start from the offer, so the previous episode's summary never shows
     // under this episode's title while the detail request is in flight.
     renderSummaryOffer(
@@ -1427,6 +1682,15 @@ const PodLensDiscovery = (() => {
       if (activeDetail) {
         triggerWholeVideoSummary(activeDetail.video.video_id, { forceReprocess: true });
       }
+    });
+
+    document.getElementById("discovery-now-playing-back")?.addEventListener("click", () => {
+      goBackFromPlayer();
+    });
+
+    document.getElementById("discovery-topics-more")?.addEventListener("click", () => {
+      topicsExpanded = !topicsExpanded;
+      renderTopicCards(shownTopics, shownTopicsHaveTimes);
     });
 
     document.getElementById("discovery-player-bookmark-btn")?.addEventListener("click", () => {

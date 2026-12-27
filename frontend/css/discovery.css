@@ -1090,31 +1090,289 @@ body.discovery-body .site-header {
   line-height: 1.52;
 }
 
-.discovery-topics-list {
+/* ==========================================================================
+   Topic cards
+   --------------------------------------------------------------------------
+   One card per topic: a number, the title, one quoted sentence (or the words
+   that came up), a strip showing where in the episode it is discussed, and the
+   times themselves. Each card carries two colours of its own -- `--c` for the
+   number and dots, `--w` for the wash behind it -- so six cards read as six
+   places rather than as one grey list. The structural colours are the site's
+   own tokens; only the four topic hues are set here, and in dark mode the wash
+   is mixed from the hue and the surface so it never glares.
+   ========================================================================== */
+
+.disc-tgrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
 }
 
-.discovery-topic-card {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 12px 14px;
+.disc-tcard {
+  --c: #a9c8ff;
+  --w: #eaf2ff;
+  position: relative;
   display: flex;
   flex-direction: column;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  background: var(--w);
+  color: var(--text);
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.3, 1), box-shadow 0.22s;
+  animation: disc-tin 0.4s both;
+  animation-delay: calc(var(--i) * 50ms);
+}
+
+.disc-tcard.c1 {
+  --c: var(--yellow);
+  --w: #fff6dc;
+}
+
+.disc-tcard.c2 {
+  --c: #8fe0b5;
+  --w: #e6f8ee;
+}
+
+.disc-tcard.c3 {
+  --c: #ff9b78;
+  --w: #ffede6;
+}
+
+:root[data-theme="dark"] .disc-tcard {
+  --w: color-mix(in srgb, var(--c) 13%, var(--surface));
+}
+
+.disc-tcard header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.disc-tn {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--c);
+  /* Ink on every one of the four hues, in both themes: they are light. */
+  color: #12151f;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 18px;
+  transition: transform 0.22s;
+}
+
+.disc-tcard h5 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  line-height: 1.2;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+/* The episode's own words. Plain text, never a control: there is nothing to
+   press here, and three lines is as much as a card gives it. */
+.disc-tq {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Shown instead of a quote when the episode gave no whole sentence here. */
+.disc-tk {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
-.discovery-topic-title {
-  margin: 0;
-  font-size: 0.9rem;
-  font-weight: 700;
+.disc-tk small {
+  width: 100%;
+  font-size: 14px;
+  color: var(--muted);
 }
 
-.discovery-topic-summary {
+.disc-tk span {
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 3px 10px;
+  font-size: 15px;
+}
+
+/* The times sit at the foot of the card, so the rows of a grid line up on
+   them however long each quote is. */
+.disc-tt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+.disc-tt button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.disc-tt svg {
+  width: 9px;
+  fill: currentColor;
+}
+
+/* The time the player is on right now. */
+.disc-tt button.is-active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.disc-tt button:hover,
+.disc-tt button:focus-visible {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.disc-tcard:hover,
+.disc-tcard:focus-within {
+  transform: translateY(-5px);
+  box-shadow: 0 14px 30px rgba(18, 21, 31, 0.13);
+}
+
+.disc-tcard:hover .disc-tn,
+.disc-tcard:focus-within .disc-tn {
+  transform: rotate(-8deg) scale(1.1);
+}
+
+/* The card the reader came back to, pointed out for a moment and no longer. */
+.disc-tcard.is-returned {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@keyframes disc-tin {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* Show all / show fewer. */
+.disc-tmore {
+  display: block;
+  margin: 18px auto 0;
+  height: 44px;
+  padding: 0 24px;
+  border-radius: 99px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.disc-tmore:hover {
+  border-color: var(--border-strong);
+}
+
+@media (max-width: 1000px) {
+  .disc-tgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .disc-tgrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disc-tcard,
+  .disc-tcard * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .disc-tcard:hover,
+  .disc-tcard:focus-within {
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+   "Playing from…" bar
+   --------------------------------------------------------------------------
+   One compact strip directly under the player, saying which part is playing
+   and offering the way back to where the press came from.
+   ========================================================================== */
+
+.disc-nowplaying {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.disc-nowplaying p {
   margin: 0;
-  font-size: 0.82rem;
+  min-width: 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.disc-nowplaying-back {
+  flex: none;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.disc-nowplaying-back:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* The one line under the Topics heading saying what the cards show. */
+.discovery-topics-hint {
+  margin: 0 0 14px;
+  font-size: 0.88rem;
   color: var(--muted);
   line-height: 1.45;
 }
@@ -1127,29 +1385,6 @@ body.discovery-body .site-header {
   font-size: 0.82rem;
   color: var(--muted);
   line-height: 1.45;
-}
-
-.discovery-topic-spans {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.discovery-topic-span-btn {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--accent);
-  border-radius: var(--radius-sm);
-  padding: 2px 7px;
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.discovery-topic-span-btn:hover {
-  background: var(--accent-soft);
-  border-color: var(--accent);
 }
 
 .discovery-detailed-copy {

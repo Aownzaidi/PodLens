@@ -1281,6 +1281,28 @@ def get_segments_for_topic(db: Session, topic_id: int) -> list[TranscriptSegment
     )
 
 
+def get_segments_for_topics(
+    db: Session, topic_ids: list[int]
+) -> dict[int, list[TranscriptSegment]]:
+    """Linked segments for many topics in ONE query, keyed by topic id.
+
+    The per-topic version above costs one round trip per topic, which against a
+    remote database is the difference between one wait and a dozen.
+    """
+    if not topic_ids:
+        return {}
+    rows = db.execute(
+        select(TopicSegmentLink.topic_id, TranscriptSegment)
+        .join(TranscriptSegment, TranscriptSegment.id == TopicSegmentLink.segment_id)
+        .where(TopicSegmentLink.topic_id.in_(list(topic_ids)))
+        .order_by(TopicSegmentLink.topic_id.asc(), TranscriptSegment.segment_index.asc())
+    ).all()
+    grouped: dict[int, list[TranscriptSegment]] = {int(tid): [] for tid in topic_ids}
+    for topic_id, segment in rows:
+        grouped.setdefault(int(topic_id), []).append(segment)
+    return grouped
+
+
 def get_topics_for_segment(db: Session, segment_id: int) -> list[PodcastTopic]:
     return list(
         db.execute(
