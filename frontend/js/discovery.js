@@ -1271,111 +1271,71 @@ const PodLensDiscovery = (() => {
   }
 
   /**
-   * The earliest start of each topic, in time order.
-   *
-   * One row per topic rather than one per span: this column is read as a
-   * chapter list, and three jumps per topic would bury the shape of the
-   * episode. The spans themselves are still all on the topic's own card.
-   */
-  function topicStartTimes(items, timestampAvailable) {
-    if (!timestampAvailable) return [];
-    const out = [];
-    (items || []).forEach((t) => {
-      const starts = (t.spans || [])
-        .map((sp) => sp.start_seconds)
-        .filter((s) => s !== null && s !== undefined)
-        .map((s) => Math.max(0, Math.floor(Number(s) || 0)));
-      if (starts.length === 0) return;
-      out.push({
-        seconds: Math.min.apply(null, starts),
-        label: t.label || "",
-        topicId: t.id,
-      });
-    });
-    out.sort((a, b) => a.seconds - b.seconds);
-    return out;
-  }
-
-  /**
    * Draw the column beside the player.
    *
-   * The description's own chapters are the first choice and are shown exactly
-   * as before. Only when the description carried none does this column fall
-   * back to the summary's topics, and then it says which of the four things is
-   * true: no summary yet, topics still being worked out, topics with times, or
-   * an episode whose topics carry no times at all.
+   * It shows the episode's OWN chapters and nothing else. The AI topics are
+   * never listed here -- they are not "parsed from YouTube description
+   * metadata", and listing them under that heading was what replaced a real
+   * chapter list with topic labels. With no chapters there is one line, or one
+   * small button down to the topic cards, and no count or source line.
    */
   function renderChaptersPanel() {
     const list = document.getElementById("discovery-timestamps-list");
-    const topicList = document.getElementById("discovery-topic-times-list");
     const empty = document.getElementById("discovery-timestamps-empty");
     const countPill = document.getElementById("discovery-timestamps-count");
+    const source = document.getElementById("discovery-timestamps-source");
+    const seeTopics = document.getElementById("discovery-timestamps-see-topics");
     if (!list) return;
 
     while (list.firstChild) list.removeChild(list.firstChild);
-    if (topicList) {
-      while (topicList.firstChild) topicList.removeChild(topicList.firstChild);
-      topicList.hidden = true;
-    }
+    if (seeTopics) seeTopics.hidden = true;
 
-    // 1. Description timestamps: unchanged, and always preferred.
+    // 1. The episode's own chapters: the only thing ever listed in this card.
     if (chapterTimestamps.length > 0) {
+      if (countPill) countPill.hidden = false;
       if (countPill) countPill.textContent = String(chapterTimestamps.length);
+      if (source) source.hidden = false;
       if (empty) empty.hidden = true;
       chapterTimestamps.forEach((ts) => list.appendChild(descriptionTimeButton(ts)));
       return;
     }
 
-    // 2. The topics the summary found, when they have real times.
-    const times = topicStartTimes(shownTopics, shownTopicsHaveTimes);
-    if (times.length > 0 && topicList) {
-      if (countPill) countPill.textContent = String(times.length);
-      if (empty) empty.hidden = true;
-      topicList.hidden = false;
-      times.forEach((t) => topicList.appendChild(topicTimeButton(t)));
-      return;
-    }
-
-    // 3. Nothing to press: say why, in the words that fit this episode.
-    if (countPill) countPill.textContent = "0";
+    // 2. No chapters: nothing here was parsed from YouTube, so the count and
+    //    the source line go away and one line says where the reader stands.
+    if (countPill) countPill.hidden = true;
+    if (source) source.hidden = true;
     if (!empty) return;
-    empty.hidden = false;
+
     // The topics' own answer is read first where there is one: it arrives after
     // the summary, so "ready" or "failed" here means a summary exists whatever
     // else is on the page.
     if (topicsPhase === "pending" || summaryPhase === "working") {
+      empty.hidden = false;
       empty.textContent = "Topics are being prepared.";
-    } else if (topicsPhase === "none" && summaryPhase === "none") {
-      empty.textContent = "Get summary to see topics with times.";
-    } else {
-      empty.textContent = "No timestamps available for this video.";
+      return;
     }
+    if (topicsPhase === "none" && summaryPhase === "none") {
+      empty.hidden = false;
+      empty.textContent = "Get summary to see topics with times.";
+      return;
+    }
+    if (shownTopics.length > 0 && seeTopics) {
+      // The topics exist; they are read on their own cards, not here.
+      empty.hidden = true;
+      seeTopics.hidden = false;
+      return;
+    }
+    empty.hidden = false;
+    empty.textContent = "No timestamps available for this video.";
   }
 
-  /** A topic's start, pressed the same way a description chapter is. */
-  function topicTimeButton(entry) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "discovery-ts-btn";
-
-    const timeSpan = document.createElement("span");
-    timeSpan.className = "discovery-ts-time";
-    timeSpan.textContent = formatSecondsClock(entry.seconds);
-    btn.appendChild(timeSpan);
-
-    const labelSpan = document.createElement("span");
-    labelSpan.className = "discovery-ts-label";
-    labelSpan.textContent = entry.label;
-    btn.appendChild(labelSpan);
-
-    btn.addEventListener("click", () =>
-      seekPlayerTo(entry.seconds, btn, {
-        kind: "timestamp",
-        scrollY: window.scrollY,
-        button: btn,
-      })
-    );
-    return btn;
+  /** Take the reader down to the topic cards, clear of the sticky header. */
+  function scrollToTopicCards() {
+    const wrap = document.getElementById("discovery-topics-wrap");
+    if (!wrap) return;
+    const header = document.querySelector(".site-header");
+    const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
+    scrollWindowTo(window.scrollY + wrap.getBoundingClientRect().top - headerBottom - 16);
   }
 
   function renderTimestamps(timestamps) {
@@ -1904,7 +1864,13 @@ const PodLensDiscovery = (() => {
     const topRow = document.querySelector(".disc-top");
     if (topRow) topRow.hidden = true;
     document.getElementById("discovery-player-view").hidden = false;
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    // Stop with the player in view, just below the sticky header -- not at the
+    // very top of the page, which left the reader scrolling down to the video
+    // they had just pressed play on. The frame has a fixed 16/9 aspect ratio,
+    // so its height is known before the embed loads; only what sits ABOVE it
+    // can still move, which is why this is done again once the detail has
+    // rendered. scrollWindowTo honours prefers-reduced-motion.
+    scrollPlayerIntoView();
 
     try {
       const detail = await apiJson(`/discovery/videos/${encodeURIComponent(videoId)}`);
@@ -1952,6 +1918,11 @@ const PodLensDiscovery = (() => {
           "Read the whole episode in a minute: the gist, the key points and the topics covered."
         );
       }
+
+      // The title, the channel line and the badges above the player have their
+      // real text now, so the player may have moved since the first scroll.
+      // A press made in between is not overridden: that one is the reader's.
+      if (returnTo === null) scrollPlayerIntoView();
     } catch (err) {
       showError(err.message);
       renderSummaryError(err.message);
@@ -2066,6 +2037,12 @@ const PodLensDiscovery = (() => {
       renderTopicCards(shownTopics, shownTopicsHaveTimes);
     });
 
+    document
+      .getElementById("discovery-timestamps-see-topics")
+      ?.addEventListener("click", () => {
+        scrollToTopicCards();
+      });
+
     document.getElementById("discovery-player-bookmark-btn")?.addEventListener("click", () => {
       if (activeDetail) toggleBookmark(activeDetail.video);
     });
@@ -2139,24 +2116,29 @@ const PodLensDiscovery = (() => {
       setInterests: (list) => {
         activeInterests = Array.isArray(list) ? list.slice() : [];
       },
-      // The column beside the player: its four states are driven only by what
-      // the page already knows, so the test sets those facts and reads back
-      // what the column shows.
+      // The column beside the player: its states are driven only by what the
+      // page already knows, so the test sets those facts and reads back what
+      // the column shows.
       renderTimestamps,
       renderTopics,
       renderSummaryOffer,
+      renderSummaryResult,
       renderSummaryLoading,
-      topicStartTimes,
+      scrollToTopicCards,
       chaptersState: () => {
         const list = document.getElementById("discovery-timestamps-list");
-        const topicList = document.getElementById("discovery-topic-times-list");
         const empty = document.getElementById("discovery-timestamps-empty");
+        const countPill = document.getElementById("discovery-timestamps-count");
+        const source = document.getElementById("discovery-timestamps-source");
+        const seeTopics = document.getElementById("discovery-timestamps-see-topics");
         const label = (btn) =>
           (btn.children || []).map((c) => c.textContent || "").join(" ").trim();
         return {
           descriptionCount: list ? list.children.length : 0,
-          topicTimes: topicList ? (topicList.children || []).map(label) : [],
-          topicTimesHidden: topicList ? topicList.hidden !== false : true,
+          listed: list ? (list.children || []).map(label) : [],
+          countShown: countPill ? countPill.hidden === false : false,
+          sourceShown: source ? source.hidden === false : false,
+          seeTopicsShown: seeTopics ? seeTopics.hidden === false : false,
           note: empty && empty.hidden === false ? empty.textContent || "" : "",
         };
       },

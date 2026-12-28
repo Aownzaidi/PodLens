@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>PodLens — Podcast Discovery &amp; AI Video Summary</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=55" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=56" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,13 +12,13 @@
   href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=55" />
-<link rel="stylesheet" href="css/discovery.css?v=55" />
-<script src="js/theme.js?v=55"></script>
+<link rel="stylesheet" href="css/styles.css?v=56" />
+<link rel="stylesheet" href="css/discovery.css?v=56" />
+<script src="js/theme.js?v=56"></script>
 <!-- Also in <head>, and for the same reason: it decides, before the first
      paint, whether the header is drawn with an account and an action in it.
      A display hint for this tab only; the server still says who you are. -->
-<script src="js/session-hint.js?v=55"></script>
+<script src="js/session-hint.js?v=56"></script>
 </head>
 <body class="discovery-body">
 
@@ -30,7 +30,7 @@
 <header class="site-header">
   <div class="container header-inner">
     <a href="/" class="brand-wrapper" id="discovery-brand-link" title="Back to My videos">
-      <img src="logo.webp?v=55" alt="" class="brand-logo" width="28" height="28" />
+      <img src="logo.webp?v=56" alt="" class="brand-logo" width="28" height="28" />
       <span class="brand-meta">
         <span class="brand-name">PodLens</span>
       </span>
@@ -436,25 +436,29 @@
       <!-- Right Column: Description Timestamps / Chapters -->
       <aside class="discovery-chapters-col" aria-label="Video description timestamps">
         <article class="discovery-card discovery-chapters-card">
+          <!-- The subtitle and the count describe the episode's OWN chapters,
+               so both are hidden when there are none: nothing else shown in
+               this card was parsed from YouTube, and a "0" beside a sentence
+               about topics would be counting the wrong thing. -->
           <div class="discovery-chapters-header">
             <div>
               <h3 class="discovery-card-title">Video chapters &amp; timestamps</h3>
-              <p class="discovery-card-subtitle">Parsed from YouTube description metadata</p>
+              <p class="discovery-card-subtitle" id="discovery-timestamps-source">Parsed from YouTube description metadata</p>
             </div>
             <span class="discovery-count-pill" id="discovery-timestamps-count">0</span>
           </div>
 
           <div id="discovery-timestamps-list" class="discovery-timestamps-list"></div>
 
-          <!-- Second choice, and only when the description carried no chapters:
-               the topics the summary worked out, in time order, pressed the
-               same way. js/discovery.js fills this from the topics the page has
-               already loaded, so nothing extra is requested for it. -->
-          <div id="discovery-topic-times-list" class="discovery-timestamps-list" hidden></div>
-
           <p id="discovery-timestamps-empty" class="discovery-empty-copy" hidden>
             No timestamps were provided in this video's YouTube description.
           </p>
+
+          <!-- The AI topics are never listed here; they live in the topic cards
+               under the summary, which this button simply takes the reader to. -->
+          <button type="button" id="discovery-timestamps-see-topics" class="discovery-btn-secondary disc-see-topics" hidden>
+            See topics below
+          </button>
         </article>
       </aside>
     </div>
@@ -465,7 +469,7 @@
 </main>
 
 <!-- The hero's wave and its off-screen pause, shared with My videos. -->
-<script defer src="js/hero.js?v=55"></script>
-<script defer src="js/discovery.js?v=55"></script>
+<script defer src="js/hero.js?v=56"></script>
+<script defer src="js/discovery.js?v=56"></script>
 </body>
 </html>

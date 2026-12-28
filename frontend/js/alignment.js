@@ -243,6 +243,23 @@ const PodLensAlignment = (() => {
     return !!view && !view.hidden;
   }
 
+  /**
+   * Open or close the transcript panel.
+   *
+   * Its Close button belongs to the panel, so the two are always set together:
+   * a Close button on its own, with nothing open to close, was offering the
+   * reader an action that did nothing.
+   */
+  function setTranscriptPanelOpen(open) {
+    show("alignment-transcript-panel", !!open);
+    show("alignment-close-ingest-btn", !!open);
+  }
+
+  function isTranscriptPanelOpen() {
+    const panel = el("alignment-transcript-panel");
+    return !!panel && !panel.hidden;
+  }
+
   // ---- What the Timeline page is showing right now ------------------------
 
   // One sentence per state. A finished page says nothing at all: the chart and
@@ -315,10 +332,10 @@ const PodLensAlignment = (() => {
     // The upload panel is the whole point of the "unavailable" state, so it is
     // opened rather than merely offered.
     if (stage === "unavailable") {
-      show("alignment-transcript-panel", true);
+      setTranscriptPanelOpen(true);
       if (viewVideoId) refreshIngestCapabilities(viewVideoId);
     } else if (!showManage) {
-      show("alignment-transcript-panel", false);
+      setTranscriptPanelOpen(false);
     }
   }
 
@@ -598,7 +615,7 @@ const PodLensAlignment = (() => {
     setMessage("");
     setError("");
     setIngestStatus("");
-    show("alignment-transcript-panel", false);
+    setTranscriptPanelOpen(false);
     setProgress(false);
     setText("alignment-video-title", "");
     setText("alignment-video-id", "");
@@ -649,8 +666,7 @@ const PodLensAlignment = (() => {
         `Transcript v${transcript.version_number} · ${transcript.segment_count} segments · ` +
           `${transcript.timestamp_available ? "real timestamps" : "no timestamps (episode progress only)"}`
       );
-      show("alignment-transcript-panel", false);
-      show("alignment-close-ingest-btn", true);
+      setTranscriptPanelOpen(false);
       setButtons({ canRun: true, canCancel: false });
     } catch (err) {
       if (videoId !== viewVideoId) return;
@@ -659,7 +675,6 @@ const PodLensAlignment = (() => {
         "alignment-transcript-line",
         "No transcript available for this podcast. Upload one or fetch captions below before aligning comments."
       );
-      show("alignment-close-ingest-btn", false);
       setButtons({ canRun: false, canCancel: false });
       // A missing transcript is an expected state, not an error banner.
       if (err.status !== 404) setError(err.message);
@@ -1239,15 +1254,13 @@ const PodLensAlignment = (() => {
     }
     if (manageBtn) {
       manageBtn.addEventListener("click", () => {
-        const panel = el("alignment-transcript-panel");
-        if (panel) {
-          panel.hidden = !panel.hidden;
-          if (!panel.hidden && viewVideoId) refreshIngestCapabilities(viewVideoId);
-        }
+        const open = !isTranscriptPanelOpen();
+        setTranscriptPanelOpen(open);
+        if (open && viewVideoId) refreshIngestCapabilities(viewVideoId);
       });
     }
     if (closeIngestBtn) {
-      closeIngestBtn.addEventListener("click", () => show("alignment-transcript-panel", false));
+      closeIngestBtn.addEventListener("click", () => setTranscriptPanelOpen(false));
     }
     if (uploadTrBtn) uploadTrBtn.addEventListener("click", () => handleUploadTranscript());
     if (uploadAudioBtn) uploadAudioBtn.addEventListener("click", () => handleUploadAudio());

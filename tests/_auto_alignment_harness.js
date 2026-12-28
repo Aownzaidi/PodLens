@@ -541,6 +541,50 @@ async function scenarioStaleIsRealignedOnce() {
   check("exactly once", calls.start === 1, `start=${calls.start}`);
 }
 
+// 11. the panel's Close button is only ever offered with the panel open.
+async function scenarioCloseButtonFollowsThePanel() {
+  const notFound = new Error("no transcript");
+  notFound.status = 404;
+  const panelOpen = () => el("alignment-transcript-panel").hidden === false;
+  const closeOffered = () => el("alignment-close-ingest-btn").hidden === false;
+
+  // a) A transcript exists: the panel is shut, so there is nothing to close.
+  resetWorld({
+    transcriptStates: ["ready"],
+    alignmentStatuses: [{ lifecycle_status: "completed" }],
+    overview: { currentness_status: "current_verified", run_id: 2 },
+  });
+  await openView("vid000000c");
+  check("a finished page keeps the panel shut", panelOpen() === false);
+  check("and offers no Close button", closeOffered() === false);
+
+  // b) No English transcript: the panel is opened, so Close belongs with it.
+  resetWorld({
+    transcriptStates: ["unavailable"],
+    transcriptError: notFound,
+    alignmentStatuses: [{ lifecycle_status: "not_started" }],
+    overview: { currentness_status: "unavailable", run_id: null },
+  });
+  await openView("vid000000d");
+  A.autoPrepare("vid000000d");
+  await settle();
+  check("an open panel offers Close", panelOpen() === true && closeOffered() === true,
+    `open=${panelOpen()} close=${closeOffered()}`);
+
+  // c) Nothing tried yet: the panel is shut again, and so is Close.
+  resetWorld({
+    transcriptStates: ["none"],
+    transcriptError: notFound,
+    alignmentStatuses: [{ lifecycle_status: "not_started" }],
+    overview: { currentness_status: "unavailable", run_id: null },
+  });
+  await openView("vid000000e");
+  A.autoPrepare("vid000000e");
+  await settle();
+  check("a shut panel offers no Close", panelOpen() === false && closeOffered() === false,
+    `open=${panelOpen()} close=${closeOffered()}`);
+}
+
 // 10. coming back to an episode in the same page load does not start it again.
 //     This is the one-start budget itself: the driver is restarted from scratch
 //     for every episode opened, so only a record of which videos have already
@@ -586,6 +630,7 @@ async function scenarioComingBackStartsNothing() {
   await scenarioPreparingTimesOut();
   await scenarioStaleIsRealignedOnce();
   await scenarioComingBackStartsNothing();
+  await scenarioCloseButtonFollowsThePanel();
 
   if (failures.length) {
     console.log("FAILURES:\n" + failures.map((f) => " - " + f).join("\n"));

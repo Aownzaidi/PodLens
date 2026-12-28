@@ -150,17 +150,55 @@ def test_the_chapters_column_behaves_in_node():
     assert "ALL_BEHAVIOUR_CHECKS_PASSED" in output, output
 
 
-def test_the_chapters_column_asks_for_nothing_of_its_own():
-    """It is drawn from the topics the summary block already loaded."""
+def test_the_chapters_column_lists_only_the_episodes_own_chapters():
+    """The AI topics are never listed beside the player.
+
+    This replaces an earlier check that the column fell back to the topics.
+    Listing them there put topic labels under "Parsed from YouTube description
+    metadata", which is not where they came from, so the fallback was removed
+    and the column now offers one line, or one button down to the topic cards.
+    """
     source = DISCOVERY_JS.read_text(encoding="utf-8")
     start = source.index("function renderChaptersPanel(")
-    end = source.index("\n  }", source.index("empty.textContent = \"No timestamps", start))
+    end = source.index("\n  }", source.index('empty.textContent = "No timestamps', start))
     body = source[start:end]
     assert "apiJson" not in body and "fetch(" not in body, (
         "the chapters column is making a request of its own"
     )
+    # The helpers that built the topic list are gone, not merely unused.
+    for gone in ("topicStartTimes", "topicTimeButton", "discovery-topic-times-list"):
+        assert gone not in source, f"{gone} still lists AI topics beside the player"
+
     html = DISCOVERY_HTML.read_text(encoding="utf-8")
-    assert 'id="discovery-topic-times-list"' in html
+    assert 'id="discovery-topic-times-list"' not in html
+    assert 'id="discovery-timestamps-see-topics"' in html
+    assert "See topics below" in html
+    # The count and the source line describe the episode's own chapters, so
+    # both must be hideable when there are none.
+    assert 'id="discovery-timestamps-source"' in html
+    # The button is wired to the scroll (the harness checks what the scroll does).
+    assert 'getElementById("discovery-timestamps-see-topics")' in source
+    assert "scrollToTopicCards()" in source
+
+
+def test_opening_an_episode_stops_at_the_player():
+    """Point 3: the page must not be sent to its very top on a press."""
+    source = DISCOVERY_JS.read_text(encoding="utf-8")
+    start = source.index("async function openVideoPlayer(")
+    end = source.index("\n  }\n\n  // --- Boot & Event Wiring", start)
+    body = source[start:end]
+    assert "window.scrollTo({ top: 0" not in body, (
+        "opening an episode still jumps to the top of the page"
+    )
+    assert body.count("scrollPlayerIntoView()") >= 2, (
+        "the player is not put back in view once the detail has rendered"
+    )
+    # scrollPlayerIntoView measures the sticky header rather than assuming it,
+    # and goes through scrollWindowTo, which honours reduced motion.
+    aligner = source[source.index("function scrollPlayerIntoView(") :]
+    aligner = aligner[: aligner.index("\n  }")]
+    assert ".site-header" in aligner and "scrollWindowTo(" in aligner
+    assert "prefers-reduced-motion" in source
 
 
 def test_the_summary_wait_no_longer_promises_minutes():

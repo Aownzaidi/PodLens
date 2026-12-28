@@ -906,3 +906,90 @@ def test_the_building_state_polling_behaves_correctly_in_node():
     output = (result.stdout or "") + (result.stderr or "")
     assert "ALL_BEHAVIOUR_CHECKS_PASSED" in output, output
     assert result.returncode == 0, output
+
+
+# ---------------------------------------------------------------------------
+# I. The chapters a long description carries must survive being cached
+# ---------------------------------------------------------------------------
+
+
+class _FakeYouTube:
+    """A videos.list stand-in that counts how often it was asked."""
+
+    def __init__(self, meta):
+        self._meta = meta
+        self.calls = 0
+
+    def fetch_video_metadata(self, video_id):
+        self.calls += 1
+        return self._meta
+
+
+def _long_description_with_late_chapters() -> str:
+    """A real episode's shape: a wall of links, then the chapter list.
+
+    The chapters of a long podcast description start well past the first
+    thousand characters -- "Elon Musk: War, AI, Aliens ... #400" is the episode
+    this was measured on -- so any copy of the description that keeps only the
+    beginning carries none of them.
+    """
+    filler = "\n".join(f"Sponsor link number {i}: https://example.invalid/{i}" for i in range(40))
+    assert len(filler) > 1000
+    chapters = "\n".join(
+        [
+            "0:00 - Introduction",
+            "1:06:40 - Aliens",
+            "1:23:20 - God",
+            "1:40:00 - Diablo 4 and video games",
+        ]
+    )
+    return f"{filler}\n\nTIMESTAMPS:\n{chapters}\n"
+
+
+def test_description_chapters_survive_a_cached_detail_read(discovery_client):
+    """The bug: opening the episode again replaced its chapters with nothing.
+
+    The detail page builds its chapter list from the description, and the card
+    written to the per-video cache keeps only the first 1000 characters. The
+    saved-pool read already refuses such a copy, but the per-video cache reads
+    did not, so the second and every later open of a long-description episode
+    came back with an empty `timestamps` list -- and the panel beside the player
+    then had nothing of the episode's own to show.
+    """
+    from app.services.youtube_service import VideoMetadata
+    from app.services.discovery_service import get_discovery_video_detail
+
+    _, SessionLocal = discovery_client
+    meta = VideoMetadata(
+        video_id="lex400xxxxx",
+        title="Elon Musk: War, AI, Aliens",
+        channel_title="Lex Fridman Podcast",
+        channel_id="UC_lex",
+        description=_long_description_with_late_chapters(),
+        published_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        thumbnail_url=None,
+        view_count=10,
+        like_count=1,
+        comment_count=1,
+        duration_seconds=30000,
+    )
+    yt = _FakeYouTube(meta)
+    settings = Settings(_env_file=None)
+
+    with SessionLocal() as db:
+        first = get_discovery_video_detail(
+            db, video_id="lex400xxxxx", settings=settings, youtube_service=yt
+        )
+    labels = [t.label for t in first.timestamps]
+    assert "Aliens" in labels and "God" in labels, labels
+    assert yt.calls == 1
+
+    # Opened again: this one is answered from the cache the first read wrote.
+    with SessionLocal() as db:
+        second = get_discovery_video_detail(
+            db, video_id="lex400xxxxx", settings=settings, youtube_service=yt
+        )
+    assert [t.label for t in second.timestamps] == labels, (
+        "a cached read lost the episode's own chapters"
+    )
+    assert [t.seconds for t in second.timestamps] == [t.seconds for t in first.timestamps]

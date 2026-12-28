@@ -837,6 +837,13 @@ def acquire_youtube_captions(
                 return _caption_acquire_response(db, video_id, saved)
 
         _validate_podcast_video(settings, video_id)
+        # Everything this session was needed for above -- the ownership check
+        # and the saved-transcript lookup -- is done, and both were read-only.
+        # prepare_transcript works in sessions of its own and may wait on the
+        # per-video lock and then on the network, so this one lets its pooled
+        # connection go first rather than holding it for the whole wait. The
+        # reads afterwards simply begin a new transaction on the same session.
+        db.rollback()
         outcome = prepare_transcript(
             video_id,
             session_factory=session_factory_for_db(db),
