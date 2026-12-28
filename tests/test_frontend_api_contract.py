@@ -689,11 +689,16 @@ def test_actionable_statuses_offer_plain_alignment(currentness_js_source, status
     assert 'node("button", "cyber-btn-secondary currentness-action", "Align comments")' in (
         currentness_js_source
     )
-    # The strip's action calls trigger(false): plain, so still-valid decisions
-    # are reused instead of everything being recomputed.
-    assert "onAlign: () => trigger(false)" in (FRONTEND / "js" / "alignment.js").read_text(
-        encoding="utf-8"
+    # currentness.js keeps the capability -- a caller that passes onAlign still
+    # gets a plain-alignment button, never a forced full re-run -- but the
+    # alignment view no longer passes one. A run now starts, is followed and is
+    # retried by the view itself, and a second "Align comments" inside the
+    # status box was a duplicate of the one in the action row.
+    alignment_js = (FRONTEND / "js" / "alignment.js").read_text(encoding="utf-8")
+    assert "onAlign" not in alignment_js, (
+        "the alignment view is offering the status box's duplicate Align button again"
     )
+    assert "trigger(false)" in alignment_js, "the view can no longer start a plain run"
 
 
 def _js_meta_entry(source: str, status: str) -> dict[str, str]:

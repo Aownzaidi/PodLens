@@ -868,6 +868,16 @@ const PodLensApp = (() => {
         headerPill.hidden = false;
       }
 
+      // The dashboard answered, so this episode's comment analysis is finished.
+      // That is the moment the transcript and the alignment can be prepared
+      // without anyone pressing anything -- and it is done from here, not from
+      // the Timeline view, so it runs whichever of the four pages is open.
+      if (dashboardData.video && dashboardData.video.video_id
+          && typeof PodLensAlignment !== "undefined"
+          && typeof PodLensAlignment.autoPrepare === "function") {
+        PodLensAlignment.autoPrepare(dashboardData.video.video_id);
+      }
+
       // Render Overview & init Comments.
       // Only the duration measured for *this* analysis is ever shown. An episode
       // opened from My videos is called without one, so nothing is passed.

@@ -8,7 +8,7 @@
      browser which ignores these tags and asks for /favicon.ico anyway gets a
      file instead of a 404. Both are served by the StaticFiles mount, so no
      route and no backend change is involved. -->
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=54" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=55" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <!-- Bricolage Grotesque for headings, Figtree for body text. Neither is
      vendored in this repo (there is no frontend/fonts directory), so both come
@@ -20,15 +20,15 @@
   href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=54" />
+<link rel="stylesheet" href="css/styles.css?v=55" />
 <!-- In <head> on purpose: applies a stored light/dark choice before the first
      paint. Light is the default for a new visitor, so there is nothing to apply
      unless dark was explicitly chosen. -->
-<script src="js/theme.js?v=54"></script>
+<script src="js/theme.js?v=55"></script>
 <!-- Also in <head>, and for the same reason: it decides, before the first
      paint, whether the header is drawn with an account in it. A display hint
      for this tab only; /auth/me is still what says who you are. -->
-<script src="js/session-hint.js?v=54"></script>
+<script src="js/session-hint.js?v=55"></script>
 <!-- html2pdf is NOT loaded here. It is ~0.3 MB and only the report export uses
      it, so js/report.js fetches it from the CDN on the first export instead. -->
 </head>
@@ -58,7 +58,7 @@
          wordmark next to it, so it carries an empty alt rather than repeating
          the name. -->
     <button type="button" class="brand-wrapper" id="brand-home-link" title="Back to My videos">
-      <img src="logo.webp?v=54" alt="" class="brand-logo" width="28" height="28" />
+      <img src="logo.webp?v=55" alt="" class="brand-logo" width="28" height="28" />
       <span class="brand-meta">
         <span class="brand-name">PodLens</span>
       </span>
@@ -676,25 +676,43 @@
         <div class="tl-facts" id="tl-facts"></div>
       </header>
 
+      <!-- Where this episode's transcript and alignment have got to, in one
+           sentence. The alignment module writes it with textContent and hides
+           the box when a finished page has nothing left to announce. -->
+      <div id="alignment-stage" class="alignment-message" role="status" hidden></div>
+
       <div id="alignment-message" class="alignment-message" role="status" hidden></div>
       <div id="alignment-error" class="error-banner" role="alert" hidden></div>
 
-      <!-- Trigger / cancel controls -->
-      <div class="alignment-action-row">
-        <button type="button" id="alignment-run-btn" class="cyber-btn-analyze alignment-action-btn" disabled>
+      <!-- One action at a time, and usually none at all: the transcript is
+           prepared and the comments are aligned by the page itself. The run
+           button appears only when this episode has no transcript yet ("Align
+           comments") or an attempt failed ("Try again"), and the transcript
+           panel only when there is something for the reader to upload. -->
+      <div class="alignment-action-row" id="alignment-action-row" hidden>
+        <button type="button" id="alignment-run-btn" class="cyber-btn-analyze alignment-action-btn" hidden>
           Align comments
         </button>
-        <button type="button" id="alignment-force-btn" class="cyber-btn-secondary" disabled>
+        <button type="button" id="alignment-manage-transcript-btn" class="cyber-btn-secondary" hidden>
+          Upload / manage transcript
+        </button>
+      </div>
+
+      <!-- Retired from the page now that a run starts, is followed and is
+           retried on its own: Force re-align, Cancel and Refresh had nothing
+           left to offer a reader, and a half-finished automatic run is not
+           something to invite anyone to cancel. The elements stay here, inside
+           a hidden wrapper, because the alignment module and its contract test
+           still wire them and the endpoints behind them are unchanged. -->
+      <div id="alignment-retired-controls" hidden aria-hidden="true">
+        <button type="button" id="alignment-force-btn" class="cyber-btn-secondary" disabled hidden>
           Force re-align
         </button>
         <button type="button" id="alignment-cancel-btn" class="cyber-btn-del" hidden>
           Cancel
         </button>
-        <button type="button" id="alignment-refresh-btn" class="cyber-btn-secondary">
+        <button type="button" id="alignment-refresh-btn" class="cyber-btn-secondary" hidden>
           Refresh
-        </button>
-        <button type="button" id="alignment-manage-transcript-btn" class="cyber-btn-secondary">
-          Upload / manage transcript
         </button>
       </div>
 
@@ -878,22 +896,22 @@
 
 <!-- Frontend Scripts (Cache-busted) -->
 <!-- auth.js first: app.js waits on PodLensAuth.init() before loading any data. -->
-<script defer src="js/auth.js?v=54"></script>
+<script defer src="js/auth.js?v=55"></script>
 <!-- Presentation only. Loaded before app.js, which calls into it from navigateTo. -->
-<script defer src="js/motion.js?v=54"></script>
+<script defer src="js/motion.js?v=55"></script>
 <!-- The hero's wave and its off-screen pause, shared with Discover. Before
      app.js, which asks it to build this page's wave. -->
-<script defer src="js/hero.js?v=54"></script>
-<script defer src="js/api.js?v=54"></script>
+<script defer src="js/hero.js?v=55"></script>
+<script defer src="js/api.js?v=55"></script>
 <!-- wave.js before dashboard.js, which asks it to load the episode's wave. -->
-<script defer src="js/wave.js?v=54"></script>
-<script defer src="js/dashboard.js?v=54"></script>
-<script defer src="js/comments.js?v=54"></script>
-<script defer src="js/report.js?v=54"></script>
-<script defer src="js/currentness.js?v=54"></script>
-<script defer src="js/timeline.js?v=54"></script>
-<script defer src="js/matches.js?v=54"></script>
-<script defer src="js/alignment.js?v=54"></script>
-<script defer src="js/app.js?v=54"></script>
+<script defer src="js/wave.js?v=55"></script>
+<script defer src="js/dashboard.js?v=55"></script>
+<script defer src="js/comments.js?v=55"></script>
+<script defer src="js/report.js?v=55"></script>
+<script defer src="js/currentness.js?v=55"></script>
+<script defer src="js/timeline.js?v=55"></script>
+<script defer src="js/matches.js?v=55"></script>
+<script defer src="js/alignment.js?v=55"></script>
+<script defer src="js/app.js?v=55"></script>
 </body>
 </html>
