@@ -66,6 +66,7 @@ from app.services.summarization_service import (
     _supports_reasoning_effort,
     estimate_token_count,
 )
+from app.services.transcript_preparation_service import prepare_transcript
 from app.services.topic_service import (
     TopicExtractionService,
     compute_transcript_content_hash,
@@ -859,11 +860,16 @@ def generate_whole_video_summary(
     transcript_id: int | None = None
     caption_failure_msg: str | None = None
 
-    with timings.step("acquire_transcript"), session_factory() as db:
-        # A transcript already stored for this video is reused here, inside
-        # acquire_captions, without calling any transcript API.
-        outcome = cap_svc.acquire_captions(
-            db, video_id, preferred_language="en", force_refresh=False
+    with timings.step("acquire_transcript"):
+        # The shared preparation path: a transcript already stored for this video
+        # is reused without calling any transcript API, two callers arriving
+        # together cost one paid call, and a refusal is remembered.
+        outcome = prepare_transcript(
+            video_id,
+            session_factory=session_factory,
+            settings=cfg,
+            caption_service=cap_svc,
+            preferred_language="en",
         )
         if outcome.outcome_status == "available" and outcome.transcript is not None:
             transcript_id = outcome.transcript.id

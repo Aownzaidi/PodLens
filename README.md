@@ -104,6 +104,7 @@ Edit `.env`:
 - `LLM_API_KEY`, `LLM_MODEL` — required for audience summary/topic generation. Leave `LLM_API_KEY` empty to run without this feature; the dashboard will clearly show "insights unavailable".
 - `SENTIMENT_MODEL_DIR`, `SPAM_MODEL_DIR` — paths to your trained model folders (defaults point at `model_artifacts/...`).
 - `SPAM_LABEL_MAP`, `SENTIMENT_LABEL_MAP` — only needed if your model's `config.json` doesn't already have a clear `id2label` mapping (see section 13).
+- `AUTO_TRANSCRIPT_ON_ANALYZE` — default `true`. When a URL is submitted on **My videos**, the transcript is prepared in the background on its own thread, beside the comment analysis, so ALIGNMENT has one ready without the reader fetching it by hand. A transcript that is already saved costs nothing: the database is checked first, with no lock and no external call. Analyze, Discover's **Get summary** and the manual **Fetch YouTube captions** button share one lock per video, so two of them arriving together cost one call rather than two. A refusal is remembered in `youtube_search_cache` — a confirmed "no captions" for 7 days, a network failure, a block or exhausted credits for 10 minutes — and nothing external is called while it is remembered. A transcript failure is only logged: it never changes the analysis or its response time. Set to `false` to prepare transcripts only when asked; the other two entry points keep working either way. An empty `TRANSCRIPT_API_KEY` remains the off switch for the paid provider.
 
 ### Getting a YouTube Data API key
 

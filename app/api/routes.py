@@ -51,6 +51,12 @@ from app.services.caption_service import YouTubeCaptionService
 from app.services.llm_service import LLMService
 from app.services.sentiment_service import SentimentService
 from app.services.spam_service import SpamService
+from app.services.transcript_preparation_service import (
+    describe_transcript_state,
+    prepare_transcript,
+    session_factory_for_db,
+    start_background_transcript_preparation,
+)
 from app.services.transcript_service import (
     COMMENT_ONLY_CONFIRMATION_PROMPT,
     inspect_transcript_availability,
@@ -113,6 +119,32 @@ def _run_pipeline_background(analysis_id: int, url: str) -> None:
     pipeline = _build_pipeline()
     with session_scope() as db:
         pipeline.run(db, analysis_id, url)
+
+
+def _start_transcript_preparation(db: Session, settings, video_id: str) -> None:
+    """Prepare this video's transcript beside the comment analysis.
+
+    Its own daemon thread, not a FastAPI background task: those run one after
+    another, so a slow fetch would hold up the comment pipeline. The podcast
+    check has already run in this request and is deliberately not repeated.
+    Nothing here can affect the analysis or the response -- the thread swallows
+    and logs its own failures.
+    """
+    if not getattr(settings, "auto_transcript_on_analyze", False):
+        return
+    try:
+        start_background_transcript_preparation(
+            video_id,
+            session_factory=session_factory_for_db(db),
+            settings=settings,
+            caption_service=_build_caption_service(),
+        )
+    except Exception as exc:  # noqa: BLE001 - starting it must never fail Analyze
+        logger.warning(
+            "Could not start transcript preparation for %s (%s); analysis continues.",
+            video_id,
+            type(exc).__name__,
+        )
 
 
 LANGUAGE_REJECTED_MESSAGE = (
@@ -314,6 +346,9 @@ def start_analysis(
             if uid is not None:
                 repository.link_user_video(db, uid, existing_video.id)
                 db.commit()
+            # The run already going does not prepare a transcript, so this path
+            # starts one too (the lock makes a second start a no-op).
+            _start_transcript_preparation(db, settings, video_id)
             return AnalyzeResponse(
                 analysis_id=active_analysis.id,
                 video_id=video_id,
@@ -323,6 +358,9 @@ def start_analysis(
 
     analysis = repository.create_analysis_result(db, existing_video, user_id=uid)
     db.commit()
+
+    # After the commit, so the thread's own session can see the video row.
+    _start_transcript_preparation(db, settings, video_id)
 
     background_tasks.add_task(_run_pipeline_background, analysis.id, payload.url)
 
@@ -696,6 +734,34 @@ def _require_video_access(db: Session, user, video_id: str) -> None:
         raise HTTPException(status_code=404, detail=f"Video '{video_id}' was not found.")
 
 
+def _saved_transcript_for_reuse(db: Session, video_id: str):
+    """The transcript this video already resolves to, read-only, or None."""
+    video = repository.get_video_by_video_id(db, video_id)
+    if video is None:
+        return None
+    return repository.resolve_selected_transcript(db, video.id)
+
+
+def _caption_acquire_response(
+    db: Session, video_id: str, transcript
+) -> CaptionAcquireResponse:
+    """The "nothing to fetch, here is the one you already have" answer."""
+    state = inspect_transcript_availability(db, video_id)
+    return CaptionAcquireResponse(
+        video_id=video_id,
+        outcome_status="available",
+        message=f"Reused existing selected transcript (version {transcript.version_number}).",
+        provider_used="existing_database",
+        caption_kind=None,
+        captions_exist=True,
+        transcript=_transcript_detail_out(
+            db, video_id, transcript, selection_mode=state.selection_mode
+        ),
+        available_upload_options=list(_AVAILABLE_UPLOAD_OPTIONS),
+        confirmation_prompt=None,
+    )
+
+
 @router.get("/videos/{video_id}/transcript/status", response_model=TranscriptAvailabilityResponse)
 def get_transcript_status(
     video_id: str,
@@ -741,6 +807,9 @@ def get_transcript_status(
             else COMMENT_ONLY_CONFIRMATION_PROMPT
         ),
         selection_error=state.selection_error,
+        transcript_state=describe_transcript_state(
+            db, video_id, has_transcript=state.has_transcript
+        ),
     )
 
 
@@ -753,26 +822,42 @@ def acquire_youtube_captions(
 ):
     """Acquire YouTube captions (DB reuse -> official OAuth API -> optional youtube-transcript-api)."""
     _validate_youtube_video_id_param(video_id)
-    # Before the podcast check, which is this route's first call out to YouTube.
+    # Before everything else, so a non-owner is refused before any lookup.
     _require_video_access(db, user, video_id)
     settings = get_settings()
-    _validate_podcast_video(settings, video_id)
-    caption_svc = _build_caption_service()
     lang = payload.language if payload else None
     force_refresh = payload.force_refresh if payload else False
+
     try:
-        outcome = caption_svc.acquire_captions(
-            db, video_id, preferred_language=lang, force_refresh=force_refresh
+        # A transcript that is already saved is returned before the podcast
+        # check, so an episode that needs nothing costs no YouTube or AI call.
+        if not force_refresh:
+            saved = _saved_transcript_for_reuse(db, video_id)
+            if saved is not None:
+                return _caption_acquire_response(db, video_id, saved)
+
+        _validate_podcast_video(settings, video_id)
+        outcome = prepare_transcript(
+            video_id,
+            session_factory=session_factory_for_db(db),
+            settings=settings,
+            caption_service=_build_caption_service(),
+            preferred_language=lang,
+            force_refresh=force_refresh,
         )
     except InvalidTranscriptSelectionError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     detail_out = None
     if outcome.transcript is not None:
-        state = inspect_transcript_availability(db, video_id)
-        detail_out = _transcript_detail_out(
-            db, video_id, outcome.transcript, selection_mode=state.selection_mode
-        )
+        # prepare_transcript works in its own session, so the row is re-read here
+        # before its segments are listed through this request's session.
+        saved = repository.get_transcript_by_id(db, int(outcome.transcript.id))
+        if saved is not None:
+            state = inspect_transcript_availability(db, video_id)
+            detail_out = _transcript_detail_out(
+                db, video_id, saved, selection_mode=state.selection_mode
+            )
 
     return CaptionAcquireResponse(
         video_id=video_id,

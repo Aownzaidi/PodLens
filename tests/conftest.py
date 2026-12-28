@@ -8,6 +8,14 @@ import os
 TEST_DATABASE_URL = "sqlite:///:memory:"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
+# Automatic transcript preparation is off for the whole suite, so no existing
+# Analyze test can start a real fetch. Set as an environment variable rather
+# than as a fixture because tests build their own Settings(_env_file=None, ...)
+# and pydantic-settings reads the environment for those too. The tests that are
+# about this feature pass auto_transcript_on_analyze=True themselves, with fake
+# providers.
+os.environ["AUTO_TRANSCRIPT_ON_ANALYZE"] = "false"
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -113,3 +121,15 @@ def _forget_youtube_network_block():
     reset_network_block_for_testing()
     yield
     reset_network_block_for_testing()
+
+
+@pytest.fixture(autouse=True)
+def _forget_background_transcript_threads():
+    """Start every test with no record of a previous test's preparation thread."""
+    from app.services.transcript_preparation_service import (
+        reset_transcript_preparation_for_testing,
+    )
+
+    reset_transcript_preparation_for_testing()
+    yield
+    reset_transcript_preparation_for_testing()
