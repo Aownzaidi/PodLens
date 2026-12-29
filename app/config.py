@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     transcript_api_key: Optional[str] = None
     transcript_api_base: str = "https://transcriptapi.com/api/v2"
     transcript_api_timeout_seconds: float = 20.0
+    # Prepare the transcript in the background as soon as a URL is analyzed, so
+    # Align comments has one ready. An empty TRANSCRIPT_API_KEY stays the off
+    # switch for the paid provider; this only governs the automatic start.
+    auto_transcript_on_analyze: bool = True
 
     # LLM — audience summary + future topic suggestions
     llm_provider: str = "openai"

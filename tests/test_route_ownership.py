@@ -298,8 +298,17 @@ def test_transcript_writes_are_refused_for_another_user(
     assert db.query(Transcript).count() == before, "nothing may be written"
 
     allowed = _post_write_route(alice, ALICE_VIDEO, route)
-    assert allowed.status_code == SENTINEL_STATUS, allowed.text
-    assert podcast_check_sentinel == [ALICE_VIDEO]
+    if route == "/transcript/acquire-captions":
+        # ALICE_VIDEO already has a transcript, and acquire-captions now answers
+        # with it before the podcast check, so no YouTube or AI call is spent on
+        # an episode that needs nothing fetched. The owner still gets through;
+        # only the point at which the request stops has moved.
+        assert allowed.status_code == 200, allowed.text
+        assert allowed.json()["provider_used"] == "existing_database"
+        assert podcast_check_sentinel == []
+    else:
+        assert allowed.status_code == SENTINEL_STATUS, allowed.text
+        assert podcast_check_sentinel == [ALICE_VIDEO]
 
 
 @pytest.mark.parametrize("route", WRITE_ROUTES)

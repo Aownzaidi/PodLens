@@ -287,6 +287,8 @@ class TranscriptAvailabilityResponse(BaseModel):
     available_upload_options: list[str] = Field(default_factory=list)
     confirmation_prompt: Optional[str] = None
     selection_error: Optional[str] = None
+    # "ready" | "preparing" | "unavailable" | "none". Reading it never starts a fetch.
+    transcript_state: str = "none"
 
 
 class CaptionAcquireRequest(BaseModel):

@@ -181,6 +181,51 @@ class YouTubeCaptionService:
         self._transcriptapi_session = transcriptapi_session
         self._max_segment_seconds = max_segment_seconds
         self._max_segment_chars = max_segment_chars
+        self._reuse_check = None
+
+    def set_reuse_check(self, reuse_check) -> None:
+        """Re-read the database immediately before a fetched transcript is saved.
+
+        ``reuse_check(db, video_id)`` returns a transcript somebody else saved --
+        an upload, say -- while this fetch was in flight. When it returns one the
+        fetched captions are dropped instead of being saved as a newer version
+        that would quietly take that upload's place as the selected transcript.
+        """
+        self._reuse_check = reuse_check
+
+    def _reuse_instead_of_saving(
+        self, db: Session, video_id: str
+    ) -> CaptionAcquisitionOutcome | None:
+        if self._reuse_check is None:
+            return None
+        try:
+            existing = self._reuse_check(db, video_id)
+        except Exception as exc:  # noqa: BLE001 - a bad check must not fail the fetch
+            logger.warning(
+                "Pre-save transcript re-check failed for %s (%s); saving as usual.",
+                video_id,
+                type(exc).__name__,
+            )
+            return None
+        if existing is None:
+            return None
+        logger.info(
+            "A transcript (version %s) was saved for %s while captions were being "
+            "fetched; keeping it instead of saving a newer version.",
+            existing.version_number,
+            video_id,
+        )
+        return CaptionAcquisitionOutcome(
+            outcome_status="available",
+            message=(
+                "Kept the transcript saved while captions were being fetched "
+                f"(version {existing.version_number})."
+            ),
+            transcript=existing,
+            provider_used="existing_database",
+            captions_exist=True,
+            confirmation_prompt=None,
+        )
 
     def is_authorized(self) -> bool:
         if self._client_override is not None:
@@ -391,6 +436,10 @@ class YouTubeCaptionService:
                 captions_exist=True,
                 confirmation_prompt=COMMENT_ONLY_CONFIRMATION_PROMPT,
             )
+
+        reused = self._reuse_instead_of_saving(db, video_id)
+        if reused is not None:
+            return reused
 
         video = ensure_video_for_transcript(db, video_id)
         transcript, _ = repository.create_transcript_with_segments(
@@ -649,6 +698,10 @@ class YouTubeCaptionService:
             raw_content = "\n".join(raw_lines)
         track_lang = normalize_language(language_code)
 
+        reused = self._reuse_instead_of_saving(db, video_id)
+        if reused is not None:
+            return reused
+
         video = ensure_video_for_transcript(db, video_id)
         transcript, _ = repository.create_transcript_with_segments(
             db,
@@ -808,19 +861,23 @@ class YouTubeCaptionService:
         3. Fall back to free youtube-transcript-api where enabled & permitted.
         4. Fall back to TranscriptAPI.com if configured when earlier steps fail.
         """
-        existing_video = repository.get_video_by_video_id(db, video_id)
-        if existing_video is not None:
-            # Propagates InvalidTranscriptSelectionError if manual selection is invalid/missing
-            resolved = repository.resolve_selected_transcript(db, existing_video.id)
-            if resolved is not None and not force_refresh:
-                return CaptionAcquisitionOutcome(
-                    outcome_status="available",
-                    message=f"Reused existing selected transcript (version {resolved.version_number}).",
-                    transcript=resolved,
-                    provider_used="existing_database",
-                    captions_exist=True,
-                    confirmation_prompt=None,
-                )
+        # Skipped entirely on a force refresh: the result was discarded there
+        # anyway, and not reading leaves no transaction open -- and so no
+        # connection checked out -- while the providers below are on the network.
+        if not force_refresh:
+            existing_video = repository.get_video_by_video_id(db, video_id)
+            if existing_video is not None:
+                # Propagates InvalidTranscriptSelectionError if manual selection is invalid/missing
+                resolved = repository.resolve_selected_transcript(db, existing_video.id)
+                if resolved is not None:
+                    return CaptionAcquisitionOutcome(
+                        outcome_status="available",
+                        message=f"Reused existing selected transcript (version {resolved.version_number}).",
+                        transcript=resolved,
+                        provider_used="existing_database",
+                        captions_exist=True,
+                        confirmation_prompt=None,
+                    )
 
         # Each source is timed on its own line, so a source that is quietly
         # blocked and burns twenty seconds before failing is visible in the log

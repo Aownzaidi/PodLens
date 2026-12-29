@@ -111,6 +111,50 @@ const PodLensAlignment = (() => {
   let transcriptId = null;
   let busy = false;
 
+  // ---- Automatic preparation ----------------------------------------------
+  //
+  // The backend already starts preparing a transcript as soon as a URL is
+  // submitted, so the reader has nothing to press: this driver watches
+  // GET /transcript/status until the transcript is ready and then starts the
+  // one alignment run the episode needs.
+  //
+  // It is deliberately NOT part of the view's own poller. It must keep running
+  // while the reader is on Overview, Comments or Report -- teardown() stops the
+  // view's interval, not this -- and it must stop the moment another video is
+  // opened or the page goes away. It uses setTimeout rather than setInterval so
+  // the view keeps its single, contract-tested interval.
+  const AUTO_POLL_MS = 3000;
+  const AUTO_PREPARING_LIMIT_MS = 120000;
+
+  // Currentness statuses that mean this episode needs a run: none has ever been
+  // recorded, or the one on record no longer describes the current data.
+  const AUTO_ALIGN_STATUSES = new Set(["unavailable", "stale"]);
+
+  let autoVideoId = null;
+  let autoTimer = null;
+  let autoGeneration = 0;
+  let autoPhase = "idle"; // idle | transcript | alignment | done
+  // One automatic start per video per page load. A video is recorded here
+  // before its request goes out and is never dropped on its own, so a run that
+  // fails, is cancelled or finds no eligible comments is not started again
+  // behind the reader's back -- not even by opening another episode and coming
+  // back, which is why this is a set and not a flag on the followed video.
+  // Only an explicit "Try again" drops an entry.
+  const autoStartedVideos = new Set();
+  let autoJobId = null;
+  let autoPreparingUntil = 0;
+  // The last transcript_state seen for autoVideoId: "ready", "preparing",
+  // "unavailable", "none", or the synthetic "preparing_timed_out".
+  let transcriptState = null;
+  // Set when an attempt ended badly, so the page can offer "Try again" instead
+  // of pretending there is nothing to do.
+  let runFailed = false;
+  // Set from the overview: there is a result for this episode to show.
+  let hasAlignmentResult = false;
+  // True while the one-click "Align comments" request is in flight, so a double
+  // click cannot send a second acquire-captions request.
+  let acquireBusy = false;
+
   // ---- Small DOM helpers (textContent only) ------------------------------
 
   function el(id) {
@@ -163,6 +207,15 @@ const PodLensAlignment = (() => {
     "no_eligible_comments",
   ]);
 
+  // Terminal statuses that mean this attempt produced nothing to read, so the
+  // page offers "Try again" rather than falling silent.
+  const FAILED_LIFECYCLE = new Set([
+    "failed",
+    "cancelled",
+    "unavailable",
+    "interrupted_pending",
+  ]);
+
   function setError(text) {
     setText("alignment-error", text ? `⚠ ${text}` : "");
     show("alignment-error", !!text);
@@ -188,6 +241,102 @@ const PodLensAlignment = (() => {
   function isViewVisible() {
     const view = el("view-alignment");
     return !!view && !view.hidden;
+  }
+
+  /**
+   * Open or close the transcript panel.
+   *
+   * Its Close button belongs to the panel, so the two are always set together:
+   * a Close button on its own, with nothing open to close, was offering the
+   * reader an action that did nothing.
+   */
+  function setTranscriptPanelOpen(open) {
+    show("alignment-transcript-panel", !!open);
+    show("alignment-close-ingest-btn", !!open);
+  }
+
+  function isTranscriptPanelOpen() {
+    const panel = el("alignment-transcript-panel");
+    return !!panel && !panel.hidden;
+  }
+
+  // ---- What the Timeline page is showing right now ------------------------
+
+  // One sentence per state. A finished page says nothing at all: the chart and
+  // the matched comments below are the answer, and a standing banner would only
+  // push them down.
+  const STAGE_COPY = {
+    preparing: "Transcript is being prepared. This usually takes less than a minute.",
+    aligning: "Matching comments to the episode…",
+    ready: "",
+    none: "",
+    unavailable:
+      "We could not find an English transcript for this video. You can upload one.",
+    timed_out:
+      "The transcript is taking longer than expected. Nothing was lost — you can try again.",
+    failed: "",
+  };
+
+  /**
+   * Which of the seven states the page is in.
+   *
+   * Order matters: a run in progress is reported as such whatever the
+   * transcript says, a transcript still being prepared comes next, and an
+   * existing result wins over anything else, because there is something real to
+   * read on the page.
+   */
+  function currentStage() {
+    if (busy) return "aligning";
+    const state = viewVideoId && viewVideoId === autoVideoId ? transcriptState : null;
+    if (state === "preparing") return "preparing";
+    if (state === "preparing_timed_out") return "timed_out";
+    if (hasAlignmentResult) return "ready";
+    if (state === "unavailable") return "unavailable";
+    if (runFailed) return "failed";
+    if (state === "none") return "none";
+    return "ready";
+  }
+
+  /**
+   * Draw the sentence and the one action the current state offers.
+   *
+   * Three of the seven states offer a button: "none" (this episode has no
+   * transcript, so one click fetches captions and aligns), and "failed" /
+   * "timed_out" (one click tries again). The transcript panel is offered only
+   * where the reader really can supply a transcript themselves.
+   */
+  function renderStage() {
+    const stage = currentStage();
+    const text = STAGE_COPY[stage] || "";
+    setText("alignment-stage", text);
+    show("alignment-stage", !!text);
+
+    const run = el("alignment-run-btn");
+    const manage = el("alignment-manage-transcript-btn");
+    const row = el("alignment-action-row");
+
+    const retry = stage === "failed" || stage === "timed_out";
+    const showRun = stage === "none" || retry;
+    // The upload route belongs to the two states where the reader has something
+    // to do: no English transcript could be found, or an attempt went wrong.
+    const showManage = stage === "unavailable" || retry;
+
+    if (run) {
+      run.textContent = retry ? "Try again" : "Align comments";
+      run.hidden = !showRun;
+      run.disabled = acquireBusy;
+    }
+    if (manage) manage.hidden = !showManage;
+    if (row) row.hidden = !(showRun || showManage);
+
+    // The upload panel is the whole point of the "unavailable" state, so it is
+    // opened rather than merely offered.
+    if (stage === "unavailable") {
+      setTranscriptPanelOpen(true);
+      if (viewVideoId) refreshIngestCapabilities(viewVideoId);
+    } else if (!showManage) {
+      setTranscriptPanelOpen(false);
+    }
   }
 
   // ---- Polling -----------------------------------------------------------
@@ -272,6 +421,12 @@ const PodLensAlignment = (() => {
     if (!IN_FLIGHT_STATUSES.has(lifecycle)) {
       stopPolling();
       busy = false;
+      // No run left for the driver to watch; its timer must not outlive it.
+      if (autoPhase === "alignment" && viewVideoId === autoVideoId) {
+        autoPhase = "done";
+        stopAuto();
+      }
+      runFailed = FAILED_LIFECYCLE.has(lifecycle) || !!status.error_message;
       if (wasBusy) {
         // A job this view was following has just finished, so everything stored
         // for this analysis describes the previous run. Clearing here -- before
@@ -289,6 +444,7 @@ const PodLensAlignment = (() => {
       );
       setError(status.error_message || "");
       setButtons({ canRun: true, canCancel: false });
+      renderStage();
       // Phase 4 counters and the Phase 5 timeline come from the overview and
       // timeline endpoints, which F3 and F4 render into the containers below.
       refreshOverview(viewVideoId, startedOverview);
@@ -302,6 +458,7 @@ const PodLensAlignment = (() => {
     if (!busy) refreshOverview(viewVideoId, startedOverview);
 
     busy = true;
+    runFailed = false;
     setError("");
     setMessage(LIFECYCLE_MESSAGES[lifecycle] || "");
     setProgress(
@@ -310,6 +467,7 @@ const PodLensAlignment = (() => {
       status.execution_stage
     );
     setButtons({ canRun: false, canCancel: !status.cancel_requested });
+    renderStage();
   }
 
   // ---- Loading -----------------------------------------------------------
@@ -368,20 +526,27 @@ const PodLensAlignment = (() => {
     const strip = el("alignment-currentness");
     const accounting = el("alignment-accounting");
     if (!overview) {
+      hasAlignmentResult = false;
       PodLensCurrentness.renderStrip(strip, null, []);
       PodLensCurrentness.renderAccounting(accounting, null);
       PodLensTimeline.reset();
       PodLensMatches.reset();
+      renderStage();
       return;
     }
+    hasAlignmentResult =
+      overview.run_id !== null &&
+      overview.run_id !== undefined &&
+      overview.currentness_status !== "unavailable";
     // The overview endpoint always runs full verification, so its status is the
-    // single source of truth for the strip. The action it may offer is plain
-    // alignment, which reuses still-valid decisions instead of recomputing all.
+    // single source of truth for the strip. No action is offered with it any
+    // more: the one alignment this episode needs is started by the driver
+    // below, and a second "Align comments" inside the status box was only ever
+    // a duplicate of the button in the action row.
     PodLensCurrentness.renderStrip(
       strip,
       overview.currentness_status,
-      overview.currentness_reasons,
-      { onAlign: () => trigger(false) }
+      overview.currentness_reasons
     );
     PodLensCurrentness.renderAccounting(accounting, overview);
     // The timeline is always requested with verify_currentness=true, and is
@@ -390,6 +555,7 @@ const PodLensAlignment = (() => {
     // Re-fetches only when the video or the run id changed; otherwise it leaves
     // the already-built spine (and any open detail panel) alone.
     PodLensMatches.refresh(viewVideoId, overview);
+    renderStage();
   }
 
   let ingestBusy = false;
@@ -443,10 +609,13 @@ const PodLensAlignment = (() => {
     transcriptId = null;
     busy = false;
     ingestBusy = false;
+    acquireBusy = false;
+    runFailed = false;
+    hasAlignmentResult = false;
     setMessage("");
     setError("");
     setIngestStatus("");
-    show("alignment-transcript-panel", false);
+    setTranscriptPanelOpen(false);
     setProgress(false);
     setText("alignment-video-title", "");
     setText("alignment-video-id", "");
@@ -455,6 +624,7 @@ const PodLensAlignment = (() => {
     setText("alignment-timeline", "");
     setText("alignment-matches", "");
     setButtons({ canRun: false, canCancel: false });
+    renderStage();
   }
 
   /** Entered the view, or the active video changed while it was open. */
@@ -496,8 +666,7 @@ const PodLensAlignment = (() => {
         `Transcript v${transcript.version_number} · ${transcript.segment_count} segments · ` +
           `${transcript.timestamp_available ? "real timestamps" : "no timestamps (episode progress only)"}`
       );
-      show("alignment-transcript-panel", false);
-      show("alignment-close-ingest-btn", true);
+      setTranscriptPanelOpen(false);
       setButtons({ canRun: true, canCancel: false });
     } catch (err) {
       if (videoId !== viewVideoId) return;
@@ -506,10 +675,7 @@ const PodLensAlignment = (() => {
         "alignment-transcript-line",
         "No transcript available for this podcast. Upload one or fetch captions below before aligning comments."
       );
-      show("alignment-transcript-panel", true);
-      show("alignment-close-ingest-btn", false);
       setButtons({ canRun: false, canCancel: false });
-      refreshIngestCapabilities(videoId);
       // A missing transcript is an expected state, not an error banner.
       if (err.status !== 404) setError(err.message);
       // Without a transcript there is nothing for the other five reads to
@@ -517,6 +683,12 @@ const PodLensAlignment = (() => {
       // section prefetches settle themselves), so dropping them is safe.
       PodLensTimeline.reset();
       PodLensMatches.reset();
+      // Which of the three transcript-less states this is -- still preparing,
+      // nothing found, or nothing tried yet -- is the driver's answer, not this
+      // read's, so the page is drawn from that instead of always offering the
+      // upload panel.
+      hasAlignmentResult = false;
+      renderStage();
       return;
     }
 
@@ -548,7 +720,9 @@ const PodLensAlignment = (() => {
   }
 
   function teardown() {
-    // Leaving the view must leave no interval behind.
+    // Leaving the view must leave no interval behind. The automatic driver is
+    // deliberately left running: it belongs to the episode, not to this tab,
+    // and the reader is meant to be able to wait for it from Overview.
     stopPolling();
     setProgress(false);
   }
@@ -557,9 +731,233 @@ const PodLensAlignment = (() => {
   function onActiveVideoChanged(videoId) {
     if (videoId === viewVideoId) return;
     stopPolling();
+    // Another episode (or none): the driver stops watching this one at once.
+    stopAuto();
+    autoVideoId = null;
+    autoPhase = "idle";
+    transcriptState = null;
     clearViewState();
     viewVideoId = null;
     if (isViewVisible()) load();
+  }
+
+  // ---- Automatic preparation driver --------------------------------------
+
+  function stopAuto() {
+    if (autoTimer !== null) {
+      clearTimeout(autoTimer);
+      autoTimer = null;
+    }
+    // Any tick or request already in flight is disowned by the generation bump.
+    autoGeneration += 1;
+  }
+
+  function scheduleAuto(videoId, delayMs) {
+    if (autoTimer !== null) clearTimeout(autoTimer);
+    const gen = autoGeneration;
+    autoTimer = setTimeout(() => {
+      autoTimer = null;
+      if (gen !== autoGeneration || videoId !== autoVideoId) return;
+      autoTick(videoId);
+    }, delayMs);
+  }
+
+  /** The driver's view of the transcript, when it is about the open episode. */
+  function stageTranscriptState() {
+    return viewVideoId && viewVideoId === autoVideoId ? transcriptState : null;
+  }
+
+  /**
+   * Start watching this episode. Called by app.js once its comment analysis has
+   * loaded, so by the time anything here runs the comments are in.
+   */
+  function autoPrepare(videoId, options) {
+    const restart = !!(options && options.restart);
+    if (!videoId) {
+      stopAuto();
+      autoVideoId = null;
+      autoPhase = "idle";
+      transcriptState = null;
+      return;
+    }
+    if (videoId === autoVideoId && !restart) {
+      // Already following this episode. Only an idle driver needs a nudge.
+      if (autoPhase === "idle") {
+        autoPhase = "transcript";
+        autoTick(videoId);
+      }
+      return;
+    }
+    stopAuto();
+    autoVideoId = videoId;
+    autoJobId = null;
+    transcriptState = null;
+    autoPreparingUntil = Date.now() + AUTO_PREPARING_LIMIT_MS;
+    autoPhase = "transcript";
+    autoTick(videoId);
+  }
+
+  async function autoTick(videoId) {
+    if (videoId !== autoVideoId) return;
+    if (autoPhase === "alignment") {
+      await followAutoRun(videoId, autoGeneration);
+      return;
+    }
+    const gen = autoGeneration;
+    autoPhase = "transcript";
+
+    let state = null;
+    try {
+      // Never served from the read cache: the status path is not cacheable, so
+      // every one of these checks is a real answer about right now.
+      const payload = await PodLensApi.getTranscriptStatus(videoId);
+      state = (payload && payload.transcript_state) || "none";
+    } catch (_) {
+      // A read that failed says nothing either way; the deadline below still
+      // caps how long this goes on for.
+      state = null;
+    }
+    if (gen !== autoGeneration || videoId !== autoVideoId) return;
+
+    if (state !== null) {
+      transcriptState = state;
+      renderStage();
+    }
+
+    if (state === "preparing" || state === null) {
+      if (Date.now() >= autoPreparingUntil) {
+        autoPhase = "done";
+        transcriptState = "preparing_timed_out";
+        renderStage();
+        return;
+      }
+      scheduleAuto(videoId, AUTO_POLL_MS);
+      return;
+    }
+
+    // "none" means nothing has been tried for this episode, and fetching a
+    // transcript costs a credit, so the driver never does it: that stays a
+    // deliberate press. "unavailable" means it was tried and there is no
+    // English transcript, so the upload panel is the answer.
+    if (state !== "ready") {
+      autoPhase = "done";
+      return;
+    }
+
+    autoPhase = "done";
+    await maybeAutoStart(videoId, gen);
+  }
+
+  /**
+   * Start the one run this episode gets -- unless there is nothing to align, a
+   * run is already going, or this video has had its automatic start already.
+   */
+  async function maybeAutoStart(videoId, gen) {
+    if (autoStartedVideos.has(videoId)) return;
+    try {
+      const status = await PodLensApi.getCommentAlignmentStatus(videoId);
+      if (gen !== autoGeneration || videoId !== autoVideoId) return;
+      if (IN_FLIGHT_STATUSES.has(status.lifecycle_status)) {
+        // Something is already running for this episode (another tab, or the
+        // reader's own click). Follow it; start nothing.
+        autoStartedVideos.add(videoId);
+        autoJobId = status.job_id || null;
+        autoPhase = "alignment";
+        scheduleAuto(videoId, AUTO_POLL_MS);
+        return;
+      }
+      const overview = await PodLensApi.getCommentAlignmentOverview(videoId);
+      if (gen !== autoGeneration || videoId !== autoVideoId) return;
+      // "unavailable" -- no run on record -- and "stale" -- the one on record no
+      // longer matches the data -- are the two cases worth a run. Everything
+      // else is either current or still being worked out.
+      if (!AUTO_ALIGN_STATUSES.has(overview.currentness_status)) return;
+      await autoStartAlignment(videoId, gen);
+    } catch (_) {
+      // Nothing automatic happens. The page still offers the reader a way in.
+    }
+  }
+
+  async function autoStartAlignment(videoId, gen) {
+    // Recorded before the request goes out: an attempt that fails has still
+    // had this episode's one automatic start.
+    autoStartedVideos.add(videoId);
+    PodLensApi.clearCache();
+    const onScreen = videoId === viewVideoId;
+    if (onScreen) {
+      busy = true;
+      runFailed = false;
+      setError("");
+      setButtons({ canRun: false, canCancel: false });
+      renderStage();
+    }
+    try {
+      const started = await PodLensApi.startCommentAlignment(videoId, {
+        forceReprocess: false,
+      });
+      if (gen !== autoGeneration || videoId !== autoVideoId) return;
+      autoJobId = started.job_id || null;
+      if (videoId === viewVideoId && isViewVisible()) {
+        // The page is open on this episode, so its own poller follows the run
+        // and fills the chart the moment it finishes -- no reload anywhere.
+        activeJobId = autoJobId;
+        applyStatus(started);
+        startPolling(videoId);
+        autoPhase = "done";
+        return;
+      }
+      autoPhase = "alignment";
+      scheduleAuto(videoId, AUTO_POLL_MS);
+    } catch (err) {
+      if (gen !== autoGeneration || videoId !== autoVideoId) return;
+      if (err && err.status === 409) {
+        // A run is already active. Follow it rather than reporting a failure,
+        // and without a job id, so the first read answers from the job manager.
+        autoJobId = null;
+        autoPhase = "alignment";
+        scheduleAuto(videoId, AUTO_POLL_MS);
+        return;
+      }
+      autoPhase = "done";
+      if (videoId === viewVideoId) {
+        busy = false;
+        runFailed = true;
+        setProgress(false);
+        setError(HTTP_MESSAGES[err.status] || err.message);
+        renderStage();
+      }
+    }
+  }
+
+  /**
+   * Watch a run the reader is not looking at, so the Timeline page is ready --
+   * and current -- whenever they do open it.
+   */
+  async function followAutoRun(videoId, gen) {
+    if (videoId === viewVideoId && isViewVisible()) {
+      // The page's own poller owns the run while it is on screen. This keeps a
+      // cheap watch only, in case the reader leaves before it finishes.
+      scheduleAuto(videoId, AUTO_POLL_MS);
+      return;
+    }
+    try {
+      const status = await PodLensApi.getCommentAlignmentStatus(
+        videoId,
+        autoJobId ? { jobId: autoJobId } : {}
+      );
+      if (gen !== autoGeneration || videoId !== autoVideoId) return;
+      if (IN_FLIGHT_STATUSES.has(status.lifecycle_status)) {
+        autoJobId = status.job_id || autoJobId;
+        scheduleAuto(videoId, AUTO_POLL_MS);
+        return;
+      }
+      autoPhase = "done";
+      // The run wrote a new result, so every cached read describes the old one.
+      PodLensApi.clearCache();
+      if (videoId === viewVideoId && isViewVisible()) load();
+    } catch (_) {
+      autoPhase = "done";
+    }
   }
 
   // ---- Actions -----------------------------------------------------------
@@ -581,9 +979,11 @@ const PodLensAlignment = (() => {
     }
 
     busy = true;
+    runFailed = false;
     setError("");
     setButtons({ canRun: false, canCancel: false });
     setProgress(true, "Submitting the alignment request…", null);
+    renderStage();
 
     try {
       const accepted = await PodLensApi.startCommentAlignment(videoId, {
@@ -635,8 +1035,74 @@ const PodLensAlignment = (() => {
       } else {
         setMessage("");
         setError(err.message);
+        runFailed = true;
       }
+      renderStage();
     }
+  }
+
+  /**
+   * The one button the "no transcript tried yet" state offers.
+   *
+   * Fetching captions costs a credit, so it only ever happens on a press. The
+   * button is disabled for the whole round trip and `acquireBusy` is checked on
+   * entry, so a double click sends exactly one request.
+   */
+  async function acquireThenAlign() {
+    const videoId = viewVideoId;
+    if (!videoId || acquireBusy || busy) return;
+    acquireBusy = true;
+    const run = el("alignment-run-btn");
+    if (run) run.disabled = true;
+    setError("");
+    setText("alignment-stage", "Looking for a transcript for this episode…");
+    show("alignment-stage", true);
+    try {
+      const res = await PodLensApi.acquireTranscriptCaptions(videoId, {});
+      if (videoId !== viewVideoId) return;
+      PodLensApi.clearCache();
+      if (res.outcome_status === "available") {
+        autoVideoId = videoId;
+        transcriptState = "ready";
+        autoStartedVideos.delete(videoId);
+        runFailed = false;
+        await load();
+        await maybeAutoStart(videoId, autoGeneration);
+      } else {
+        autoVideoId = videoId;
+        transcriptState = "unavailable";
+        setIngestStatus(res.message || "");
+      }
+    } catch (err) {
+      if (videoId !== viewVideoId) return;
+      runFailed = true;
+      setError(err.message);
+    } finally {
+      acquireBusy = false;
+      if (videoId === viewVideoId) renderStage();
+    }
+  }
+
+  /**
+   * "Try again": an explicit press earns this episode a fresh automatic start,
+   * which the one-per-page-load budget would otherwise have used up.
+   */
+  function retryStage() {
+    const videoId = viewVideoId;
+    if (!videoId || busy || acquireBusy) return;
+    runFailed = false;
+    autoStartedVideos.delete(videoId);
+    setError("");
+    setMessage("");
+    PodLensApi.clearCache();
+    // A transcript that never arrived is waited for again from the top; a run
+    // that failed with a transcript in hand is simply started again.
+    if (stageTranscriptState() !== "ready") {
+      autoPrepare(videoId, { restart: true });
+      renderStage();
+      return;
+    }
+    trigger(false);
   }
 
   async function cancel() {
@@ -768,7 +1234,15 @@ const PodLensAlignment = (() => {
     const uploadAudioBtn = el("alignment-upload-audio-btn");
     const fetchCapBtn = el("alignment-fetch-captions-btn");
 
-    if (run) run.addEventListener("click", () => trigger(false));
+    // One button, two jobs, decided by the state the page is in: fetch a
+    // transcript and align ("Align comments"), or have another go after a
+    // failure ("Try again"). Both guard themselves against a double click.
+    if (run) {
+      run.addEventListener("click", () => {
+        if (currentStage() === "none") acquireThenAlign();
+        else retryStage();
+      });
+    }
     if (force) force.addEventListener("click", () => trigger(true));
     if (cancelBtn) cancelBtn.addEventListener("click", () => cancel());
     // Refresh is an explicit "go and look again", so it must bypass the cache.
@@ -780,15 +1254,13 @@ const PodLensAlignment = (() => {
     }
     if (manageBtn) {
       manageBtn.addEventListener("click", () => {
-        const panel = el("alignment-transcript-panel");
-        if (panel) {
-          panel.hidden = !panel.hidden;
-          if (!panel.hidden && viewVideoId) refreshIngestCapabilities(viewVideoId);
-        }
+        const open = !isTranscriptPanelOpen();
+        setTranscriptPanelOpen(open);
+        if (open && viewVideoId) refreshIngestCapabilities(viewVideoId);
       });
     }
     if (closeIngestBtn) {
-      closeIngestBtn.addEventListener("click", () => show("alignment-transcript-panel", false));
+      closeIngestBtn.addEventListener("click", () => setTranscriptPanelOpen(false));
     }
     if (uploadTrBtn) uploadTrBtn.addEventListener("click", () => handleUploadTranscript());
     if (uploadAudioBtn) uploadAudioBtn.addEventListener("click", () => handleUploadAudio());
@@ -798,6 +1270,15 @@ const PodLensAlignment = (() => {
         handleFetchCaptions();
       });
     }
+
+    // Leaving the page stops the watch. Timers die with the document anyway;
+    // this makes the intent explicit and covers a bfcache suspend too.
+    if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("pagehide", () => {
+        stopAuto();
+        autoPhase = "idle";
+      });
+    }
   }
 
   return {
@@ -805,8 +1286,42 @@ const PodLensAlignment = (() => {
     load,
     teardown,
     onActiveVideoChanged,
+    autoPrepare,
     // Indirection so pollOnce can be exercised without a live interval.
     fetchStatus: (videoId, jobId) =>
       PodLensApi.getCommentAlignmentStatus(videoId, jobId ? { jobId } : {}),
+    // Read only by tests/test_auto_transcript_alignment.py, which drives the
+    // driver in node with a fake clock. Nothing in the page reads this.
+    _testing: {
+      currentStage,
+      stopAuto,
+      state: () => ({
+        autoVideoId,
+        autoPhase,
+        autoStarted: autoVideoId ? autoStartedVideos.has(autoVideoId) : false,
+        transcriptState,
+        runFailed,
+        hasAlignmentResult,
+        busy,
+        stage: currentStage(),
+      }),
+      setView: (videoId) => {
+        viewVideoId = videoId;
+      },
+      reset: () => {
+        stopAuto();
+        autoVideoId = null;
+        autoPhase = "idle";
+        autoStartedVideos.clear();
+        autoJobId = null;
+        transcriptState = null;
+        runFailed = false;
+        hasAlignmentResult = false;
+        busy = false;
+        acquireBusy = false;
+        viewVideoId = null;
+        activeJobId = null;
+      },
+    },
   };
 })();

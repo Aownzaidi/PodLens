@@ -569,3 +569,60 @@ def test_transcript_endpoints_enforce_podcast_validation(api_ctx, monkeypatch):
         assert db.query(Transcript).count() == 0
 
 
+
+
+def test_acquire_captions_holds_no_connection_while_preparing(api_ctx, monkeypatch):
+    """The request's own session must let go before prepare_transcript waits.
+
+    prepare_transcript takes a per-video lock and may then go to the network.
+    The route had already run the ownership check and the saved-transcript
+    lookup on its own session, which autobegins a transaction and keeps a
+    pooled connection checked out -- so every caller waiting on that lock was
+    also holding a connection for the whole wait.
+    """
+    from app.database.connection import get_db as real_get_db
+    from app.services.transcript_preparation_service import CaptionAcquisitionOutcome
+
+    client, TestingSessionLocal = api_ctx
+    vid = "pod99999999"
+
+    sessions = []
+
+    def _tracking_db():
+        db = TestingSessionLocal()
+        sessions.append(db)
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[real_get_db] = _tracking_db
+
+    held = {}
+
+    def _spy_prepare(video_id, **kwargs):
+        held["in_transaction"] = sessions[-1].in_transaction()
+        return CaptionAcquisitionOutcome(
+            outcome_status="unavailable",
+            message="no captions",
+            provider_used=None,
+            caption_kind=None,
+            captions_exist=False,
+            transcript=None,
+            confirmation_prompt=None,
+        )
+
+    monkeypatch.setattr(routes, "prepare_transcript", _spy_prepare)
+
+    resp = client.post(f"/api/videos/{vid}/transcript/acquire-captions", json={})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["outcome_status"] == "unavailable"
+    assert body["video_id"] == vid
+    assert "available_upload_options" in body
+
+    assert held, "prepare_transcript was never reached"
+    assert held["in_transaction"] is False, (
+        "the request's session was still holding a connection while "
+        "prepare_transcript waited for the lock or the network"
+    )

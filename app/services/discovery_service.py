@@ -472,6 +472,11 @@ class DiscoveryVideoCard:
     duration_seconds: int | None
     timestamp_count: int
     has_description_timestamps: bool
+    # The chapters parsed from the FULL description, carried on the card for the
+    # cards whose description had to be shortened for storage. Without this the
+    # detail page re-parses a description that no longer contains them, and an
+    # episode with a long description loses its chapter list entirely.
+    chapters: list[DescriptionTimestamp] = field(default_factory=list)
     has_cached_summary: bool = False
     matched_interests: list[str] = field(default_factory=list)
     youtube_url: str = ""
@@ -723,9 +728,13 @@ def _video_metadata_to_card_dict(
     if thumb != default_thumb:
         card["thumbnail_url"] = thumb
     if meta.description and len(str(meta.description)) > STORED_DESCRIPTION_CHARS:
-        # The detail page needs the whole text for its chapter list, so it must
-        # fetch rather than trust this shortened copy.
         card["description_truncated"] = True
+        # The chapter list is parsed above, from the whole text, and travels
+        # with the card: the shortened description it is stored beside cannot
+        # yield it again. This is the only thing the detail page needed the
+        # full text for, so nothing has to go back to YouTube for it.
+        if timestamps:
+            card["chapters"] = [asdict(stamp) for stamp in timestamps]
     return card
 
 
@@ -741,6 +750,15 @@ def _card_from_dict(
     ts_count = raw.get("timestamp_count")
     if ts_count is None:
         ts_count = len(parse_description_timestamps(desc, duration_seconds=dur))
+    stored_chapters = [
+        DescriptionTimestamp(
+            seconds=int(item.get("seconds") or 0),
+            formatted_time=str(item.get("formatted_time") or ""),
+            label=str(item.get("label") or ""),
+        )
+        for item in (raw.get("chapters") or ())
+        if isinstance(item, dict)
+    ]
     return DiscoveryVideoCard(
         video_id=vid,
         title=raw.get("title") or f"YouTube Video ({vid})",
@@ -756,6 +774,7 @@ def _card_from_dict(
         duration_seconds=dur,
         timestamp_count=int(ts_count),
         has_description_timestamps=bool(ts_count > 0),
+        chapters=stored_chapters,
         has_cached_summary=(
             bool(has_cached_summary)
             if has_cached_summary is not None
@@ -3449,7 +3468,10 @@ def get_discovery_video_detail(
     card, from_cache = ensure_discovery_video_metadata(
         db, video_id=video_id, settings=settings, youtube_service=youtube_service
     )
-    timestamps = parse_description_timestamps(
+    # A card whose description was shortened for storage carries the chapters
+    # that were parsed from the whole text; only a card that still holds its
+    # full description is parsed again here.
+    timestamps = list(card.chapters) or parse_description_timestamps(
         card.description, duration_seconds=card.duration_seconds
     )
     summary = get_existing_whole_video_summary(db, video_id)
