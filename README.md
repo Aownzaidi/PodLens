@@ -19,8 +19,8 @@ missing or incompatible.
 1. Accepts and validates a YouTube video URL.
 2. Collects video metadata and comments via the official YouTube Data API v3.
 3. Cleans and deduplicates comments while keeping the original text.
-4. Classifies each comment as spam / not spam (your fine-tuned BERT-tiny model).
-5. Classifies the sentiment of non-spam comments as positive / negative / neutral (your fine-tuned RoBERTa model).
+4. Decides spam in three steps: free rules settle the obvious cases (a comment by the channel owner is never spam; a lone meaningless character is; mostly non-Latin text is labelled "other language"), then your fine-tuned BERT-tiny model raises a *suspicion*, then the LLM gives the final say on suspected comments and on comments with a clear spam sign. In doubt a comment is normal.
+5. Classifies the sentiment of normal comments as positive / negative / neutral (your fine-tuned RoBERTa model). Spam and other-language comments get no sentiment and are left out of the summary, top comments, alignment and timeline; other-language comments are never counted as spam.
 6. Identifies the most important comments using a transparent, explainable scoring rule (engagement + content length), not another trained model.
 7. Generates an audience reaction summary and future topic suggestions with an LLM (OpenAI by default), grounded only in the real comments collected.
 8. Displays everything on a dashboard with charts, a filterable comments table, and a full report.
@@ -104,6 +104,7 @@ Edit `.env`:
 - `LLM_API_KEY`, `LLM_MODEL` — required for audience summary/topic generation. Leave `LLM_API_KEY` empty to run without this feature; the dashboard will clearly show "insights unavailable".
 - `SENTIMENT_MODEL_DIR`, `SPAM_MODEL_DIR` — paths to your trained model folders (defaults point at `model_artifacts/...`).
 - `SPAM_LABEL_MAP`, `SENTIMENT_LABEL_MAP` — only needed if your model's `config.json` doesn't already have a clear `id2label` mapping (see section 13).
+- `SPAM_AI_REVIEW_ENABLED` — default `true`. The BERT-tiny classifier mostly reacts to comment length (it flags almost nothing under 20 characters and most things over 200), so its verdict alone marked real comments as spam. With this on, only suspected comments and comments carrying a clear spam sign are sent to the LLM — in batches of 25, at most 500 characters each, reusing `LLM_API_KEY` and `LLM_MODEL` — and the LLM has the final say. Set to `false` to skip that call: a comment is then spam only when the classifier suspects it **and** it carries a clear spam sign. Either way, if the call fails the analysis finishes with a warning and keeps every comment it is not sure about.
 - `AUTO_TRANSCRIPT_ON_ANALYZE` — default `true`. When a URL is submitted on **My videos**, the transcript is prepared in the background on its own thread, beside the comment analysis, so ALIGNMENT has one ready without the reader fetching it by hand. A transcript that is already saved costs nothing: the database is checked first, with no lock and no external call. Analyze, Discover's **Get summary** and the manual **Fetch YouTube captions** button share one lock per video, so two of them arriving together cost one call rather than two. A refusal is remembered in `youtube_search_cache` — a confirmed "no captions" for 7 days, a network failure, a block or exhausted credits for 10 minutes — and nothing external is called while it is remembered. A transcript failure is only logged: it never changes the analysis or its response time. Set to `false` to prepare transcripts only when asked; the other two entry points keep working either way. An empty `TRANSCRIPT_API_KEY` remains the off switch for the paid provider.
 
 ### Getting a YouTube Data API key

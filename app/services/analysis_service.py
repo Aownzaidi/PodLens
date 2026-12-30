@@ -32,7 +32,9 @@ from app.services.importance_service import RankableComment, rank_comments
 from app.services.llm_service import LLMService
 from app.services.preprocessing_service import preprocess_comments
 from app.services.sentiment_service import SentimentService
+from app.services.spam_review_service import CommentForSpamCheck, classify_comments
 from app.services.spam_service import SpamService
+from app.services import spam_rules
 from app.services.youtube_service import YouTubeService
 from app.utils.youtube_url import extract_video_id
 
@@ -52,11 +54,13 @@ class AnalysisPipeline:
         spam_service: SpamService,
         sentiment_service: SentimentService,
         llm_service: LLMService,
+        spam_ai_review_enabled: bool = True,
     ):
         self._youtube = youtube_service
         self._spam = spam_service
         self._sentiment = sentiment_service
         self._llm = llm_service
+        self._spam_ai_review_enabled = spam_ai_review_enabled
 
     def run(self, db: Session, analysis_id: int, url: str) -> None:
         analysis = repository.get_analysis_result(db, analysis_id)
@@ -126,25 +130,54 @@ class AnalysisPipeline:
             # commits never trigger per-comment lazy SELECTs (even when expire_on_commit=True).
             video_pk = int(video.id)
             video_title = video.title
+            video_channel_id = video.channel_id
             new_count = len(new_comments)
             edited_count = len(edited_comments)
             new_comment_ids = {int(c.id) for c in new_comments}
             edited_comment_ids = {int(c.id) for c in edited_comments}
 
-            needing_items: list[tuple[int, str]] = []
+            needing_items: list[CommentForSpamCheck] = []
             seen_needing_ids: set[int] = set()
+            # Comments picked up only because an older build decided them: their
+            # text has not changed, so a saved sentiment is still valid. It is
+            # captured here, before the spam step rewrites the analysis row.
+            saved_sentiment: dict[int, tuple[str | None, float | None, str | None]] = {}
             for c in all_persisted:
                 cid = int(c.id)
                 if cid in seen_needing_ids:
                     continue
-                if (
-                    cid in new_comment_ids
-                    or cid in edited_comment_ids
-                    or c.analysis is None
-                    or c.analysis.is_spam is None
-                ):
-                    needing_items.append((cid, c.processed_text))
+                changed = cid in new_comment_ids or cid in edited_comment_ids
+                # `c.analysis` is only touched for comments that are not new or
+                # edited: for a fresh video that relationship is unloaded, and
+                # reading it per comment would fire one SELECT each.
+                if changed:
+                    needs_check = True
+                    stored = None
+                else:
+                    stored = c.analysis
+                    needs_check = (
+                        stored is None
+                        or stored.is_spam is None
+                        # Decided by an older build: correct it once, then leave it.
+                        or stored.spam_model_version != spam_rules.SPAM_DECISION_VERSION
+                    )
+
+                if needs_check:
+                    needing_items.append(
+                        CommentForSpamCheck(
+                            comment_id=cid,
+                            original_text=c.original_text,
+                            processed_text=c.processed_text,
+                            author_channel_id=c.author_channel_id,
+                        )
+                    )
                     seen_needing_ids.add(cid)
+                    if stored is not None and stored.sentiment_label:
+                        saved_sentiment[cid] = (
+                            stored.sentiment_label.value,
+                            stored.sentiment_confidence,
+                            stored.sentiment_model_version,
+                        )
 
             db.commit()
 
@@ -244,7 +277,13 @@ class AnalysisPipeline:
                     "Generating missing LLM insights for video %s without re-running ML models.",
                     video_id,
                 )
-                all_non_spam = [c for c in all_video_comments if c.analysis and c.analysis.is_spam is False]
+                all_non_spam = [
+                    c
+                    for c in all_video_comments
+                    if c.analysis
+                    and c.analysis.is_spam is False
+                    and not spam_rules.is_other_language(c.analysis)
+                ]
                 insight_input = [
                     AnalyzedCommentForInsights(
                         text=comment.original_text,
@@ -328,41 +367,76 @@ class AnalysisPipeline:
             spam_failed = False
             non_spam_items: list[tuple[int, str, bool | None, float | None, str | None]] = []
             if needing_items:
-                texts = [text for _, text in needing_items]
                 try:
-                    spam_predictions = self._spam.classify_batch(texts)
+                    check = classify_comments(
+                        needing_items,
+                        video_channel_id=video_channel_id,
+                        spam_service=self._spam,
+                        llm_service=self._llm,
+                        ai_enabled=self._spam_ai_review_enabled,
+                    )
+                    outcomes = check.outcomes
+                    spam_version = check.version
+                    for w in check.warnings:
+                        if w not in warnings:
+                            warnings.append(w)
                 except (ModelNotAvailableError, ModelInferenceError) as exc:
                     logger.warning("Spam detection unavailable: %s", exc)
                     warnings.append(f"Spam detection unavailable: {exc}")
-                    spam_predictions = [None] * len(needing_items)
+                    outcomes = [None] * len(needing_items)
+                    spam_version = None
                     spam_failed = True
 
                 needing_by_id = {
                     int(c.id): c
                     for c in repository.get_comments_by_ids_for_analysis(
-                        db, [cid for cid, _ in needing_items]
+                        db, [item.comment_id for item in needing_items]
                     )
                 }
-                for (cid, txt), pred in zip(needing_items, spam_predictions):
-                    is_spam = pred.is_spam if pred else None
-                    spam_conf = pred.confidence if pred else None
-                    spam_ver = "bert-tiny" if pred else None
+                for item, outcome in zip(needing_items, outcomes):
+                    cid = item.comment_id
                     comment = needing_by_id[cid]
+                    other_language = outcome is not None and outcome.is_other_language
+                    spam_now = outcome is not None and outcome.is_spam
+                    # An other-language comment is never spam and never gets a
+                    # sentiment, so the sentiment version column records why. A
+                    # comment that is still normal with unchanged text keeps the
+                    # sentiment already stored for it.
+                    if other_language or spam_now:
+                        kept_label, kept_conf, kept_version = (
+                            None,
+                            None,
+                            spam_rules.OTHER_LANGUAGE_MARKER if other_language else None,
+                        )
+                    else:
+                        kept_label, kept_conf, kept_version = saved_sentiment.get(
+                            cid, (None, None, None)
+                        )
                     repository.save_comment_analysis(
                         db,
                         comment,
-                        is_spam=is_spam,
-                        spam_confidence=spam_conf,
-                        spam_model_version=spam_ver,
-                        sentiment_label=None,
-                        sentiment_confidence=None,
-                        sentiment_model_version=None,
+                        is_spam=outcome.is_spam if outcome else None,
+                        spam_confidence=outcome.stored_confidence if outcome else None,
+                        spam_model_version=spam_version,
+                        sentiment_label=kept_label,
+                        sentiment_confidence=kept_conf,
+                        sentiment_model_version=kept_version,
                         importance_score=None,
                         is_important=False,
                         flush=False,
                     )
-                    if is_spam is False or is_spam is None:
-                        non_spam_items.append((cid, txt, is_spam, spam_conf, spam_ver))
+                    if other_language:
+                        continue
+                    if outcome is None or not outcome.is_spam:
+                        non_spam_items.append(
+                            (
+                                cid,
+                                item.processed_text,
+                                outcome.is_spam if outcome else None,
+                                outcome.stored_confidence if outcome else None,
+                                spam_version,
+                            )
+                        )
                 db.flush()
                 db.commit()
 
@@ -374,35 +448,52 @@ class AnalysisPipeline:
 
             sentiment_results: dict[int, tuple[str, float | None]] = {}
             if non_spam_items:
-                try:
-                    sentiment_preds = self._sentiment.classify_batch(
-                        [txt for _, txt, _, _, _ in non_spam_items]
-                    )
-                    for (cid, _, _, _, _), pred in zip(non_spam_items, sentiment_preds):
-                        sentiment_results[cid] = (pred.label, pred.confidence)
-                except (ModelNotAvailableError, ModelInferenceError) as exc:
-                    logger.warning("Sentiment analysis unavailable: %s", exc)
-                    warnings.append(f"Sentiment analysis unavailable: {exc}")
-
                 non_spam_by_id = {
                     int(c.id): c
                     for c in repository.get_comments_by_ids_for_analysis(
                         db, [cid for cid, _, _, _, _ in non_spam_items]
                     )
                 }
+                # A comment re-checked only because an older build decided its spam
+                # state keeps the sentiment already stored for it: the text has not
+                # changed, so re-running the model would spend time to get the same
+                # answer (and would overwrite a good answer if the model were down).
+                keep_saved_sentiment = {
+                    cid for cid, _, _, _, _ in non_spam_items if cid in saved_sentiment
+                }
+                to_score = [
+                    (cid, txt)
+                    for cid, txt, _, _, _ in non_spam_items
+                    if cid not in keep_saved_sentiment
+                ]
+                if to_score:
+                    try:
+                        sentiment_preds = self._sentiment.classify_batch(
+                            [txt for _, txt in to_score]
+                        )
+                        for (cid, _), pred in zip(to_score, sentiment_preds):
+                            sentiment_results[cid] = (pred.label, pred.confidence)
+                    except (ModelNotAvailableError, ModelInferenceError) as exc:
+                        logger.warning("Sentiment analysis unavailable: %s", exc)
+                        warnings.append(f"Sentiment analysis unavailable: {exc}")
+
                 for cid, _, is_spam, spam_conf, spam_ver in non_spam_items:
-                    label, confidence = sentiment_results.get(cid, (None, None))
                     comment = non_spam_by_id[cid]
-                    existing = comment.analysis
+                    if cid in keep_saved_sentiment:
+                        label, confidence, stored_version = saved_sentiment[cid]
+                        sentiment_version = stored_version or "roberta"
+                    else:
+                        label, confidence = sentiment_results.get(cid, (None, None))
+                        sentiment_version = "roberta" if label else None
                     repository.save_comment_analysis(
                         db,
                         comment,
-                        is_spam=existing.is_spam if existing else is_spam,
-                        spam_confidence=existing.spam_confidence if existing else spam_conf,
-                        spam_model_version=existing.spam_model_version if existing else spam_ver,
+                        is_spam=is_spam,
+                        spam_confidence=spam_conf,
+                        spam_model_version=spam_ver,
                         sentiment_label=label,
                         sentiment_confidence=confidence,
-                        sentiment_model_version="roberta" if label else None,
+                        sentiment_model_version=sentiment_version,
                         importance_score=None,
                         is_important=False,
                         flush=False,
@@ -419,9 +510,13 @@ class AnalysisPipeline:
                 round(100 * spam_count / total_collected, 1) if total_collected else 0.0
             )
 
+            # Other-language comments are not spam, but they carry no English
+            # sentiment and belong in no summary, ranking or alignment either.
             all_non_spam = [
                 c for c in all_video_comments
-                if c.analysis and c.analysis.is_spam is False
+                if c.analysis
+                and c.analysis.is_spam is False
+                and not spam_rules.is_other_language(c.analysis)
             ]
 
             positive_count = sum(

@@ -438,7 +438,10 @@ const PodLensDashboard = (() => {
   function renderSpamTile(data) {
     const collected = Number(data.total_comments_collected) || 0;
     const spam = Number(data.spam_count) || 0;
-    const clean = Math.max(0, collected - spam);
+    // Other-language comments are not spam, but they were not analysed either,
+    // so counting them as "kept for analysis" would overstate it.
+    const otherLanguage = Number(data.other_language_count) || 0;
+    const clean = Math.max(0, collected - spam - otherLanguage);
 
     setText("stat-total-comments", collected.toLocaleString());
     setText("stat-spam-count", spam.toLocaleString());
@@ -475,7 +478,10 @@ const PodLensDashboard = (() => {
         ? "No comments were collected, so nothing was filtered."
         : `${spam.toLocaleString()} of ${plural(collected, "comment", "comments")} ` +
             `were spam or bot comments (${pct(spam, collected)}); ` +
-            `${clean.toLocaleString()} were kept for analysis.`
+            `${clean.toLocaleString()} were kept for analysis` +
+            (otherLanguage
+              ? `, and ${otherLanguage.toLocaleString()} were in another language.`
+              : ".")
     );
   }
 

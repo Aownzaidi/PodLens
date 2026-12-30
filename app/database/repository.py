@@ -12,6 +12,7 @@ import struct
 from datetime import datetime, timezone
 
 from sqlalchemy import and_, delete, func, select, update
+from sqlalchemy import or_ as sa_or
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -28,6 +29,7 @@ from app.models.database_models import (
     CommentTranscriptMatch,
     ModuleARun,
     ModuleARunStatus,
+    OTHER_LANGUAGE_MARKER,
     PodcastTopic,
     SentimentLabel,
     TopicSegmentLink,
@@ -372,6 +374,91 @@ def finalize_analysis_result(
     db.flush()
 
 
+def _comment_count_subquery(video_id_expression, *, spam_filter: str):
+    """A correlated ``COUNT(*)`` over one of the comments page's own filters.
+
+    Built from ``_comment_page_filters`` so a count can never drift from the list
+    its filter produces, and correlated on ``AnalysisResult`` so it rides along on
+    a query that already runs instead of costing its own Supabase round-trip.
+    Counts only: no comment row is transferred.
+    """
+    clauses = _comment_page_filters(
+        video_id_expression, spam_filter=spam_filter, sentiment_filter=None, search=None
+    )
+    return (
+        select(func.count())
+        .select_from(Comment)
+        .where(*clauses)
+        .correlate(AnalysisResult)
+        .scalar_subquery()
+    )
+
+
+def get_analysis_result_with_comment_counts(
+    db: Session, analysis_id: int
+) -> tuple[AnalysisResult | None, int, int]:
+    """One analysis row plus ``(other_language_count, not_spam_count)``.
+
+    The two counts come back as scalar subqueries on the analysis query itself,
+    so the dashboard and the report pay one round-trip for all three instead of
+    three. Callers that do not show the counts keep using
+    ``get_analysis_result``, which stays a plain primary-key load.
+    """
+    row = (
+        db.execute(
+            select(
+                AnalysisResult,
+                _comment_count_subquery(
+                    AnalysisResult.video_id, spam_filter="other_language"
+                ).label("other_language_count"),
+                _comment_count_subquery(
+                    AnalysisResult.video_id, spam_filter="not_spam"
+                ).label("not_spam_count"),
+            )
+            .options(joinedload(AnalysisResult.video))
+            .where(AnalysisResult.id == analysis_id)
+        )
+        .unique()
+        .first()
+    )
+    if row is None:
+        return None, 0, 0
+    analysis, other_language_count, not_spam_count = row
+    return analysis, int(other_language_count or 0), int(not_spam_count or 0)
+
+
+def count_other_language_comments(db: Session, video_id: int) -> int:
+    """How many of this video's comments were written in another language.
+
+    Counted on demand rather than stored on ``analysis_results``: adding a column
+    there would be a schema change, and this is one cheap COUNT on an indexed
+    ``video_id``. Built from ``_comment_page_filters`` so it counts exactly what
+    the "Other language" filter lists.
+    """
+    clauses = _comment_page_filters(
+        video_id, spam_filter="other_language", sentiment_filter=None, search=None
+    )
+    return int(
+        db.execute(select(func.count()).select_from(Comment).where(*clauses)).scalar_one()
+    )
+
+
+def count_not_spam_comments(db: Session, video_id: int) -> int:
+    """How many comments the "Not spam" filter lists for this video.
+
+    Built from ``_comment_page_filters`` with the same ``not_spam`` filter the
+    comments page uses, so the pill's number cannot drift from its list. It is
+    not the sum of the sentiment buckets: a kept comment that never received a
+    sentiment is in the list and so is counted here too.
+    """
+    clauses = _comment_page_filters(
+        video_id, spam_filter="not_spam", sentiment_filter=None, search=None
+    )
+    return int(
+        db.execute(select(func.count()).select_from(Comment).where(*clauses)).scalar_one()
+    )
+
+
 def get_comments_for_video(db: Session, video_id: int) -> list[Comment]:
     return (
         db.execute(
@@ -411,7 +498,23 @@ def _comment_page_filters(
     if spam_filter == "spam":
         clauses.append(Comment.analysis.has(CommentAnalysis.is_spam.is_(True)))
     elif spam_filter == "not_spam":
-        clauses.append(Comment.analysis.has(CommentAnalysis.is_spam.is_(False)))
+        clauses.append(
+            Comment.analysis.has(
+                and_(
+                    CommentAnalysis.is_spam.is_(False),
+                    sa_or(
+                        CommentAnalysis.sentiment_model_version.is_(None),
+                        CommentAnalysis.sentiment_model_version != OTHER_LANGUAGE_MARKER,
+                    ),
+                )
+            )
+        )
+    elif spam_filter == "other_language":
+        clauses.append(
+            Comment.analysis.has(
+                CommentAnalysis.sentiment_model_version == OTHER_LANGUAGE_MARKER
+            )
+        )
 
     if sentiment_filter in {"positive", "negative", "neutral"}:
         clauses.append(

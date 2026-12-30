@@ -150,6 +150,14 @@ class SentimentLabel(str, enum.Enum):
     NEUTRAL = "neutral"
 
 
+#: Written into ``CommentAnalysis.sentiment_model_version`` for a comment that is
+#: in another language. Such a comment is never spam and never gets a sentiment,
+#: so that column is unused for it and records *why* the sentiment is missing --
+#: which keeps the label out of the SentimentLabel enum, whose stored VARCHAR is
+#: only as wide as its longest value and could not hold a longer one.
+OTHER_LANGUAGE_MARKER = "other_language"
+
+
 class Video(Base):
     __tablename__ = "videos"
 

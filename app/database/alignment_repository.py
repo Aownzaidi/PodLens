@@ -59,9 +59,11 @@ from app.services.comment_alignment_service import (
     _assert_clean_caller_session,
     _normalize_optional_duration,
     compute_comment_content_hash,
+    hash_spam_status,
     load_transcript_topic_links,
     load_video_comments_for_alignment,
 )
+from app.services import spam_rules
 from app.services.sentiment_timeline_service import TimelineDecisionRow
 from app.services.comment_matching import (
     AlignmentMatchingConfig,
@@ -2165,15 +2167,25 @@ def _revalidate_and_persist_in_active_tx(
 
         live_pairs: list[tuple[int, str]] = []
         for cid, c_row in live_c_by_id.items():
-            spam_state = (
-                "unknown"
-                if (c_row.analysis is None or c_row.analysis.is_spam is None)
-                else ("spam" if c_row.analysis.is_spam else "not_spam")
-            )
+            # `spam_state` is the value the column holds, compared against the
+            # item below. `hash_state` is what goes into the hash and may carry
+            # the other-language suffix the column cannot hold -- it must agree
+            # with prepare_comment_for_alignment, or the live hash would never
+            # match the stored one. Keeping the two apart matters: conflating
+            # them made every other-language comment look stale.
+            other_language = False
+            if c_row.analysis is None or c_row.analysis.is_spam is None:
+                spam_state = "unknown"
+            elif c_row.analysis.is_spam:
+                spam_state = "spam"
+            else:
+                spam_state = "not_spam"
+                other_language = spam_rules.is_other_language(c_row.analysis)
+            hash_state = hash_spam_status(spam_state, other_language=other_language)
             live_hash = compute_comment_content_hash(
                 original_text=c_row.original_text or "",
                 processed_text=c_row.processed_text,
-                spam_status=spam_state,
+                spam_status=hash_state,
                 is_reply=bool(c_row.is_reply),
                 parent_youtube_comment_id=c_row.parent_youtube_comment_id,
                 preprocessing_version=preprocessing_version,
