@@ -128,18 +128,6 @@ const PodLensDashboard = (() => {
     const counts = sentimentCounts(data);
     const video = data.video || {};
 
-    // Channel.
-    const channelEl = document.getElementById("hero-channel");
-    if (channelEl) {
-      if (video.channel_title) {
-        channelEl.textContent = video.channel_title;
-        channelEl.hidden = false;
-      } else {
-        channelEl.textContent = "";
-        channelEl.hidden = true;
-      }
-    }
-
     // Headline, with exactly one highlighted word. Built as nodes, not markup:
     // the parts are our own strings, but the element is shared with untrusted
     // content elsewhere on the page and must not become an HTML sink.
@@ -172,7 +160,48 @@ const PodLensDashboard = (() => {
       }
     }
 
+    renderHeroPlayer(video);
     renderHeroBubble(data);
+  }
+
+  /**
+   * The episode itself, beside what its audience said.
+   *
+   * Built once per video id: re-running the dashboard render must not tear
+   * out an iframe the reader is part-way through watching and start it over.
+   * No autoplay -- this page is opened to read the analysis, and a podcast
+   * that starts talking on arrival is a page the reader closes.
+   */
+  let playerVideoId = null;
+
+  function renderHeroPlayer(video) {
+    const mount = document.getElementById("hero-player");
+    if (!mount) return;
+
+    const videoId = video && video.video_id ? String(video.video_id) : "";
+    // The id reaches an iframe src, so it is checked against YouTube's own
+    // shape rather than trusted and encoded: anything else is not rendered.
+    if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+      playerVideoId = null;
+      clear(mount);
+      mount.hidden = true;
+      return;
+    }
+
+    mount.hidden = false;
+    if (playerVideoId === videoId) return;
+    playerVideoId = videoId;
+
+    clear(mount);
+    const frame = document.createElement("iframe");
+    frame.className = "hero-player-frame";
+    frame.src = `https://www.youtube-nocookie.com/embed/${videoId}?rel=0`;
+    frame.title = video.title ? `${video.title} on YouTube` : "This episode on YouTube";
+    frame.loading = "lazy";
+    frame.allow = "accelerometer; clipboard-write; encrypted-media; picture-in-picture";
+    frame.allowFullscreen = true;
+    frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    mount.appendChild(frame);
   }
 
   /** The floating bubble: one real comment, the highest-importance one. */

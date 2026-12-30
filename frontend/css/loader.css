@@ -1,0 +1,402 @@
+/* ==========================================================================
+   PodLens — page loader, run-progress popup and its minimised pill.
+
+   Loaded by index.html, discovery.html and login.html. It uses the same
+   tokens as css/styles.css, and repeats the handful it needs so that
+   login.html, which does not load that file, still draws the loader in the
+   brand's colours rather than in browser defaults.
+   ========================================================================== */
+
+.pl-loader,
+.pl-progress,
+.pl-pill {
+  --pl-ink: #14171F;
+  --pl-muted: #595F6E;
+  --pl-surface: #FFFFFF;
+  --pl-veil: rgba(243, 247, 255, 0.94);
+  --pl-accent: #1557D6;
+  --pl-track: rgba(21, 87, 214, 0.16);
+  --pl-line: #DCE4F2;
+  --pl-done: #1FB56B;
+}
+
+:root[data-theme="dark"] .pl-loader,
+:root[data-theme="dark"] .pl-progress,
+:root[data-theme="dark"] .pl-pill {
+  --pl-ink: #ECEFF6;
+  --pl-muted: #A4ACBE;
+  --pl-surface: #171B24;
+  --pl-veil: rgba(12, 15, 21, 0.94);
+  --pl-accent: #6C9BFF;
+  --pl-track: rgba(108, 155, 255, 0.22);
+  --pl-line: #2A3140;
+  --pl-done: #36C987;
+}
+
+/* --- 1. The page loader ---------------------------------------------------
+
+   It is in the markup, visible, before any script runs, so the first thing
+   painted is the loader rather than a half-built page. js/page-loader.js
+   takes it away once the page is ready.
+
+   The animation on the overlay itself is the failsafe: if that script never
+   runs -- blocked, erroring, cached wrong -- the keyframes still hand the
+   page back at 8s. A loader that can trap the site is worse than no loader. */
+.pl-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--pl-veil);
+  animation: pl-loader-failsafe 8s step-end forwards;
+}
+
+@keyframes pl-loader-failsafe {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* Added by the script. The overlay is removed from the DOM when the fade
+   ends, so this is only what the leaving looks like. */
+.pl-loader.is-leaving {
+  animation: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.32s ease, visibility 0s linear 0.32s;
+}
+
+.pl-loader-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+/* The mark and the ring that orbits it. The logo is held still on purpose:
+   spinning the artwork itself blurs it and reads as a cheap default, while a
+   ring moving around a steady mark reads as "working" at a glance. */
+.pl-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 104px;
+  height: 104px;
+}
+
+.pl-mark img {
+  display: block;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+}
+
+.pl-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid var(--pl-track);
+  /* One lit quadrant, so the sweep has a visible head. */
+  border-top-color: var(--pl-accent);
+  animation: pl-spin 0.9s linear infinite;
+}
+
+/* A second, slower ring the other way round: one ring alone reads as a
+   generic spinner, two give the mark a sense of being held. */
+.pl-ring.pl-ring-2 {
+  inset: 10px;
+  border-width: 2px;
+  border-top-color: transparent;
+  border-left-color: var(--pl-accent);
+  opacity: 0.55;
+  animation: pl-spin 1.5s linear infinite reverse;
+}
+
+@keyframes pl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pl-loader-word {
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+  color: var(--pl-ink);
+}
+
+.pl-loader-sub {
+  margin: -10px 0 0;
+  font-size: 13px;
+  color: var(--pl-muted);
+}
+
+/* --- 2. The run-progress popup -------------------------------------------
+
+   Shown while an analysis or an alignment run is going. It can be closed
+   without stopping the run, which is why the backdrop takes no clicks and
+   the dialog is not aria-modal: the page behind stays usable. */
+.pl-progress {
+  position: fixed;
+  inset: 0;
+  z-index: 8500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(14, 22, 44, 0.42);
+  animation: pl-fade-in 0.2s ease both;
+}
+
+.pl-progress[hidden] {
+  display: none;
+}
+
+@keyframes pl-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.pl-progress-card {
+  width: min(460px, 100%);
+  padding: 26px 26px 22px;
+  border: 1px solid var(--pl-line);
+  border-radius: 22px;
+  background: var(--pl-surface);
+  box-shadow: 0 26px 70px rgba(10, 22, 50, 0.28);
+  animation: pl-rise 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes pl-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.pl-progress-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+/* The same mark and ring as the loader, at the size a dialog header wants. */
+.pl-progress-head .pl-mark {
+  width: 54px;
+  height: 54px;
+  flex: 0 0 auto;
+}
+
+.pl-progress-head .pl-mark img {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.pl-progress-head .pl-ring {
+  border-width: 2px;
+}
+
+.pl-progress-head .pl-ring.pl-ring-2 {
+  inset: 7px;
+}
+
+.pl-progress-titles {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.pl-progress-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--pl-ink);
+}
+
+.pl-progress-text {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--pl-muted);
+}
+
+.pl-progress-close {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--pl-line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--pl-muted);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pl-progress-close:hover {
+  color: var(--pl-ink);
+  border-color: var(--pl-accent);
+}
+
+/* The steps. A step is reached or it is not: there is no percentage here,
+   because the server reports none and inventing one would be a lie about
+   how far along the run is. */
+.pl-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pl-step {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 2px;
+  font-size: 14px;
+  color: var(--pl-muted);
+}
+
+.pl-step-dot {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--pl-track);
+  border-radius: 50%;
+  font-size: 11px;
+  line-height: 1;
+  color: transparent;
+}
+
+.pl-step[data-state="done"] {
+  color: var(--pl-ink);
+}
+
+.pl-step[data-state="done"] .pl-step-dot {
+  border-color: var(--pl-done);
+  background: var(--pl-done);
+  color: #fff;
+}
+
+.pl-step[data-state="current"] {
+  color: var(--pl-ink);
+  font-weight: 600;
+}
+
+.pl-step[data-state="current"] .pl-step-dot {
+  border-color: var(--pl-accent);
+  border-top-color: transparent;
+  animation: pl-spin 0.8s linear infinite;
+}
+
+.pl-progress-note {
+  margin: 14px 0 0;
+  padding-top: 13px;
+  border-top: 1px solid var(--pl-line);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--pl-muted);
+}
+
+.pl-progress-note[hidden] {
+  display: none;
+}
+
+/* --- 3. The minimised pill -----------------------------------------------
+
+   Where the run goes when the popup is closed. It keeps naming the step, so
+   closing the popup never means losing track of what is happening. */
+.pl-pill {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 8400;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(320px, calc(100vw - 44px));
+  padding: 11px 16px 11px 13px;
+  border: 1px solid var(--pl-line);
+  border-radius: 999px;
+  background: var(--pl-surface);
+  box-shadow: 0 14px 36px rgba(10, 22, 50, 0.2);
+  color: var(--pl-ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  animation: pl-rise 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.pl-pill[hidden] {
+  display: none;
+}
+
+.pl-pill:hover {
+  border-color: var(--pl-accent);
+}
+
+.pl-pill-spin {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--pl-track);
+  border-top-color: var(--pl-accent);
+  border-radius: 50%;
+  animation: pl-spin 0.8s linear infinite;
+}
+
+.pl-pill-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 560px) {
+  .pl-progress-card {
+    padding: 20px 18px 18px;
+    border-radius: 18px;
+  }
+
+  .pl-pill {
+    right: 14px;
+    bottom: 14px;
+  }
+}
+
+/* --- Reduced motion -------------------------------------------------------
+
+   Nothing here rotates for a reader who asked for less movement. The states
+   are still legible: a reached step keeps its filled dot, the current one
+   keeps its accent ring, and the loader still covers and uncovers the page.
+   Only the spinning stops. */
+@media (prefers-reduced-motion: reduce) {
+  .pl-ring,
+  .pl-ring.pl-ring-2,
+  .pl-step[data-state="current"] .pl-step-dot,
+  .pl-pill-spin {
+    animation: none;
+  }
+
+  .pl-ring {
+    border-top-color: var(--pl-accent);
+  }
+
+  .pl-progress,
+  .pl-progress-card,
+  .pl-pill {
+    animation: none;
+  }
+}

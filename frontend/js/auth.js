@@ -14,11 +14,21 @@ const PodLensAuth = (() => {
   "use strict";
 
   const LOGIN_PAGE = "/login.html";
+  // Where signing out lands: the public landing page, not the sign-in form.
+  const LANDING_PAGE = "/";
 
   let currentUser = null;
   // Set once a redirect to the sign-in page is under way, so that several
   // in-flight API calls failing at once cannot each start their own navigation.
   let redirecting = false;
+  // True once init() has resolved a signed-out visitor as a guest rather than
+  // bouncing them to the sign-in page. The landing page is public; only
+  // starting an analysis requires an account.
+  let guestMode = false;
+
+  function isGuest() {
+    return guestMode;
+  }
 
   /**
    * True when the Google callback is what sent the browser to this page.
@@ -84,10 +94,20 @@ const PodLensAuth = (() => {
     try {
       await fetch("/auth/logout", { method: "POST", credentials: "same-origin" });
     } catch (_) {
-      // Even if the request fails, send the user to the sign-in page: the local
+      // Even if the request fails, send the user to the landing page: the local
       // view of "signed in" is gone either way.
     }
-    redirectToLogin();
+    // Home, not the sign-in page. Signing out is not an error and does not mean
+    // the person wants back in; "/" is the public landing page, which they can
+    // read as a guest and which carries the way back in when they do want it.
+    if (redirecting) return;
+    redirecting = true;
+    // The tab's display hint is now stale: drop it, or the landing page's own
+    // next paint would draw a signed-in header before the server answers.
+    if (typeof PodLensSessionHint !== "undefined") PodLensSessionHint.clear();
+    // replace, not href: the signed-in page they just left must not be one
+    // Back press away.
+    window.location.replace(LANDING_PAGE);
   }
 
   // --- Header --------------------------------------------------------------
@@ -105,6 +125,32 @@ const PodLensAuth = (() => {
     // codePointAt, not [0]: a name starting with an emoji or an astral-plane
     // letter would otherwise be cut in half and render as a replacement box.
     return String.fromCodePoint(source.codePointAt(0)).toUpperCase();
+  }
+
+  /**
+   * A door with an arrow leaving it, to sit beside "Sign out" the way the
+   * moon sits beside "Dark mode" above it.
+   *
+   * Built with createElementNS, like every other icon in this project, so
+   * this file still contains no HTML sink. Decorative: the word beside it is
+   * what names the action, hence aria-hidden.
+   */
+  function signOutIcon() {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    [
+      ["path", { d: "M10 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5" }],
+      ["polyline", { points: "17 16 22 12 17 8" }],
+      ["line", { x1: 22, y1: 12, x2: 10, y2: 12 }],
+    ].forEach(([tag, attrs]) => {
+      const node = document.createElementNS(NS, tag);
+      Object.keys(attrs).forEach((key) => node.setAttribute(key, String(attrs[key])));
+      svg.appendChild(node);
+    });
+    return svg;
   }
 
   function renderHeader(user) {
@@ -162,7 +208,12 @@ const PodLensAuth = (() => {
       button.type = "button";
       button.className = "auth-header-signout";
       button.id = "auth-header-signout";
-      button.textContent = "Sign out";
+      button.appendChild(signOutIcon());
+      // A span, not bare text: the row is a flex line with the icon, and a
+      // text node cannot be spaced against it.
+      const label = document.createElement("span");
+      label.textContent = "Sign out";
+      button.appendChild(label);
       button.addEventListener("click", signOut);
       actions.appendChild(button);
     }
@@ -225,6 +276,51 @@ const PodLensAuth = (() => {
     document.body.appendChild(screen);
   }
 
+  // --- Where a signed-in visitor belongs --------------------------------------
+
+  const DISCOVER_PAGE = "/discovery.html";
+
+  /**
+   * True when this signed-in load of "/" should go to Discover instead.
+   *
+   * "/" is two things now: the public landing page for a signed-out visitor,
+   * and the way in for a signed-in one, whose home is the Discover feed. Two
+   * arrivals stay here rather than being sent on:
+   *   ?view=videos -- the "My videos" nav item, which is this page;
+   *   ?url=...     -- a guest who pasted a link, signed up, and is being
+   *                   returned to the analyze field with it.
+   * Both would otherwise bounce straight back out of the page they asked for.
+   */
+  function shouldGoToDiscover() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("view") === "videos") return false;
+      if (params.get("url")) return false;
+    } catch (_) {
+      // No URLSearchParams: stay put rather than redirect on a guess.
+      return false;
+    }
+    return true;
+  }
+
+  // --- Guest header ----------------------------------------------------------
+
+  /**
+   * A signed-out visitor on the landing page: no "My videos" or "Discover"
+   * tabs (there is no account behind them) and no account menu. The brand
+   * mark and the Analyze field stay -- Analyze is what sends a guest to sign
+   * up, it is not itself account-gated.
+   */
+  function renderGuestHeader() {
+    const nav = document.getElementById("workspace-nav");
+    if (nav) nav.hidden = true;
+    const navToggle = document.getElementById("nav-menu-toggle");
+    if (navToggle) navToggle.hidden = true;
+    const account = document.querySelector(".account");
+    if (account) account.hidden = true;
+    if (typeof PodLensSessionHint !== "undefined") PodLensSessionHint.clear();
+  }
+
   // --- Boot ----------------------------------------------------------------
 
   async function fetchMe() {
@@ -236,26 +332,37 @@ const PodLensAuth = (() => {
 
   /**
    * Resolve the signed-in account before the workspace does anything.
-   * @returns {Promise<boolean>} true when an approved user may use the page.
+   *
+   * The landing page itself is public: a signed-out visitor is shown it as a
+   * guest rather than bounced to the sign-in page. Only the Google round trip
+   * still redirects when it finds no session, since silence there would leave
+   * a blank page at the end of a sign-in attempt.
+   * @returns {Promise<boolean>} true when the caller may render the page
+   *   (either an approved user or a guest); false when a redirect or the
+   *   waiting-for-approval screen has already taken over.
    */
   async function init() {
     let user;
     try {
       user = await fetchMe();
     } catch (_) {
-      // The server is unreachable or erroring. Not an authentication answer, so
-      // do not bounce the user to a sign-in page that will not load either --
-      // unless Google just sent us here, where silence would leave a blank page
-      // at the end of a sign-in attempt.
-      if (cameFromGoogle()) redirectToLogin("google_session_lost");
-      return false;
+      if (cameFromGoogle()) {
+        redirectToLogin("google_session_lost");
+        return false;
+      }
+      guestMode = true;
+      renderGuestHeader();
+      return true;
     }
 
     if (!user) {
-      // Unchanged for an ordinary signed-out visit; only the Google round trip
-      // adds a reason, so the login page can explain rather than just reappear.
-      redirectToLogin(cameFromGoogle() ? "google_session_lost" : undefined);
-      return false;
+      if (cameFromGoogle()) {
+        redirectToLogin("google_session_lost");
+        return false;
+      }
+      guestMode = true;
+      renderGuestHeader();
+      return true;
     }
 
     clearGoogleMarker();
@@ -266,8 +373,15 @@ const PodLensAuth = (() => {
       renderPendingScreen(user);
       return false;
     }
+
+    // replace, not assign: the landing page was never a destination for this
+    // visitor, so it must not sit in history as the thing Back returns to.
+    if (shouldGoToDiscover()) {
+      window.location.replace(DISCOVER_PAGE);
+      return false;
+    }
     return true;
   }
 
-  return { init, signOut, getUser, isApproved, isAdmin, getRole, redirectToLogin };
+  return { init, signOut, getUser, isApproved, isAdmin, getRole, isGuest, redirectToLogin };
 })();

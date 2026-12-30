@@ -208,13 +208,26 @@ const PodLensLogin = (() => {
     return VIDEO_ID_RE.test(raw) ? raw : null;
   }
 
+  // The landing page's own analyze field accepts the same link shapes it
+  // would validate itself, so a guest who was sent here from it lands back
+  // with the link still in the field instead of retyping it.
+  const YOUTUBE_URL_RE = /^(https?:\/\/)?(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i;
+
+  function returnUrl() {
+    const raw = (new URLSearchParams(window.location.search).get("url") || "").trim();
+    return YOUTUBE_URL_RE.test(raw) ? raw : null;
+  }
+
   function goToApp() {
     const video = returnVideoId();
-    // Back to the episode they were on. No summary is started by arriving --
-    // they press "Get summary" there themselves.
-    window.location.href = video
-      ? `/discovery.html?video=${encodeURIComponent(video)}`
-      : "/";
+    if (video) {
+      // Back to the episode they were on. No summary is started by arriving --
+      // they press "Get summary" there themselves.
+      window.location.href = `/discovery.html?video=${encodeURIComponent(video)}`;
+      return;
+    }
+    const url = returnUrl();
+    window.location.href = url ? `/?url=${encodeURIComponent(url)}` : "/";
   }
 
   // --- Submit handlers -----------------------------------------------------
@@ -391,16 +404,14 @@ const PodLensLogin = (() => {
     const error = params.get("error");
     if (error) {
       showAlert(describe(error, null));
-      // Drop the error from the address bar but keep the episode to return to,
-      // so a retry after a failed attempt still lands back on it.
-      const keep = returnVideoId();
-      window.history.replaceState(
-        {},
-        "",
-        keep
-          ? `${window.location.pathname}?video=${encodeURIComponent(keep)}`
-          : window.location.pathname
-      );
+      // Drop the error from the address bar but keep the episode or link to
+      // return to, so a retry after a failed attempt still lands back on it.
+      const keepVideo = returnVideoId();
+      const keepUrl = returnUrl();
+      let next = window.location.pathname;
+      if (keepVideo) next += `?video=${encodeURIComponent(keepVideo)}`;
+      else if (keepUrl) next += `?url=${encodeURIComponent(keepUrl)}`;
+      window.history.replaceState({}, "", next);
     }
 
     showPanel(params.get("mode") === "signup" ? "signup" : "signin");

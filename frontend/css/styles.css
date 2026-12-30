@@ -246,24 +246,24 @@
   --container-max: 1120px;
 
   /* ----------------------------------------------------------------------
-     The two floating bars at the top of the page.
+     The floating bar at the top of the page.
 
-     Both are sticky, not fixed, so they take their own space in the document
-     and nothing can ever be hidden behind them; --chrome-height exists only so
-     a programmatic scroll (scroll-margin) can clear them.
+     It is sticky, not fixed, so it takes its own space in the document and
+     nothing can ever be hidden behind it; --chrome-height exists only so a
+     programmatic scroll (scroll-margin) can clear it.
 
        header   10px gap + 64px bar = 74px  (--header-height)
-       episode   6px gap + 56px bar = 62px
-       together                       136px (--chrome-height)
+
+     There was a second strip under it carrying the open episode and its four
+     pages, which made the chrome 136px on every episode page. That strip is
+     the header's middle column now, so the two numbers are one.
      ---------------------------------------------------------------------- */
   --bar-gap: 10px;
   --bar-h: 64px;
   --bar-inset: 24px;
   --bar-radius: 20px;
   --header-height: 74px;
-  --episode-gap: 6px;
-  --episode-bar-h: 56px;
-  --chrome-height: 136px;
+  --chrome-height: 74px;
 
   /* ----------------------------------------------------------------------
      Compatibility aliases.
@@ -887,6 +887,15 @@ textarea:disabled {
   margin-left: auto;
 }
 
+/* Pinned to the bar's last column rather than left to auto-flow. On the
+   landing page a signed-out visitor has no nav and no episode open, so the
+   middle column is empty -- auto-flow then dropped this group into it and the
+   Analyze button sat in the centre of the bar instead of at its right edge.
+   Ignored on narrow screens, where .header-inner is a flex row. */
+.site-header .header-inner > .header-right {
+  grid-column: 3;
+}
+
 /* --- The header before the server has answered ---
 
    Three states, and in none of them may the bar change size:
@@ -1059,6 +1068,10 @@ textarea:disabled {
   top: calc(100% + var(--space-2));
   right: 0;
   min-width: 236px;
+  /* A ceiling as well as a floor. An email address is one unbroken word, so
+     without this the menu grew to fit the longest one and ran off the right
+     of the window. The lines inside it wrap; the menu itself does not grow. */
+  max-width: min(320px, calc(100vw - var(--space-5) * 2));
   padding: var(--space-2);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1147,7 +1160,12 @@ textarea:disabled {
   flex: 0 0 auto;
 }
 
-.account-menu-item svg {
+/* Both menu rows that carry an icon: the theme switch and Sign out. The
+   workspace's Sign out is its own class rather than .account-menu-item, so
+   it is named here too -- without it the icon renders at the SVG's own
+   default size, which is far bigger than the word beside it. */
+.account-menu-item svg,
+.auth-header-signout svg {
   width: 17px;
   height: 17px;
   fill: none;
@@ -1162,28 +1180,42 @@ textarea:disabled {
    3b. Episode bar: the open episode and its four pages
    ========================================================================== */
 
-/* The second floating bar, slimmer than the header and with the same left and
-   right edges. Same construction: the element is the page strip, the bar is
-   .episode-bar-inner. */
+/* Was a second floating strip below the header. It is the header's middle
+   column now: two stacked bars cost about 138px of every episode page before
+   a word of the episode itself was on screen. It therefore has no surface,
+   no shadow and no sticky position of its own -- the bar it sits in has all
+   three -- and it takes the place of the four product tabs, which
+   js/app.js hides whenever this is shown. */
+/* The first row of the page, not a strip of chrome: the way back, and the
+   episode's own name. It was briefly inside the bar above, which is where
+   the title had to be cut mid-word to fit beside the four tabs. Here it has
+   the width of the page and the title can be read. */
 .episode-bar {
-  position: sticky;
-  top: var(--header-height);
-  z-index: 30;
-  background: var(--bg);
-  padding: var(--episode-gap) var(--bar-inset) 0;
-}
-
-.episode-bar-inner {
-  max-width: none;
-  margin: 0;
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  min-height: var(--episode-bar-h);
-  padding: 0 var(--space-3);
-  background: var(--surface);
-  border-radius: var(--bar-radius);
-  box-shadow: var(--shadow-float);
+  margin-bottom: var(--space-5);
+  min-width: 0;
+}
+
+.episode-bar[hidden] {
+  display: none;
+}
+
+/* The episode's four pages, in the bar. Both groups want the middle column,
+   and both are four fixed labels, so the bar's own 1fr auto 1fr holds for
+   either and nothing below needs to change size. */
+body.is-episode-open .workspace-nav-bar,
+body.is-episode-open .nav-menu-toggle {
+  display: none;
+}
+
+.site-header .episode-tabs {
+  display: none;
+}
+
+body.is-episode-open .site-header .episode-tabs {
+  display: flex;
 }
 
 /* The way back to the list. A real button rather than a styled arrow: it is
@@ -1297,12 +1329,9 @@ textarea:disabled {
   display: flex;
   align-items: center;
   gap: 2px;
-  margin-left: auto;
-  /* Never shrinks. The group holds four fixed labels, so letting it give way
-     to a long title clipped the last tab -- Report lost its label and then
-     half its icon behind the group's own overflow. The title beside it is the
-     flexible one: it has min-width: 0 and an ellipsis, so it absorbs the
-     squeeze instead. */
+  /* Never shrinks: the group holds four fixed labels, and letting it give
+     way clipped the last tab -- Report lost its label and then half its icon
+     behind the group's own overflow. */
   flex: 0 0 auto;
   padding: 4px;
   background: var(--nav-soft);
@@ -2522,6 +2551,36 @@ body.is-home .videos-block {
   padding-top: 0;
 }
 
+/* --- The same hero, for someone who is already signed in -------------------
+
+   The headline, the lede and the decoration are the pitch, and the pitch is
+   for a visitor who has not signed up yet. Someone who is signed in asked for
+   My videos, so on that page they only push the list a full screen down.
+   Collapsing them leaves the paste field -- the one thing this page is for --
+   directly above the list. js/app.js adds the class only when /auth/me has
+   said who this is, so a signed-out visitor still gets the whole hero.
+
+   The second selector in each rule is the first paint: this tab was signed in
+   a moment ago, so the collapsed hero is drawn straight away rather than the
+   full one appearing and then folding up once /auth/me answers. It is the
+   same display hint the header already uses, and the class above is still
+   what decides once the server has spoken. */
+body.is-workspace-home .home-hero,
+:root[data-auth-hint="in"]:not([data-auth-known]) body.is-home .home-hero {
+  padding: calc(var(--header-height) + 28px) 24px 72px;
+}
+
+body.is-workspace-home .home-art,
+body.is-workspace-home .home-wave,
+body.is-workspace-home .home-copy .target-heading,
+body.is-workspace-home .home-copy .target-lede,
+:root[data-auth-hint="in"]:not([data-auth-known]) body.is-home .home-art,
+:root[data-auth-hint="in"]:not([data-auth-known]) body.is-home .home-wave,
+:root[data-auth-hint="in"]:not([data-auth-known]) body.is-home .target-heading,
+:root[data-auth-hint="in"]:not([data-auth-known]) body.is-home .target-lede {
+  display: none;
+}
+
 /* --- The decoration ---
 
    Comments arrive on the left, answers come out on the right. Not one of these
@@ -3189,38 +3248,69 @@ body.is-home .videos-block {
 
 .hero {
   position: relative;
-  padding: var(--space-8) var(--space-8) var(--space-6);
+  padding: var(--space-6) var(--space-6) var(--space-5);
   background: var(--hero);
   color: var(--hero-ink);
   border-radius: var(--radius-xl);
 }
 
-.hero-channel {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--hero-line);
-  border-radius: var(--radius-pill);
-  color: var(--hero-muted);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
 
-/* The headline block is centred against the bubble rather than pinned to the
-   top: with the quote clamped to four lines the two columns are close in
-   height, and a top-aligned headline left an obvious gap under it. */
+/* What the audience said, and the episode it said it about. The right column
+   is wide enough for a 16:9 frame to be worth watching rather than a stamp;
+   the left takes what is left, and the wave below spans both. */
 .hero-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: var(--space-8);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.hero-stats {
+  min-width: 0;
+  /* Centred against the video beside it rather than pinned to the top: the
+     verdict is two or three lines against a 16:9 frame, and left high it
+     read as having been forgotten in the corner. */
+  align-self: center;
+}
+
+.hero-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* A 16:9 box the iframe fills, so the column has its height before YouTube
+   answers and the quote under it does not jump down when the frame arrives. */
+.hero-player {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: rgba(8, 20, 48, 0.5);
+  box-shadow: 0 10px 30px rgba(20, 23, 31, 0.22);
+}
+
+.hero-player[hidden] {
+  display: none;
+}
+
+.hero-player-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
 }
 
 .hero-headline {
-  font-size: var(--text-3xl);
-  line-height: 1.05;
+  /* 34px, not the 48px this was. 48px is a landing-page size, and this is a
+     page the reader comes back to: it filled the window with the verdict and
+     its three numbers alone, and the wave under them began below the fold.
+     This is the scale's "big figures" step, which is what a verdict is, and
+     the yellow mark still carries the emphasis. */
+  font-size: var(--text-2xl);
+  line-height: 1.12;
   color: var(--hero-ink);
   text-wrap: balance;
   margin: 0;
@@ -3238,7 +3328,7 @@ body.is-home .videos-block {
 }
 
 .hero-sub {
-  margin: var(--space-4) 0 0;
+  margin: var(--space-3) 0 0;
   max-width: 44ch;
   color: var(--hero-muted);
   font-size: var(--text-md);
@@ -3248,12 +3338,11 @@ body.is-home .videos-block {
 
 .hero-bubble {
   position: relative;
-  padding: var(--space-5);
+  padding: var(--space-4);
   background: var(--surface);
   color: var(--text);
   border-radius: var(--radius-lg);
   box-shadow: 0 10px 30px rgba(20, 23, 31, 0.18);
-  animation: podlens-float 6s var(--ease-out) infinite;
   /* The whole bubble is a shortcut down to Top comments, where this quote and
      the rest of them are shown in full. js/dashboard.js adds role="button" and
      the key handling; this is the part that has to look clickable. */
@@ -3272,11 +3361,14 @@ body.is-home .videos-block {
 }
 
 /* The tail, pointing back at the headline. Decorative. */
+/* The tail points up, at the episode the quote is about. It used to point
+   left, at the headline the quote sat beside; the quote is under the player
+   now, so a sideways tail pointed into the gap between the columns. */
 .hero-bubble::after {
   content: "";
   position: absolute;
-  left: -9px;
-  top: 28px;
+  left: 28px;
+  top: -9px;
   width: 18px;
   height: 18px;
   background: var(--surface);
@@ -3323,11 +3415,6 @@ body.is-home .videos-block {
   overflow-wrap: anywhere;
 }
 
-@keyframes podlens-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-7px); }
-}
-
 /* In dark mode the bubble used --surface, a near-black card on a dark blue
    hero: it read as a hole rather than as a card floating above it. A real white
    card with ink text is the one bright object in the hero, the same way it is
@@ -3354,8 +3441,8 @@ body.is-home .videos-block {
 /* --- 2. The podcast wave --- */
 
 .wave {
-  margin-top: var(--space-8);
-  padding-top: var(--space-5);
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
   border-top: 1px solid var(--hero-line);
 }
 
@@ -7250,6 +7337,18 @@ button.tl-fact:focus-visible {
 }
 
 /* Sentence case, not the former uppercase tracking: nothing in this UI shouts. */
+/* The signed-in address, under the name. Wraps anywhere, because an address
+   has no spaces to wrap at and is routinely longer than the menu is wide. */
+.auth-header-email {
+  display: block;
+  margin-top: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
 .auth-header-role {
   display: inline-block;
   margin-top: var(--space-1);
@@ -7370,13 +7469,6 @@ button.tl-fact:focus-visible {
     gap: var(--space-6);
   }
 
-  /* With the bubble under the headline rather than beside it, the tail would
-     point at nothing. */
-  .hero-bubble::after {
-    left: 28px;
-    top: -9px;
-  }
-
   .tile-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -7444,39 +7536,30 @@ button.tl-fact:focus-visible {
     display: none;
   }
 
-  /* The episode bar stacks: back button and identity on one line, the tab
-     group beneath, so the four tabs get the full width rather than competing
-     with a long title. It stops being sticky at the same time: two stacked
-     bars would eat half a phone screen. */
-  :root {
-    /* The episode bar is no longer sticky here, so only the header has to be
-       cleared by a programmatic scroll. */
-    --chrome-height: 74px;
-  }
-
+  /* The back button and the title share a line until there is no room for
+     both, and then the title takes its own. */
   .episode-bar {
-    top: auto;
-    position: static;
-  }
-
-  /* Back button and identity on the first line, the tab group on the second. */
-  .episode-bar-inner {
     flex-wrap: wrap;
     gap: var(--space-3);
-    padding: var(--space-3);
   }
 
   .episode-identity {
     flex: 1 1 140px;
   }
 
-  .episode-tabs {
-    margin-left: 0;
-    flex: 1 1 100%;
+  /* The tab group is wider than a phone. Giving its track a zero floor lets
+     the group shrink below its own content, which is what turns on the
+     sideways scroll it already carries -- without it the four tabs push the
+     brand and the account out of the bar instead. */
+  body.is-episode-open .site-header .header-inner {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .site-header .episode-tabs {
+    min-width: 0;
   }
 
   .episode-tabs .nav-tab-btn {
-    flex: 1 1 auto;
     justify-content: center;
   }
 

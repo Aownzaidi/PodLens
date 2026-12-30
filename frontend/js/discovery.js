@@ -214,6 +214,57 @@ const PodLensDiscovery = (() => {
   // --- Header & Interest UI ------------------------------------------------
 
   /**
+   * A door with an arrow through it, to sit beside "Sign out" and "Sign in"
+   * the way the moon sits beside "Dark mode" between them. `out` flips the
+   * arrow, so leaving and entering are not the same picture.
+   *
+   * Decorative: the word beside it names the action, hence aria-hidden.
+   */
+  function doorIcon(out) {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    const parts = out
+      ? [
+          ["path", { d: "M10 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5" }],
+          ["polyline", { points: "17 16 22 12 17 8" }],
+          ["line", { x1: 22, y1: 12, x2: 10, y2: 12 }],
+        ]
+      : [
+          ["path", { d: "M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" }],
+          ["polyline", { points: "9 16 14 12 9 8" }],
+          ["line", { x1: 14, y1: 12, x2: 2, y2: 12 }],
+        ];
+    parts.forEach(([tag, attrs]) => {
+      const node = document.createElementNS(NS, tag);
+      Object.keys(attrs).forEach((key) => node.setAttribute(key, String(attrs[key])));
+      svg.appendChild(node);
+    });
+    return svg;
+  }
+
+  /** One row of the account menu: its icon, then its word. */
+  function menuRowLabel(text) {
+    const label = document.createElement("span");
+    label.textContent = text;
+    return label;
+  }
+
+  /**
+   * The two header items that need an account: My videos, which is the
+   * workspace, and Saved, which reads this reader's own bookmarks. Discover
+   * and Trending work signed out and stay.
+   */
+  function setAccountNavVisible(visible) {
+    ["nav-link-myvideos", "nav-link-saved"].forEach((id) => {
+      const item = document.getElementById(id);
+      if (item) item.hidden = !visible;
+    });
+  }
+
+  /**
    * Fill the account menu in the shared header.
    *
    * Everything here comes from the bootstrap this page already fetches for its
@@ -238,13 +289,13 @@ const PodLensDiscovery = (() => {
       const who = userState.name || userState.email || "Signed in";
 
       const name = document.createElement("span");
-      name.className = "auth-user-name";
+      name.className = "auth-header-name";
       name.textContent = who;
       slot.appendChild(name);
 
       if (userState.email) {
         const mail = document.createElement("span");
-        mail.className = "auth-user-role";
+        mail.className = "auth-header-email";
         mail.textContent = userState.email;
         slot.appendChild(mail);
       }
@@ -254,21 +305,26 @@ const PodLensDiscovery = (() => {
       const signOutBtn = document.createElement("button");
       signOutBtn.type = "button";
       signOutBtn.className = "account-menu-item";
-      signOutBtn.textContent = "Sign out";
+      signOutBtn.appendChild(doorIcon(true));
+      signOutBtn.appendChild(menuRowLabel("Sign out"));
       signOutBtn.addEventListener("click", async () => {
         if (typeof PodLensSessionHint !== "undefined") PodLensSessionHint.clear();
         try {
           await fetch("/auth/logout", { method: "POST", credentials: "same-origin" });
         } catch (_) {
-          // reload regardless
+          // leave regardless
         }
-        window.location.reload();
+        // The landing page, not this one reloaded: signing out should end on
+        // the public page, the same place the workspace's Sign out lands.
+        // replace, so the signed-in view is not one Back press away.
+        window.location.replace("/");
       });
       if (actions) actions.appendChild(signOutBtn);
 
       document.documentElement.setAttribute("data-auth-state", "in");
       if (analyzerLink) analyzerLink.hidden = !userState.is_approved;
       if (bookmarksBtn) bookmarksBtn.hidden = false;
+      setAccountNavVisible(true);
       if (storageHint) storageHint.dataset.state = "in";
       // One letter, for this tab, so the next page in it draws the header
       // whole at the first paint. Never consulted instead of this answer.
@@ -277,7 +333,7 @@ const PodLensDiscovery = (() => {
       }
     } else {
       const name = document.createElement("span");
-      name.className = "auth-user-name";
+      name.className = "auth-header-name";
       name.textContent = "Guest session";
       slot.appendChild(name);
 
@@ -287,7 +343,8 @@ const PodLensDiscovery = (() => {
       signInLink.href = "/login.html";
       signInLink.className = "account-menu-item";
       signInLink.id = "discovery-signin-link";
-      signInLink.textContent = "Sign in";
+      signInLink.appendChild(doorIcon(false));
+      signInLink.appendChild(menuRowLabel("Sign in"));
       if (actions) actions.appendChild(signInLink);
 
       // The bar shows "Sign in" where a signed-in visitor has their avatar.
@@ -296,6 +353,7 @@ const PodLensDiscovery = (() => {
 
       if (analyzerLink) analyzerLink.hidden = true;
       if (bookmarksBtn) bookmarksBtn.hidden = true;
+      setAccountNavVisible(false);
       if (storageHint) storageHint.dataset.state = "out";
       // The server says this browser is not signed in, so a hint left over
       // from an earlier session in this tab is wrong and goes.
@@ -361,40 +419,57 @@ const PodLensDiscovery = (() => {
     if (resetBtn) resetBtn.hidden = activeInterests.length === 0;
   }
 
-  // --- The two lists -------------------------------------------------------
+  // --- The three lists -----------------------------------------------------
 
   /**
-   * Switch between "For you" and "Saved".
+   * Switch between "For you", "Trending" and "Saved".
    *
-   * The Saved tab is the old Saved button, with its id and its count intact;
-   * only what the press does has changed, from toggling a drawer to selecting
-   * a tab. The player is a third state and is left alone here.
+   * For you and Trending are one panel and one grid in two orderings; Saved is
+   * its own panel. The header's four nav items and the tab row above the grid
+   * are two controls for the same choice, so both are written from here and
+   * cannot disagree. The player is a further state and is left alone.
    */
   function setDiscoverTab(name) {
+    const tab = name === "saved" || name === "trending" ? name : "foryou";
     const forYouBtn = document.getElementById("discovery-tab-foryou");
+    const trendingBtn = document.getElementById("discovery-tab-trending");
     const savedBtn = document.getElementById("discovery-bookmarks-toggle");
     const browse = document.getElementById("discovery-browse-view");
     const saved = document.getElementById("discovery-bookmarks-panel");
     const player = document.getElementById("discovery-player-view");
     const title = document.getElementById("discovery-feed-title");
-    const onSaved = name === "saved";
+    const onSaved = tab === "saved";
 
     if (player && !player.hidden) return;
 
     if (onSaved) stopBuildPolling(); // saved tab
-    activeTab = onSaved ? "saved" : "foryou";
-    if (forYouBtn) forYouBtn.setAttribute("aria-selected", onSaved ? "false" : "true");
-    if (savedBtn) savedBtn.setAttribute("aria-selected", onSaved ? "true" : "false");
+    const previousTab = activeTab;
+    activeTab = tab;
+    if (forYouBtn) forYouBtn.setAttribute("aria-selected", String(tab === "foryou"));
+    if (trendingBtn) trendingBtn.setAttribute("aria-selected", String(tab === "trending"));
+    if (savedBtn) savedBtn.setAttribute("aria-selected", String(onSaved));
+    document.querySelectorAll("[data-disc-tab]").forEach((item) => {
+      const selected = item.getAttribute("data-disc-tab") === tab;
+      item.classList.toggle("active", selected);
+      if (selected) item.setAttribute("aria-current", "page");
+      else item.removeAttribute("aria-current");
+    });
     if (browse) browse.hidden = onSaved;
     if (saved) saved.hidden = !onSaved;
-    if (title && onSaved) title.textContent = "Saved episodes";
-    if (title && !onSaved) title.textContent = currentFeedTitle;
-    const meta = document.getElementById("discovery-result-meta");
-    if (meta) {
-      meta.textContent = onSaved
-        ? `${bookmarks.length} ${bookmarks.length === 1 ? "episode" : "episodes"} you kept`
-        : currentFeedMeta;
+    // Saved is a list of what you already kept, so the hero that searches for
+    // something new comes off and the kept episodes start at the top.
+    if (document.body) document.body.classList.toggle("is-saved-tab", onSaved);
+
+    // Swapping between the two orderings of the browse grid means redrawing
+    // it; arriving at Saved leaves it alone behind its hidden panel.
+    if (!onSaved && previousTab !== tab && currentVideos.length > 0) {
+      renderActiveBrowseList();
     }
+
+    if (title && onSaved) title.textContent = "Saved episodes";
+    else if (title) title.textContent = currentFeedTitle;
+    const meta = document.getElementById("discovery-result-meta");
+    if (meta) meta.textContent = onSaved ? savedMetaText() : currentFeedMeta;
 
     // Leaving the feed made any request in flight stale, so its answer was
     // dropped and could not clear the waiting sign. Clear it on the way in and
@@ -402,10 +477,11 @@ const PodLensDiscovery = (() => {
     const loading = document.getElementById("discovery-loading-grid");
     if (loading) loading.hidden = true;
 
-    // Coming back to "For you" with nothing to show, or with a list that
+    // Coming back to the grid with nothing to show, or with a list that
     // belongs to topics the reader has since changed, means the answer they
     // were waiting for never landed. Ask again; with the right list or with
-    // search results already on screen there is nothing to wait for.
+    // search results already on screen there is nothing to wait for. Trending
+    // reads the same list, so it needs the same rescue.
     if (
       !onSaved &&
       feedEverRequested &&
@@ -417,9 +493,67 @@ const PodLensDiscovery = (() => {
     }
   }
 
+  // What is drawn right now...
   let currentFeedTitle = "Picked for you";
   let currentFeedMeta = "";
+  // ...and the heading the feed or search gave its own list, kept apart so
+  // that Trending can borrow the grid without losing the words to come back
+  // to. Both orderings show the same episodes; only the sort differs.
+  let browseTitle = "Picked for you";
+  let browseMeta = "";
   let activeTab = "foryou";
+
+  const MS_PER_DAY = 86400000;
+
+  function savedMetaText() {
+    return `${bookmarks.length} ${bookmarks.length === 1 ? "episode" : "episodes"} you kept`;
+  }
+
+  /**
+   * Views per day since publication, from fields every card already carries,
+   * so Trending costs no request and no YouTube quota.
+   *
+   * The floor of one day stops an episode posted an hour ago from topping the
+   * list on a handful of views. A card whose date will not parse falls back to
+   * its raw view count rather than dropping out of the ranking entirely.
+   */
+  function trendingScore(video) {
+    const views = Number(video && video.view_count) || 0;
+    if (views <= 0) return 0;
+    const published = video.published_at ? Date.parse(video.published_at) : NaN;
+    if (!Number.isFinite(published)) return views;
+    return views / Math.max(1, (Date.now() - published) / MS_PER_DAY);
+  }
+
+  function rankByTrending(videos) {
+    return (videos || [])
+      .map((video, index) => ({ video, index, score: trendingScore(video) }))
+      // The index breaks ties, so episodes that score the same keep the order
+      // the server sent rather than shuffling between redraws.
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .map((entry) => entry.video);
+  }
+
+  /**
+   * Draw the browse grid in whichever ordering is selected.
+   *
+   * Every redraw of that grid goes through here -- the feed landing, a search
+   * answering, "See more", a column count change -- so none of them can lose
+   * the Trending sort or put the wrong heading above it.
+   */
+  function renderActiveBrowseList() {
+    if (activeTab === "trending") {
+      const ranked = rankByTrending(currentVideos);
+      renderVideoGrid(ranked, {
+        title: "Trending",
+        metaText: ranked.length
+          ? `${ranked.length} ${ranked.length === 1 ? "episode" : "episodes"} by views per day`
+          : "",
+      });
+      return;
+    }
+    renderVideoGrid(currentVideos, { title: browseTitle, metaText: browseMeta });
+  }
 
   async function persistInterests(nextTags) {
     stopBuildPolling(); // topics
@@ -684,10 +818,7 @@ const PodLensDiscovery = (() => {
         if (!browse || browse.hidden) return;
         if (gridColumnCount() === gridColumnsDrawn) return;
         const y = window.scrollY;
-        renderVideoGrid(currentVideos, {
-          title: currentFeedTitle,
-          metaText: currentFeedMeta,
-        });
+        renderActiveBrowseList();
         if (typeof window.scrollTo === "function") window.scrollTo(0, y);
       }, 150);
     });
@@ -745,7 +876,7 @@ const PodLensDiscovery = (() => {
     btn.textContent = `See more (${remaining})`;
     btn.addEventListener("click", () => {
       gridExpanded = true;
-      renderVideoGrid(currentVideos, { title: currentFeedTitle, metaText: currentFeedMeta });
+      renderActiveBrowseList();
     });
     wrap.appendChild(btn);
     const grid = document.getElementById("discovery-video-grid");
@@ -909,20 +1040,20 @@ const PodLensDiscovery = (() => {
       // is housekeeping, not news, so it is no longer announced; a real
       // warning from the server still is.
       showNotice(data.notice || "");
-      const title = shownInterests.length > 0 ? "Picked for you" : "Featured podcasts";
       const count = currentVideos.length;
-      renderVideoGrid(currentVideos, {
-        title,
-        metaText: count
-          ? `${count} ${count === 1 ? "episode" : "episodes"}${
-              shownInterests.length > 0 ? " from your topics" : " from YouTube"
-            }`
-          : "",
-      });
+      browseTitle = shownInterests.length > 0 ? "Picked for you" : "Featured podcasts";
+      browseMeta = count
+        ? `${count} ${count === 1 ? "episode" : "episodes"}${
+            shownInterests.length > 0 ? " from your topics" : " from YouTube"
+          }`
+        : "";
+      renderActiveBrowseList();
     } catch (err) {
       if (feedRequestId !== myFeedRequest) return; // a late failure; drop it
       showError(err.message);
-      renderVideoGrid([], { title: "Picked for you", metaText: "" });
+      browseTitle = "Picked for you";
+      browseMeta = "";
+      renderVideoGrid([], { title: browseTitle, metaText: browseMeta });
     } finally {
       // A late answer must not clear the waiting state of a newer request.
       if (loading && feedRequestId === myFeedRequest) loading.hidden = true;
@@ -941,6 +1072,9 @@ const PodLensDiscovery = (() => {
     const clearBtn = document.getElementById("discovery-search-clear");
     if (clearBtn) clearBtn.hidden = false;
 
+    // A search answers with its own list in its own order. Ranking that by
+    // views per day would bury the best match, so searching leaves Trending.
+    setDiscoverTab("foryou");
     showBrowseView();
     const loading = document.getElementById("discovery-loading-grid");
     if (loading) loading.hidden = false;
@@ -955,13 +1089,14 @@ const PodLensDiscovery = (() => {
       gridExpanded = true;
       showNotice(data.notice || "");
       const count = currentVideos.length;
-      renderVideoGrid(currentVideos, {
-        title: `Results for “${data.query}”`,
-        metaText: count ? `${count} ${count === 1 ? "episode" : "episodes"}` : "",
-      });
+      browseTitle = `Results for “${data.query}”`;
+      browseMeta = count ? `${count} ${count === 1 ? "episode" : "episodes"}` : "";
+      renderActiveBrowseList();
     } catch (err) {
       showError(`That search did not go through: ${err.message}`);
-      renderVideoGrid([], { title: `Results for “${cleaned}”`, metaText: "" });
+      browseTitle = `Results for “${cleaned}”`;
+      browseMeta = "";
+      renderVideoGrid([], { title: browseTitle, metaText: browseMeta });
     } finally {
       if (loading) loading.hidden = true;
     }
@@ -986,6 +1121,14 @@ const PodLensDiscovery = (() => {
   function renderBookmarksUI() {
     const countEl = document.getElementById("discovery-bookmarks-count");
     if (countEl) countEl.textContent = String(bookmarks.length);
+
+    // The line under the heading belongs to whichever tab is open. Refreshing
+    // it here is what keeps it right when the list arrives after the tab did,
+    // and when a bookmark is added or dropped with Saved already on screen.
+    if (activeTab === "saved") {
+      const meta = document.getElementById("discovery-result-meta");
+      if (meta) meta.textContent = savedMetaText();
+    }
 
     const listEl = document.getElementById("discovery-bookmarks-list");
     const emptyEl = document.getElementById("discovery-bookmarks-empty");
@@ -1988,6 +2131,19 @@ const PodLensDiscovery = (() => {
       setDiscoverTab("foryou");
     });
 
+    document.getElementById("discovery-tab-trending")?.addEventListener("click", () => {
+      setDiscoverTab("trending");
+    });
+
+    // The header's Discover, Trending and Saved. All three are this page's own
+    // lists, so they select a tab instead of reloading the page; My videos is
+    // an ordinary link out and is not wired here.
+    document.querySelectorAll("[data-disc-tab]").forEach((item) => {
+      item.addEventListener("click", () => {
+        setDiscoverTab(item.getAttribute("data-disc-tab"));
+      });
+    });
+
     // The account menu, the same one the workspace header has. app.js is not
     // loaded here, so the open/close lives with this page's own wiring.
     const accountBtn = document.getElementById("account-menu-btn");
@@ -2077,15 +2233,29 @@ const PodLensDiscovery = (() => {
       : readGuestInterests();
     renderInterestChips();
 
+    const params = new URLSearchParams(window.location.search);
+
+    // ?tab= is how the other page's header reaches Trending and Saved, which
+    // live here. Saved needs an account, so a signed-out deep link to it
+    // falls back to the feed rather than opening an empty panel.
+    //
+    // Before the lists are awaited, not after: the Saved tab takes the hero
+    // off the page, and doing that once the feed has landed would mean the
+    // reader watches the layout rearrange. The counts it shows are corrected
+    // by renderBookmarksUI as soon as the bookmarks arrive.
+    const wanted = params.get("tab");
+    if (wanted === "trending" || (wanted === "saved" && userState.authenticated)) {
+      setDiscoverTab(wanted);
+    }
+
     await Promise.all([loadFeed(), loadBookmarks()]);
 
     // Coming back from signing in: ?video=<id> reopens the episode the reader
     // was on. Anything that is not a bare 11-character id is ignored, and the
     // parameter is dropped from the address bar either way. Reopening the
     // episode starts nothing; the reader presses the button.
-    const params = new URLSearchParams(window.location.search);
     const returnTo = safeVideoId(params.get("video") || params.get("v"));
-    if (params.has("video") || params.has("v") || params.has("signin")) {
+    if (params.has("video") || params.has("v") || params.has("signin") || params.has("tab")) {
       window.history.replaceState({}, "", window.location.pathname);
     }
     if (returnTo) await openVideoPlayer(returnTo);

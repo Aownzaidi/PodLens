@@ -2150,6 +2150,37 @@ def test_a_lost_google_session_reaches_the_login_page_with_a_message():
     )
 
 
+def test_signing_out_lands_on_the_landing_page_not_the_sign_in_form():
+    """Sign out is not an error, and not a request to sign back in.
+
+    Both sign-out buttons -- the workspace one in auth.js and the discovery
+    one, which used to just reload the signed-in page -- must end on "/", the
+    public landing page, and must do it with replace() so the signed-in view
+    they just left is not one Back press away.
+    """
+    auth_js = (FRONTEND / "js" / "auth.js").read_text(encoding="utf-8")
+    discovery_js = (FRONTEND / "js" / "discovery.js").read_text(encoding="utf-8")
+
+    sign_out = auth_js.split("async function signOut(", 1)[1].split("\n  }", 1)[0]
+    assert 'const LANDING_PAGE = "/";' in auth_js
+    assert "window.location.replace(LANDING_PAGE)" in sign_out
+    assert "redirectToLogin()" not in sign_out, (
+        "signing out must not be treated as a 401"
+    )
+    # The stale display hint still has to go, or "/" paints a signed-in header.
+    assert "PodLensSessionHint" in sign_out
+
+    # redirectToLogin itself is unchanged: a real 401 still reaches the form.
+    redirect_fn = auth_js.split("function redirectToLogin(", 1)[1].split("\n  }", 1)[0]
+    assert "LOGIN_PAGE" in redirect_fn
+
+    disc_sign_out = discovery_js.split("signOutBtn.addEventListener(", 1)[1].split(
+        "\n      });", 1
+    )[0]
+    assert 'window.location.replace("/")' in disc_sign_out
+    assert "window.location.reload()" not in disc_sign_out
+
+
 def test_the_two_nav_pills_sit_in_a_fixed_centre_column():
     """Their place must not depend on what the right-hand side weighs.
 

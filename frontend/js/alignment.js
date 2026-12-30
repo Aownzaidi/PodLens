@@ -98,6 +98,24 @@ const PodLensAlignment = (() => {
     failed: "Failed",
   };
 
+  // Which run owns the shared progress popup while this one is going.
+  const ALIGNMENT_RUN = "alignment";
+
+  // The orchestrator's stages in the order it runs them
+  // (AlignmentExecutionStage in app/services/alignment_orchestration_service.py).
+  // Shorter wording than STAGE_LABELS above, because these are read as a list
+  // of steps rather than as a sentence about the current one. Like the
+  // analysis pipeline's, this is a running order and not a progress measure:
+  // a step is reached or it is not.
+  const STAGE_SEQUENCE = [
+    ["resolving_snapshot", "Resolving transcript"],
+    ["recovering_stale_runs", "Clearing stale runs"],
+    ["checking_cache", "Checking for a reusable result"],
+    ["preparing_embeddings", "Preparing embeddings"],
+    ["matching_comments", "Matching comments"],
+    ["persisting_result", "Saving the result"],
+  ];
+
   // ---- State -------------------------------------------------------------
   // viewVideoId is the video the rendered state belongs to. It is compared with
   // the app's active video on every load and on every change notification, so a
@@ -227,6 +245,25 @@ const PodLensAlignment = (() => {
       setText("alignment-progress-text", text || "Working…");
       setText("alignment-progress-stage", stage ? STAGE_LABELS[stage] || stage : "");
     }
+
+    // The same facts in the shared popup. The card above is unchanged and
+    // still says the same thing, so closing the popup loses nothing.
+    if (typeof PodLensProgress === "undefined") return;
+    if (!visible) {
+      PodLensProgress.stop(ALIGNMENT_RUN);
+      return;
+    }
+    PodLensProgress.start({
+      id: ALIGNMENT_RUN,
+      title: "Aligning comments",
+      steps: STAGE_SEQUENCE,
+    });
+    PodLensProgress.update({
+      id: ALIGNMENT_RUN,
+      stage,
+      text: text || "Working…",
+      finished: stage === "completed",
+    });
   }
 
   function setButtons({ canRun, canCancel }) {

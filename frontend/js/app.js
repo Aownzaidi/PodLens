@@ -18,6 +18,9 @@ const PodLensApp = (() => {
   // measure: a stage is drawn as reached or not reached, and nothing here
   // estimates how far through a stage the run is, because the server reports
   // no such thing.
+  // Which run owns the shared progress popup while this one is going.
+  const ANALYSIS_RUN = "analysis";
+
   const STAGE_SEQUENCE = [
     ["collecting", "Collecting"],
     ["preprocessing", "Cleaning"],
@@ -158,6 +161,10 @@ const PodLensApp = (() => {
     const bar = document.getElementById("episode-bar");
     if (!bar) return;
     bar.hidden = !episodeBarReady || EPISODE_BAR_VIEWS.indexOf(currentViewId) === -1;
+    // The episode and the four product tabs share the header's middle column,
+    // so one of them has to stand down. While an episode is open the brand
+    // mark and the back arrow are the way out of it.
+    if (document.body) document.body.classList.toggle("is-episode-open", !bar.hidden);
   }
 
   // --- The home hero -------------------------------------------------------
@@ -175,6 +182,14 @@ const PodLensApp = (() => {
   function applyHomeChrome() {
     const atHome = currentViewId === "view-target";
     if (document.body) document.body.classList.toggle("is-home", atHome);
+    // The full hero -- headline, lede, decoration -- is the pitch, and it is
+    // for someone who has not signed up yet. A signed-in visitor asked for
+    // My videos, so the same hero collapses to the paste field alone and the
+    // list starts at the top of the page instead of a screen below it.
+    const signedIn = typeof PodLensAuth !== "undefined" && !PodLensAuth.isGuest();
+    if (document.body) {
+      document.body.classList.toggle("is-workspace-home", atHome && signedIn);
+    }
     const hero = document.getElementById("home-hero");
     if (hero) hero.classList.toggle("is-paused", !atHome);
   }
@@ -295,7 +310,14 @@ const PodLensApp = (() => {
         PodLensReport.load(currentAnalysisId);
       }
     } else if (viewId === "view-target") {
-      loadVideos();
+      // A guest has no account behind "My videos" -- hide the section rather
+      // than fetching a list that would come back 401.
+      if (typeof PodLensAuth !== "undefined" && PodLensAuth.isGuest()) {
+        const videosBlock = document.querySelector(".videos-block");
+        if (videosBlock) videosBlock.hidden = true;
+      } else {
+        loadVideos();
+      }
     }
 
     moveTabIndicator();
@@ -756,11 +778,31 @@ const PodLensApp = (() => {
       const textEl = document.getElementById("status-text");
       if (textEl) textEl.textContent = text;
     }
+    const note = warnings && warnings.length ? "Note: " + warnings.join(" ") : "";
     const warnEl = document.getElementById("status-warnings");
-    if (warnEl) {
-      warnEl.textContent = warnings && warnings.length ? "Note: " + warnings.join(" ") : "";
-    }
+    if (warnEl) warnEl.textContent = note;
     if (visible) renderStages(stage);
+
+    // The same facts, in the foreground. The card above stays where it is and
+    // keeps saying the same thing: it is the page's own record, and it is
+    // what the reader still sees after closing the popup.
+    if (typeof PodLensProgress === "undefined") return;
+    if (!visible) {
+      PodLensProgress.stop(ANALYSIS_RUN);
+      return;
+    }
+    PodLensProgress.start({
+      id: ANALYSIS_RUN,
+      title: "Analyzing episode",
+      steps: STAGE_SEQUENCE,
+    });
+    PodLensProgress.update({
+      id: ANALYSIS_RUN,
+      stage,
+      text,
+      note,
+      finished: TERMINAL_STATUSES.has(stage) && stage !== "failed",
+    });
   }
 
   async function pollStatus(analysisId) {
@@ -934,6 +976,14 @@ const PodLensApp = (() => {
         setFormError(URL_NOT_YOUTUBE_MESSAGE);
       }
       if (urlInput) urlInput.focus();
+      return;
+    }
+
+    // A guest has pasted a valid link, but there is no account yet to run the
+    // analysis against -- send them to sign up, carrying the link so it is
+    // still in the field when they land back here signed in.
+    if (typeof PodLensAuth !== "undefined" && PodLensAuth.isGuest()) {
+      window.location.href = `/login.html?mode=signup&url=${encodeURIComponent(url)}`;
       return;
     }
 

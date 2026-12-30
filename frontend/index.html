@@ -8,7 +8,7 @@
      browser which ignores these tags and asks for /favicon.ico anyway gets a
      file instead of a 404. Both are served by the StaticFiles mount, so no
      route and no backend change is involved. -->
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=58" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=69" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <!-- Bricolage Grotesque for headings, Figtree for body text. Neither is
      vendored in this repo (there is no frontend/fonts directory), so both come
@@ -20,15 +20,19 @@
   href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/styles.css?v=58" />
+<link rel="stylesheet" href="css/styles.css?v=69" />
 <!-- In <head> on purpose: applies a stored light/dark choice before the first
      paint. Light is the default for a new visitor, so there is nothing to apply
      unless dark was explicitly chosen. -->
-<script src="js/theme.js?v=58"></script>
+<link rel="stylesheet" href="css/loader.css?v=69" />
+<!-- Hides the logo loader once the page is up. In <head> like theme.js:
+     it must be listening before the page finishes loading. -->
+<script src="js/page-loader.js?v=69"></script>
+<script src="js/theme.js?v=69"></script>
 <!-- Also in <head>, and for the same reason: it decides, before the first
      paint, whether the header is drawn with an account in it. A display hint
      for this tab only; /auth/me is still what says who you are. -->
-<script src="js/session-hint.js?v=58"></script>
+<script src="js/session-hint.js?v=69"></script>
 <!-- html2pdf is NOT loaded here. It is ~0.3 MB and only the report export uses
      it, so js/report.js fetches it from the CDN on the first export instead. -->
 </head>
@@ -39,6 +43,22 @@
      until /auth/me answered. js/app.js takes the class off as soon as any other
      view opens, and puts it back on the way home. -->
 <body class="is-home">
+
+<!-- The logo loader. It is here, already visible, so the first thing painted
+     is the mark rather than a half-built page; js/page-loader.js takes it
+     away once the page is up, and css/loader.css hands the page back on its
+     own at 8s if that script never runs. -->
+<div class="pl-loader" id="page-loader" role="status" aria-live="polite">
+  <div class="pl-loader-inner">
+    <span class="pl-mark">
+      <span class="pl-ring" aria-hidden="true"></span>
+      <span class="pl-ring pl-ring-2" aria-hidden="true"></span>
+      <img src="logo.webp?v=69" alt="" width="56" height="56" />
+    </span>
+    <span class="pl-loader-word">PodLens</span>
+    <p class="pl-loader-sub">Loading…</p>
+  </div>
+</div>
 
 <a class="skip-link" href="#main-content">Skip to content</a>
 
@@ -58,7 +78,7 @@
          wordmark next to it, so it carries an empty alt rather than repeating
          the name. -->
     <button type="button" class="brand-wrapper" id="brand-home-link" title="Back to My videos">
-      <img src="logo.webp?v=58" alt="" class="brand-logo" width="28" height="28" />
+      <img src="logo.webp?v=69" alt="" class="brand-logo" width="28" height="28" />
       <span class="brand-meta">
         <span class="brand-name">PodLens</span>
       </span>
@@ -82,16 +102,56 @@
     </button>
 
     <nav class="workspace-nav-bar" id="workspace-nav" aria-label="Main">
+      <!-- The four product destinations, in the same order on both pages.
+           Discover is where a signed-in visitor lands, so it leads; the three
+           that live on discovery.html are links from here and in-page tab
+           switches over there. -->
       <div class="nav-tabs">
-        <button type="button" class="nav-tab-btn active" data-view="view-target" id="tab-nav-target">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><polygon points="11 9.5 15 12 11 14.5"></polygon></svg>
-          My videos
-        </button>
         <a href="/discovery.html" class="nav-tab-btn" id="nav-link-discovery">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
           Discover
         </a>
+        <button type="button" class="nav-tab-btn active" data-view="view-target" id="tab-nav-target">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><polygon points="11 9.5 15 12 11 14.5"></polygon></svg>
+          My videos
+        </button>
+        <a href="/discovery.html?tab=trending" class="nav-tab-btn" id="nav-link-trending">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"></polyline><polyline points="15 7 21 7 21 13"></polyline></svg>
+          Trending
+        </a>
+        <a href="/discovery.html?tab=saved" class="nav-tab-btn" id="nav-link-saved">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"></path></svg>
+          Saved
+        </a>
       </div>
+    </nav>
+
+    <!-- The episode's four pages. They are the only thing the episode puts
+         in this bar: the back button and the episode's own name sit at the
+         top of the page instead, where there is room for the whole title.
+         Shown in place of the four product tabs, which js/app.js hides while
+         an episode is open. -->
+    <nav class="episode-tabs" id="episode-tabs" aria-label="Episode pages">
+      <button type="button" class="nav-tab-btn active" data-view="view-dashboard" id="tab-nav-dashboard">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V9"></path><path d="M9 18V5"></path><path d="M14 18v-7"></path><path d="M19 18v-4"></path></svg>
+        Overview
+      </button>
+      <button type="button" class="nav-tab-btn" data-view="view-alignment" id="tab-nav-alignment">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="7" y1="8" x2="7" y2="16"></line><line x1="12" y1="6" x2="12" y2="18"></line><line x1="17" y1="9" x2="17" y2="15"></line></svg>
+        Timeline
+      </button>
+      <button type="button" class="nav-tab-btn" data-view="view-comments" id="tab-nav-comments">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"></path></svg>
+        Comments
+      </button>
+      <button type="button" class="nav-tab-btn" data-view="view-report" id="tab-nav-report">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+        Report
+      </button>
+      <!-- The indicator that slides between tabs. Position and width are
+           written by js/app.js from the active button's own geometry, so it can
+           never disagree with which tab is active. -->
+      <span class="episode-tab-indicator" aria-hidden="true"></span>
     </nav>
 
     <div class="header-right">
@@ -141,63 +201,42 @@
   </div>
 </header>
 
-<!-- ======================================================================
-     Episode bar: which episode is open, and its four pages.
-
-     Hidden until an episode is actually loaded -- Overview, Timeline, Comments
-     and Report have nothing to show without one, so offering them would be an
-     invitation to four empty states.
-     ====================================================================== -->
-<div class="episode-bar" id="episode-bar" hidden>
-  <div class="container episode-bar-inner">
-    <!-- The way back to the list. Its accessible name is always the full
-         "Back to My videos"; below 680px the visible word is clipped rather
-         than removed, so the arrow stands alone without the name changing.
-         js/app.js restores the scroll position My videos had when it was
-         left, and nothing about browser history or routing is touched. -->
-    <button type="button" id="episode-back-btn" class="episode-back">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <line x1="19" y1="12" x2="5" y2="12"></line>
-        <polyline points="11 18 5 12 11 6"></polyline>
-      </svg>
-      <span class="sr-only">Back to</span>
-      <span class="episode-back-label">My videos</span>
-    </button>
-
-    <div class="episode-identity">
-      <img id="episode-thumb" class="episode-thumb" alt="" width="64" height="36" hidden />
-      <span class="episode-identity-text">
-        <span id="episode-title" class="episode-identity-title"></span>
-        <span id="episode-channel" class="episode-identity-channel"></span>
-      </span>
-    </div>
-
-    <nav class="episode-tabs" id="episode-tabs" aria-label="Episode pages">
-      <button type="button" class="nav-tab-btn active" data-view="view-dashboard" id="tab-nav-dashboard">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V9"></path><path d="M9 18V5"></path><path d="M14 18v-7"></path><path d="M19 18v-4"></path></svg>
-        Overview
-      </button>
-      <button type="button" class="nav-tab-btn" data-view="view-alignment" id="tab-nav-alignment">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="7" y1="8" x2="7" y2="16"></line><line x1="12" y1="6" x2="12" y2="18"></line><line x1="17" y1="9" x2="17" y2="15"></line></svg>
-        Timeline
-      </button>
-      <button type="button" class="nav-tab-btn" data-view="view-comments" id="tab-nav-comments">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"></path></svg>
-        Comments
-      </button>
-      <button type="button" class="nav-tab-btn" data-view="view-report" id="tab-nav-report">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-        Report
-      </button>
-      <!-- The indicator that slides between tabs. Position and width are
-           written by js/app.js from the active button's own geometry, so it can
-           never disagree with which tab is active. -->
-      <span class="episode-tab-indicator" aria-hidden="true"></span>
-    </nav>
-  </div>
-</div>
-
 <main class="container" id="main-content">
+
+  <!-- ======================================================================
+       Which episode is open: the way back to the list, and the episode's own
+       name. Below the bar rather than in it -- in the bar the title had to be
+       cut to "Andrew Tate's Emergency Interview Before M...", and the channel
+       was repeated a few pixels under it by the hero.
+
+       Above the views rather than inside the Overview's hero, because Timeline,
+       Comments and Report need the same way back and the same title, and only
+       Overview has a hero to put them in.
+       ====================================================================== -->
+  <div class="episode-bar" id="episode-bar" hidden>
+      <!-- The way back to the list. Its accessible name is always the full
+           "Back to My videos"; below 680px the visible word is clipped rather
+           than removed, so the arrow stands alone without the name changing.
+           js/app.js restores the scroll position My videos had when it was
+           left, and nothing about browser history or routing is touched. -->
+      <button type="button" id="episode-back-btn" class="episode-back">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <line x1="19" y1="12" x2="5" y2="12"></line>
+          <polyline points="11 18 5 12 11 6"></polyline>
+        </svg>
+        <span class="sr-only">Back to</span>
+        <span class="episode-back-label">My videos</span>
+      </button>
+
+      <div class="episode-identity">
+        <img id="episode-thumb" class="episode-thumb" alt="" width="64" height="36" hidden />
+        <span class="episode-identity-text">
+          <span id="episode-title" class="episode-identity-title"></span>
+          <span id="episode-channel" class="episode-identity-channel"></span>
+        </span>
+      </div>
+  </div>
+
 
   <!-- ====================================================================
        PAGE 1: ANALYZE + MY VIDEOS
@@ -397,25 +436,34 @@
 
       <!-- 1 + 2. Hero: channel, headline, a real top comment, and the wave. -->
       <section class="hero" aria-labelledby="hero-headline">
-        <p class="hero-channel" id="hero-channel" hidden></p>
 
+        <!-- Two columns: what the audience said on the left, the episode
+             itself on the right. The wave below spans both, because it is a
+             timeline of the whole episode and reads badly in half a column. -->
         <div class="hero-grid">
-          <div>
+          <div class="hero-stats">
             <h1 class="hero-headline" id="hero-headline"></h1>
             <p class="hero-sub" id="hero-sub"></p>
           </div>
 
-          <!-- A real comment from this episode, chosen by the same importance
-               ranking the Top comments section uses. Hidden when the episode
-               has none. -->
-          <figure class="hero-bubble" id="hero-bubble" hidden>
-            <span class="hero-bubble-label">Top comment</span>
-            <blockquote class="hero-bubble-quote" id="hero-bubble-quote"></blockquote>
-            <figcaption class="hero-bubble-foot">
-              <span class="hero-bubble-author" id="hero-bubble-author"></span>
-              <span id="hero-bubble-meta"></span>
-            </figcaption>
-          </figure>
+          <div class="hero-side">
+            <!-- The episode, playing here rather than on YouTube. js/dashboard.js
+                 fills this once it knows the video id; it stays empty, and the
+                 column collapses to the quote alone, when there is none. -->
+            <div class="hero-player" id="hero-player" hidden></div>
+
+            <!-- A real comment from this episode, chosen by the same importance
+                 ranking the Top comments section uses. Hidden when the episode
+                 has none. -->
+            <figure class="hero-bubble" id="hero-bubble" hidden>
+              <span class="hero-bubble-label">Top comment</span>
+              <blockquote class="hero-bubble-quote" id="hero-bubble-quote"></blockquote>
+              <figcaption class="hero-bubble-foot">
+                <span class="hero-bubble-author" id="hero-bubble-author"></span>
+                <span id="hero-bubble-meta"></span>
+              </figcaption>
+            </figure>
+          </div>
         </div>
 
         <!-- The signature podcast wave. js/wave.js fills this in after the
@@ -894,24 +942,71 @@
   </div>
 </dialog>
 
+<!-- ======================================================================
+     Run progress: the popup that names the step, and the pill it minimises
+     to. One popup serves both long runs on this page -- the analysis
+     pipeline and the comment alignment run -- because only one of them is
+     ever the thing the reader is waiting on.
+
+     Deliberately not aria-modal, and the backdrop takes no clicks that
+     dismiss it: closing this does not stop the run, and the page behind
+     stays usable while it finishes. js/progress-modal.js owns both.
+     ====================================================================== -->
+<div class="pl-progress" id="progress-modal" hidden>
+  <div
+    class="pl-progress-card"
+    role="dialog"
+    aria-labelledby="progress-title"
+    aria-describedby="progress-text"
+  >
+    <div class="pl-progress-head">
+      <span class="pl-mark">
+        <span class="pl-ring" aria-hidden="true"></span>
+        <span class="pl-ring pl-ring-2" aria-hidden="true"></span>
+        <img src="logo.webp?v=69" alt="" width="28" height="28" />
+      </span>
+      <div class="pl-progress-titles">
+        <h2 class="pl-progress-title" id="progress-title">Working</h2>
+        <p class="pl-progress-text" id="progress-text"></p>
+      </div>
+      <button
+        type="button"
+        class="pl-progress-close"
+        id="progress-close"
+        aria-label="Hide this; the run keeps going"
+      >×</button>
+    </div>
+    <ol class="pl-steps" id="progress-steps" aria-live="polite"></ol>
+    <p class="pl-progress-note" id="progress-note" hidden></p>
+  </div>
+</div>
+
+<button type="button" class="pl-pill" id="progress-pill" hidden>
+  <span class="pl-pill-spin" aria-hidden="true"></span>
+  <span class="pl-pill-text" id="progress-pill-text">Working…</span>
+</button>
+
 <!-- Frontend Scripts (Cache-busted) -->
 <!-- auth.js first: app.js waits on PodLensAuth.init() before loading any data. -->
-<script defer src="js/auth.js?v=58"></script>
+<script defer src="js/auth.js?v=69"></script>
+<!-- The shared run-progress popup. Before app.js and alignment.js, both of
+     which report into it. -->
+<script defer src="js/progress-modal.js?v=69"></script>
 <!-- Presentation only. Loaded before app.js, which calls into it from navigateTo. -->
-<script defer src="js/motion.js?v=58"></script>
+<script defer src="js/motion.js?v=69"></script>
 <!-- The hero's wave and its off-screen pause, shared with Discover. Before
      app.js, which asks it to build this page's wave. -->
-<script defer src="js/hero.js?v=58"></script>
-<script defer src="js/api.js?v=58"></script>
+<script defer src="js/hero.js?v=69"></script>
+<script defer src="js/api.js?v=69"></script>
 <!-- wave.js before dashboard.js, which asks it to load the episode's wave. -->
-<script defer src="js/wave.js?v=58"></script>
-<script defer src="js/dashboard.js?v=58"></script>
-<script defer src="js/comments.js?v=58"></script>
-<script defer src="js/report.js?v=58"></script>
-<script defer src="js/currentness.js?v=58"></script>
-<script defer src="js/timeline.js?v=58"></script>
-<script defer src="js/matches.js?v=58"></script>
-<script defer src="js/alignment.js?v=58"></script>
-<script defer src="js/app.js?v=58"></script>
+<script defer src="js/wave.js?v=69"></script>
+<script defer src="js/dashboard.js?v=69"></script>
+<script defer src="js/comments.js?v=69"></script>
+<script defer src="js/report.js?v=69"></script>
+<script defer src="js/currentness.js?v=69"></script>
+<script defer src="js/timeline.js?v=69"></script>
+<script defer src="js/matches.js?v=69"></script>
+<script defer src="js/alignment.js?v=69"></script>
+<script defer src="js/app.js?v=69"></script>
 </body>
 </html>

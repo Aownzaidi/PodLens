@@ -305,6 +305,24 @@ body.discovery-body .site-header {
   padding: 40px 24px 80px;
 }
 
+/* --- Saved, without the hero ----------------------------------------------
+
+   The hero is about finding something new: a headline, the search pill and
+   the topic row. None of that is what Saved is for, and all of it pushed the
+   kept episodes a screen down. On that tab the hero goes and the sheet starts
+   under the floating bar instead of overlapping a gradient that is no longer
+   there. js/discovery.js owns the class. */
+body.discovery-body.is-saved-tab .disc-hero {
+  display: none;
+}
+
+body.discovery-body.is-saved-tab .disc-sheet {
+  margin-top: 0;
+  padding-top: calc(var(--header-height) + 28px);
+  border-radius: 0;
+  box-shadow: none;
+}
+
 .disc-top {
   display: flex;
   align-items: center;

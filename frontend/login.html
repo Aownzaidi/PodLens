@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Sign in - PodLens</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=58" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=69" />
 <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
 <!-- Bricolage Grotesque (headings) and Figtree (body) are not vendored in this
      repo (there is no frontend/fonts directory), so both are loaded from Google
@@ -15,18 +15,38 @@
   href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="css/login.css?v=58" />
+<link rel="stylesheet" href="css/login.css?v=69" />
 <!-- In <head> on purpose: applies the stored light/dark choice before the first
      paint, exactly as the rest of the site does. -->
-<script src="js/theme.js?v=58"></script>
+<link rel="stylesheet" href="css/loader.css?v=69" />
+<!-- Hides the logo loader once the page is up. In <head> like theme.js:
+     it must be listening before the page finishes loading. -->
+<script src="js/page-loader.js?v=69"></script>
+<script src="js/theme.js?v=69"></script>
 </head>
 <body>
+<!-- The logo loader. It is here, already visible, so the first thing painted
+     is the mark rather than a half-built page; js/page-loader.js takes it
+     away once the page is up, and css/loader.css hands the page back on its
+     own at 8s if that script never runs. -->
+<div class="pl-loader" id="page-loader" role="status" aria-live="polite">
+  <div class="pl-loader-inner">
+    <span class="pl-mark">
+      <span class="pl-ring" aria-hidden="true"></span>
+      <span class="pl-ring pl-ring-2" aria-hidden="true"></span>
+      <img src="logo.webp?v=69" alt="" width="56" height="56" />
+    </span>
+    <span class="pl-loader-word">PodLens</span>
+    <p class="pl-loader-sub">Loading&#8230;</p>
+  </div>
+</div>
+
 
 <main class="auth-page">
 
   <!-- The shared brand mark, same file as the workspace header and Discover. -->
   <div class="auth-logo">
-    <img src="logo.webp?v=58" alt="" width="38" height="38" />
+    <img src="logo.webp?v=69" alt="" width="38" height="38" />
     PodLens
   </div>
 
@@ -242,7 +262,7 @@
      fixed formula, so it is hidden from assistive technology. -->
 <div class="auth-wave" id="auth-wave" aria-hidden="true"></div>
 
-<script defer src="js/hero.js?v=58"></script>
-<script defer src="js/login.js?v=58"></script>
+<script defer src="js/hero.js?v=69"></script>
+<script defer src="js/login.js?v=69"></script>
 </body>
 </html>
