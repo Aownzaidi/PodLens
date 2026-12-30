@@ -25,6 +25,7 @@ const PodLensComments = (() => {
     { key: "negative", label: "Negative", sentiment: "negative", dot: "var(--chart-neg)" },
     { key: "spam", label: "Spam", spam: "spam", dot: "var(--yellow-strong)" },
     { key: "clean", label: "Not spam", spam: "not_spam", dot: "var(--idea-3, var(--chart-pos))" },
+    { key: "other_language", label: "Other language", spam: "other_language", dot: "var(--chart-neu)" },
   ];
 
   // Counts are only ever shown for numbers this browser already holds: the
@@ -54,6 +55,9 @@ const PodLensComments = (() => {
    */
   function labelNode(comment) {
     if (comment.is_spam === true) return node("span", "terminal-badge badge-spam", "Spam");
+    if (comment.is_other_language === true) {
+      return node("span", "terminal-badge badge-neutral", "Other language");
+    }
     if (comment.sentiment_label) {
       const label = String(comment.sentiment_label).toLowerCase();
       return PodLensDashboard.sentimentBadgeNode(label, label.charAt(0).toUpperCase() + label.slice(1));
@@ -336,8 +340,8 @@ const PodLensComments = (() => {
 
   /**
    * The counts the Overview was already given. Nothing is derived that the
-   * summary does not state: "Not spam" has no stored count, so its pill stays
-   * bare until that filter is opened and the server's own total arrives.
+   * summary does not state -- "Not spam" included: the server counts that slice
+   * through the very filter this pill opens, so the number and the list agree.
    */
   function seedCounts(summary) {
     counts = {};
@@ -346,6 +350,10 @@ const PodLensComments = (() => {
       counts.all = summary.total_comments_collected;
     }
     if (typeof summary.spam_count === "number") counts.spam = summary.spam_count;
+    if (typeof summary.other_language_count === "number") {
+      counts.other_language = summary.other_language_count;
+    }
+    if (typeof summary.not_spam_count === "number") counts.clean = summary.not_spam_count;
     const s = summary.sentiment;
     if (s) {
       if (typeof s.positive === "number") counts.positive = s.positive;

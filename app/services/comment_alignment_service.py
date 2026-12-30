@@ -61,6 +61,7 @@ from app.services.embedding_service import (
     compute_segment_text_hash,
     get_shared_embedding_service,
 )
+from app.services import spam_rules
 from app.services.topic_service import preprocess_segment_for_nlp
 from app.services.transcript_intelligence_service import DirtySessionError
 from app.utils.text_processing import clean_comment_text, replace_urls
@@ -396,7 +397,7 @@ class PreparedComment:
     original_text: str
     processed_text: str | None
     semantic_text: str
-    spam_status: str  # "spam" | "not_spam" | "unknown"
+    spam_status: str  # "spam" | "not_spam" | "other_language" | "unknown"
     is_generic: bool
     semantic_eligible: bool
     timestamp_eligible: bool
@@ -859,6 +860,29 @@ def parse_comment_timestamps(
 # ---------------------------------------------------------------------------
 
 
+#: Values the ``spam_status`` column accepts (CHECK constraint
+#: ``ck_align_decision_spam_status`` plus the persistence validators in
+#: alignment_repository). "other_language" is deliberately NOT one of them.
+PERSISTED_SPAM_STATUSES = frozenset({"spam", "not_spam", "unknown"})
+
+
+def hash_spam_status(spam_status: str, *, other_language: bool) -> str:
+    """The spam state as it goes *into the content hash*, not into the column.
+
+    An other-language comment is stored as ``not_spam`` because that is what the
+    column allows, but its alignment decision is an exclusion. Without this the
+    two states would share a hash and a comment that stopped being
+    other-language would be served its stale excluded decision from the cache.
+
+    Both callers that build the hash -- the preparer here and the currentness
+    check in ``alignment_repository`` -- must go through this one function, or
+    the live hash would never match the stored one.
+    """
+    if other_language and spam_status == "not_spam":
+        return "not_spam+other_language"
+    return spam_status
+
+
 def compute_comment_content_hash(
     *,
     original_text: str,
@@ -1011,18 +1035,25 @@ def prepare_comment_for_alignment(
         )
 
     analysis = comment.analysis
+    other_language = False
     if analysis is None or analysis.is_spam is None:
         spam_status = "unknown"
         warnings.append("Spam classification unavailable; treated conservatively as unknown.")
     elif analysis.is_spam is True:
         spam_status = "spam"
     else:
+        # An other-language comment is genuinely not spam, and `spam_status` is a
+        # stored column with a CHECK constraint allowing only these three values,
+        # so the language fact travels in `exclusion_reason` instead. The hash
+        # below still separates the two, so a comment that changes between normal
+        # and other-language is not served from a stale cached decision.
         spam_status = "not_spam"
+        other_language = spam_rules.is_other_language(analysis)
 
     content_hash = compute_comment_content_hash(
         original_text=orig,
         processed_text=stored_proc,
-        spam_status=spam_status,
+        spam_status=hash_spam_status(spam_status, other_language=other_language),
         is_reply=bool(comment.is_reply),
         parent_youtube_comment_id=comment.parent_youtube_comment_id,
         preprocessing_version=preprocessing_version,
@@ -1079,6 +1110,13 @@ def prepare_comment_for_alignment(
     # Spam exclusion MUST run before timestamp-only eligibility
     if filter_spam and spam_status == "spam":
         return _excluded(timestamp_eligible=False, reason="confirmed_spam")
+
+    # Other-language comments are excluded whatever the spam filter says: the
+    # transcript they would be matched against is English. The reason is carried
+    # by `rejection_reason` (String(64), no allowed-value list), since
+    # `spam_status` may only hold spam / not_spam / unknown.
+    if other_language:
+        return _excluded(timestamp_eligible=False, reason="other_language")
 
     base_text = (
         stored_proc.strip()

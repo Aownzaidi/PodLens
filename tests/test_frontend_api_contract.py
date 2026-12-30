@@ -192,7 +192,8 @@ RESPONSE_FIELD_CONTRACTS: dict[str, set[str]] = {
     # The analysis_id -> video_id bridge in app.js reads video.video_id off the
     # dashboard payload. Without this field the whole alignment view is unreachable.
     "VideoInfo": {"video_id", "title"},
-    "DashboardResponse": {"analysis_id", "status", "video"},
+    # ``not_spam_count`` feeds the Comments page's "Not spam" pill.
+    "DashboardResponse": {"analysis_id", "status", "video", "not_spam_count"},
     "HistoryItem": {"video_id", "analysis_id", "title", "status"},
     # Trigger and progress.
     "CommentAlignmentProcessResponse": {

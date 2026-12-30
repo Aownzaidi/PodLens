@@ -185,6 +185,8 @@ class CommentOut(BaseModel):
     like_count: int
     published_at: Optional[datetime] = None
     is_spam: Optional[bool] = None
+    # Written in another language: never spam, and left out of the analysis.
+    is_other_language: bool = False
     spam_confidence: Optional[float] = None
     sentiment_label: Optional[str] = None
     sentiment_confidence: Optional[float] = None
@@ -215,6 +217,8 @@ class DashboardResponse(BaseModel):
     total_comments_analyzed: int
     spam_count: int
     spam_percentage: float
+    other_language_count: int = 0
+    not_spam_count: int = 0
     sentiment: SentimentStats
     important_comments: list[CommentOut]
     insights: InsightsOut
@@ -230,6 +234,8 @@ class ReportResponse(BaseModel):
     total_comments_analyzed: int
     spam_count: int
     spam_percentage: float
+    other_language_count: int = 0
+    not_spam_count: int = 0
     sentiment: SentimentStats
     important_comments: list[CommentOut]
     insights: InsightsOut

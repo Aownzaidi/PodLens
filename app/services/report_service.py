@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import AnalysisNotFoundError
 from app.database import repository
 from app.models.database_models import AnalysisResult, Comment, Video
+from app.services import spam_rules
 
 
 @dataclass
@@ -24,6 +25,7 @@ class CommentView:
     like_count: int
     published_at: object
     is_spam: bool | None
+    is_other_language: bool
     spam_confidence: float | None
     sentiment_label: str | None
     sentiment_confidence: float | None
@@ -40,6 +42,12 @@ class AnalysisView:
     warnings: list[str]
     discussion_themes: list[str]
     future_topics: list[str]
+    #: Comments written in another language: not spam, and not part of the
+    #: analysed set. Counted on demand, so no stored column was needed.
+    other_language_count: int = 0
+    #: Comments the "Not spam" filter lists: kept, and not another language.
+    #: Counted through the filter itself so the pill matches its own list.
+    not_spam_count: int = 0
 
 
 def comment_to_view(comment: Comment) -> CommentView:
@@ -51,6 +59,7 @@ def comment_to_view(comment: Comment) -> CommentView:
         like_count=comment.like_count,
         published_at=comment.published_at,
         is_spam=analysis.is_spam if analysis else None,
+        is_other_language=spam_rules.is_other_language(analysis),
         spam_confidence=analysis.spam_confidence if analysis else None,
         sentiment_label=(analysis.sentiment_label.value if analysis and analysis.sentiment_label else None),
         sentiment_confidence=analysis.sentiment_confidence if analysis else None,
@@ -60,7 +69,11 @@ def comment_to_view(comment: Comment) -> CommentView:
 
 
 def load_analysis_view(
-    db: Session, analysis_id: int, *, analysis: AnalysisResult | None = None
+    db: Session,
+    analysis_id: int,
+    *,
+    analysis: AnalysisResult | None = None,
+    comment_counts: tuple[int, int] | None = None,
 ) -> AnalysisView:
     """Load an analysis with just the comments the dashboard and report render.
 
@@ -75,6 +88,11 @@ def load_analysis_view(
     ``AnalysisView.comments`` therefore holds only those important comments. It is
     no longer a full set to filter in memory -- ``filter_comments`` stays available
     for callers that load their own list.
+
+    ``comment_counts`` is ``(other_language_count, not_spam_count)`` already read
+    by the caller's own analysis query, as the dashboard and the report do. Given
+    it, this issues no count query at all. Without it the two counts are read here
+    with one COUNT each, so a caller that needs no counts is unaffected either way.
     """
     if analysis is None:
         analysis = repository.get_analysis_result(db, analysis_id)
@@ -99,6 +117,12 @@ def load_analysis_view(
     discussion_themes = json.loads(analysis.discussion_themes) if analysis.discussion_themes else []
     future_topics = json.loads(analysis.future_topics) if analysis.future_topics else []
 
+    if comment_counts is None:
+        other_language_count = repository.count_other_language_comments(db, video.id)
+        not_spam_count = repository.count_not_spam_comments(db, video.id)
+    else:
+        other_language_count, not_spam_count = comment_counts
+
     return AnalysisView(
         analysis=analysis,
         video=video,
@@ -107,6 +131,8 @@ def load_analysis_view(
         warnings=warnings,
         discussion_themes=discussion_themes,
         future_topics=future_topics,
+        other_language_count=other_language_count,
+        not_spam_count=not_spam_count,
     )
 
 
@@ -118,18 +144,29 @@ def filter_comments(
 ) -> list[Comment]:
     """Apply dashboard/comments-table filters against real stored analysis data.
 
-    spam_filter: "spam" | "not_spam" | None
+    spam_filter: "spam" | "not_spam" | "other_language" | None
     sentiment_filter: "positive" | "negative" | "neutral" | None
     Sentiment filtering only ever matches comments that were actually
     analyzed for sentiment (non-spam, successfully classified) - spam
     comments never get a sentiment label by construction.
+
+    An other-language comment is never spam, but it is not part of the analysed
+    set either, so "not_spam" excludes it and it has its own filter value.
     """
     result = comments
 
     if spam_filter == "spam":
         result = [c for c in result if c.analysis and c.analysis.is_spam is True]
     elif spam_filter == "not_spam":
-        result = [c for c in result if c.analysis and c.analysis.is_spam is False]
+        result = [
+            c
+            for c in result
+            if c.analysis
+            and c.analysis.is_spam is False
+            and not spam_rules.is_other_language(c.analysis)
+        ]
+    elif spam_filter == "other_language":
+        result = [c for c in result if spam_rules.is_other_language(c.analysis)]
 
     if sentiment_filter in {"positive", "negative", "neutral"}:
         result = [

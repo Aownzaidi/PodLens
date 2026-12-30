@@ -265,7 +265,10 @@ def test_3_same_podcast_incremental_new_comments_only(db_session):
     assert len(spam_clf.classified_texts) == 1
 
     # 2 new comments arrive (total 3 comments)
-    yt.comments.append(_make_comment("c2", "Another SPAM comment here"))
+    # A real advert, not just the word "SPAM": the spam step now needs the local
+    # model's suspicion *and* a clear spam sign before it marks a comment, so a
+    # fixture that only tripped the fake classifier no longer stands for spam.
+    yt.comments.append(_make_comment("c2", "Another SPAM comment here, message me on telegram"))
     yt.comments.append(_make_comment("c3", "I love this host, great insights"))
 
     analysis_2 = repository.create_analysis_result(db_session, video)

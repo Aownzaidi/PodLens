@@ -280,7 +280,14 @@ def test_dashboard_does_not_load_every_comment_for_the_video(env):
     assert len(response.json()["important_comments"]) == 3
     comment_queries = [s for s in counter.statements if "FROM comments" in s]
     assert comment_queries, "expected the important comments to be fetched"
-    for sql in comment_queries:
+    # A pure COUNT over comments names the table but selects no comment column,
+    # so it transfers one number however many comments the video has. The rule
+    # this test exists for is about queries that actually load comment *rows*:
+    # those are the ones that must name their ids. `original_text` is in every
+    # such query (the dashboard reads it) and in no count.
+    row_queries = [s for s in comment_queries if "comments.original_text" in s]
+    assert row_queries, "expected the important comments to be fetched"
+    for sql in row_queries:
         assert "IN (" in sql.replace("in (", "IN ("), (
             "the dashboard should fetch important comments by id, not scan the "
             f"whole video's comments:\n{sql}"
@@ -367,8 +374,9 @@ def test_comments_endpoint_response_shape_is_unchanged(env, params):
     if body["items"]:
         assert set(body["items"][0]) == {
             "id", "original_text", "author_display_name", "like_count",
-            "published_at", "is_spam", "spam_confidence", "sentiment_label",
-            "sentiment_confidence", "is_important", "importance_score",
+            "published_at", "is_spam", "is_other_language", "spam_confidence",
+            "sentiment_label", "sentiment_confidence", "is_important",
+            "importance_score",
         }
 
 
@@ -483,3 +491,59 @@ def test_signed_out_user_is_rejected_before_any_data_query(env):
     assert not any("FROM videos" in s for s in counter.statements), (
         "a signed-out request should not reach the videos table"
     )
+
+
+def test_the_counts_carried_on_the_analysis_query_match_their_own_filters(env):
+    """The dashboard's and report's two counts ride along as scalar subqueries.
+
+    They must still be live and equal to exactly what their filter lists, so they
+    are checked against the comments endpoint's own totals for the same filters.
+    """
+    from app.models.database_models import OTHER_LANGUAGE_MARKER
+
+    client, SessionFactory, counter = env
+    analysis_id, video_pk, _ = _seed_comments(SessionFactory, n=40)
+
+    # Turn a few kept comments into other-language ones, so neither count is zero
+    # and the two filters really have to disagree about them.
+    with SessionFactory() as db:
+        kept = [
+            c
+            for c in repository.get_comments_for_video(db, video_pk)
+            if c.analysis and c.analysis.is_spam is False
+        ]
+        for c in kept[:4]:
+            c.analysis.sentiment_model_version = OTHER_LANGUAGE_MARKER
+        db.commit()
+
+    listed = {}
+    for spam_filter in ("other_language", "not_spam"):
+        body = client.get(
+            f"/api/analysis/{analysis_id}/comments",
+            params={"page": 1, "page_size": 1, "spam": spam_filter},
+        ).json()
+        listed[spam_filter] = body["total"]
+
+    assert listed["other_language"] == 4
+    assert listed["not_spam"] > 0
+
+    for path in (f"/api/analysis/{analysis_id}/dashboard", f"/api/analysis/{analysis_id}/report"):
+        body = client.get(path).json()
+        assert body["other_language_count"] == listed["other_language"], path
+        assert body["not_spam_count"] == listed["not_spam"], path
+
+    # And they stay live: relabel one more comment, with no re-analysis.
+    with SessionFactory() as db:
+        one = next(
+            c
+            for c in repository.get_comments_for_video(db, video_pk)
+            if c.analysis
+            and c.analysis.is_spam is False
+            and c.analysis.sentiment_model_version != OTHER_LANGUAGE_MARKER
+        )
+        one.analysis.sentiment_model_version = OTHER_LANGUAGE_MARKER
+        db.commit()
+
+    body = client.get(f"/api/analysis/{analysis_id}/dashboard").json()
+    assert body["other_language_count"] == 5
+    assert body["not_spam_count"] == listed["not_spam"] - 1

@@ -216,6 +216,12 @@ class Settings(BaseSettings):
     model_inference_batch_size: int = 16
     force_cpu: bool = False
 
+    # Second opinion on suspected spam. The local classifier mostly reacts to
+    # comment length, so its "spam" is only a suspicion; with this off, a comment
+    # is spam only when the classifier suspects it AND it carries a clear spam
+    # sign (link, contact details, money offer).
+    spam_ai_review_enabled: bool = True
+
     # ---------------------------------------------------------------------
     # Authentication (session cookie, password login, Google OpenID)
     # ---------------------------------------------------------------------

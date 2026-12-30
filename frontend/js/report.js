@@ -174,6 +174,7 @@ const PodLensReport = (() => {
             <div class="report-kpi-card report-kpi-d">
               <span class="report-kpi-val">${data.total_comments_analyzed}</span>
               <span class="report-kpi-label">comments scored</span>
+              <span class="report-kpi-note">${data.other_language_count || 0} in another language</span>
             </div>
           </div>
 

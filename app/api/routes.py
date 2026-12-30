@@ -112,6 +112,7 @@ def _build_pipeline() -> AnalysisPipeline:
         spam_service=SpamService(spam_classifier),
         sentiment_service=SentimentService(sentiment_classifier),
         llm_service=llm_service,
+        spam_ai_review_enabled=settings.spam_ai_review_enabled,
     )
 
 
@@ -265,8 +266,7 @@ def _validate_podcast_video(settings, video_id: str) -> None:
         ) from exc
 
 
-def _require_analysis_access(db: Session, user, analysis_id: int):
-    analysis = repository.get_analysis_result(db, analysis_id)
+def _check_analysis_access(db: Session, user, analysis_id: int, analysis) -> None:
     if analysis is None:
         raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
     uid = repository.effective_user_id(user)
@@ -276,7 +276,25 @@ def _require_analysis_access(db: Session, user, analysis_id: int):
                 raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
         elif not repository.user_owns_video(db, uid, analysis.video_id):
             raise HTTPException(status_code=404, detail=f"Analysis '{analysis_id}' not found.")
+
+
+def _require_analysis_access(db: Session, user, analysis_id: int):
+    analysis = repository.get_analysis_result(db, analysis_id)
+    _check_analysis_access(db, user, analysis_id, analysis)
     return analysis
+
+
+def _require_analysis_access_with_comment_counts(db: Session, user, analysis_id: int):
+    """The same access check, with the two comment counts on the same query.
+
+    Only the dashboard and the report show those counts, so only they take this
+    path; every other endpoint keeps the plain primary-key load above.
+    """
+    analysis, other_language_count, not_spam_count = (
+        repository.get_analysis_result_with_comment_counts(db, analysis_id)
+    )
+    _check_analysis_access(db, user, analysis_id, analysis)
+    return analysis, (other_language_count, not_spam_count)
 
 
 @router.post("/analyze", response_model=AnalyzeResponse, status_code=202)
@@ -416,6 +434,7 @@ def _comment_out(view: report_service.CommentView) -> CommentOut:
         like_count=view.like_count,
         published_at=view.published_at,
         is_spam=view.is_spam,
+        is_other_language=view.is_other_language,
         spam_confidence=view.spam_confidence,
         sentiment_label=view.sentiment_label,
         sentiment_confidence=view.sentiment_confidence,
@@ -441,9 +460,13 @@ def get_dashboard(
     db: Session = Depends(get_db),
     user=Depends(require_approved_user),
 ):
-    accessed = _require_analysis_access(db, user, analysis_id)
+    accessed, comment_counts = _require_analysis_access_with_comment_counts(
+        db, user, analysis_id
+    )
     try:
-        view = report_service.load_analysis_view(db, analysis_id, analysis=accessed)
+        view = report_service.load_analysis_view(
+            db, analysis_id, analysis=accessed, comment_counts=comment_counts
+        )
     except AnalysisNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -463,6 +486,8 @@ def get_dashboard(
         total_comments_analyzed=analysis.total_comments_analyzed,
         spam_count=analysis.spam_count,
         spam_percentage=analysis.spam_percentage,
+        other_language_count=view.other_language_count,
+        not_spam_count=view.not_spam_count,
         sentiment=sentiment,
         important_comments=[_comment_out(c) for c in view.important_comments],
         insights=_insights_out(view),
@@ -475,7 +500,7 @@ def get_comments(
     analysis_id: int,
     db: Session = Depends(get_db),
     user=Depends(require_approved_user),
-    spam: str | None = Query(default=None, pattern="^(spam|not_spam)$"),
+    spam: str | None = Query(default=None, pattern="^(spam|not_spam|other_language)$"),
     sentiment: str | None = Query(default=None, pattern="^(positive|negative|neutral)$"),
     search: str | None = Query(default=None, max_length=256),
     page: int = Query(default=1, ge=1),
@@ -507,9 +532,13 @@ def get_report(
     db: Session = Depends(get_db),
     user=Depends(require_approved_user),
 ):
-    accessed = _require_analysis_access(db, user, analysis_id)
+    accessed, comment_counts = _require_analysis_access_with_comment_counts(
+        db, user, analysis_id
+    )
     try:
-        view = report_service.load_analysis_view(db, analysis_id, analysis=accessed)
+        view = report_service.load_analysis_view(
+            db, analysis_id, analysis=accessed, comment_counts=comment_counts
+        )
     except AnalysisNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -531,6 +560,8 @@ def get_report(
         total_comments_analyzed=analysis.total_comments_analyzed,
         spam_count=analysis.spam_count,
         spam_percentage=analysis.spam_percentage,
+        other_language_count=view.other_language_count,
+        not_spam_count=view.not_spam_count,
         sentiment=sentiment,
         important_comments=[_comment_out(c) for c in view.important_comments],
         insights=_insights_out(view),
